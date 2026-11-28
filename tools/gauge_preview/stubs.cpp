@@ -12,3 +12,7 @@ extern "C" void *lv_psram_realloc(void *p, size_t n) { return realloc(p, n); }
 // The menu's accessory pages ask for the screen's channel node; the preview has none (no accessories heard).
 #include <chan_screen.h>
 ElcChannels *chan_screen() { return nullptr; }
+
+// Black panel sets the backlight; the preview has none.
+#include <display_setup.h>
+void elc_backlight_override(int16_t) {}

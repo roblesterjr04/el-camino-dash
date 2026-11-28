@@ -12,6 +12,12 @@ Firmware for the three round MIPI displays: the **sensor_pack** UART (`arduino/s
 | Hold speedo / TSPS **≥ 3 s** on the **media screen** | That screen | Toggles its media view (the gauge stays the default). |
 | Hold TSPS **≥ 3 s** (Classic only, not the media screen) | TSPS | Toggles **classic_1 / classic_2**. The center owns this setting (CAN setting 11, NVS `rlayout` + `settings.json`, `0x210` flag bit2 = fuel + lamps), so the hold (and the GPIO bench toggle, and `variant`) asks the center and the right screen follows its answer; with no center heard it switches locally. The right screen keeps the last layout in its own NVS for boot. |
 
+**Black panel.** Held on the console (the right ring left, 3 s) or set from its Display menu: the side screens and
+the console go dark and the center shows only the speed on black, its backlight at the black panel level
+(`esp32_p4_ui/src/black_panel.cpp`; spec in `docs/protocols/can_bus.md`, *Cluster settings*). The center's serial
+console has `black [on|off|level <1..64>]`. On a backlight driven on/off from a GPIO without PWM the level cannot
+dim, so the center goes dark too.
+
 Every face exists in all three themes. **Speedo** follows the global theme only (no sub-views).
 
 ## Gauge faces (vector, LVGL)

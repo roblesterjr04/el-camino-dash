@@ -13,6 +13,9 @@ struct ConsoleInputEvents {
   bool left_click = false, left_hold = false;    // left knob (Volume) push
   bool right_click = false, right_hold = false;  // right knob (Select) push
   bool key_click[2] = {false, false}, key_hold[2] = {false, false};  // the right ring = the soft keys: 0 left, 1 right
+  // The right ring held left CONSOLE_BLACK_HOLD_MS: black panel on / off. With it, the left key's hold acts on
+  // release instead (held CONSOLE_HOLD_MS but let go before this), so the long hold never does the key's hold too.
+  bool black_hold = false;
   int left_ring = 0;                             // the left ring flicked: -1 left, +1 right (on the flick, once)
   int left_steps = 0, right_steps = 0;           // detents, + = clockwise
   RemoteEvents remote;                           // the IR remote

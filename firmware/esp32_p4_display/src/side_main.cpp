@@ -3,6 +3,7 @@
 #include <Preferences.h>
 #include <cstdio>
 
+#include <black_panel.h>
 #include <boot_splash.h>
 #include <cluster_i2c.h>
 #include <cluster_i2c_slave.h>
@@ -324,6 +325,11 @@ void side_loop() {
     gauges_update(gd, now);
   }
   phone_can_poll(cluster_peer_state().media_screen == s_role, now);  // call card on the media screen
+  {
+    // Black panel: this screen dark, its backlight off (not while an update arrives: its progress shows).
+    const ElcFwTarget *fw = elc_fw_esp32_target();
+    black_panel_poll(cluster_peer_black_panel() && !(fw && fw->active()), false, 0, (GaugeTheme)(uint8_t)s_theme, false, 0);
+  }
   fw_overlay_poll(elc_fw_esp32_target(), now);  // over everything while an update arrives
   p4_screen_frame();
 

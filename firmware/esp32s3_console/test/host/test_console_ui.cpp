@@ -1194,6 +1194,91 @@ static void test_oled_drive() {
   drain(ui);
 }
 
+/** The center's 0x210 with black panel on or off (and its level). */
+static void center_black(ConsoleUi &ui, bool on, uint8_t level = ELC_CAN_BLACK_LEVEL_DEFAULT) {
+  ElcCanFrame f;
+  f.id = ELC_CAN_ID_HEARTBEAT_BASE + ELC_CAN_NODE_CENTER;
+  f.len = 8;
+  ui.feed(f, T);
+  ElcCanClusterState c;
+  if (on) c.flags |= ELC_CAN_CLUSTER_BLACK_PANEL;
+  c.black_level = level;
+  elc_can_encode_cluster_state(c, f);
+  ui.feed(f, T);
+}
+
+/** Time passes in black panel, the center and the sensors still talking (stale sensors would be a warning). */
+static void later(ConsoleUi &ui, uint32_t ms = ConsoleUi::kBlackWakeMs) {
+  T += ms;
+  center_black(ui, true);
+  sensors(ui);
+}
+
+static void test_black_panel() {
+  std::printf("black panel: the long hold asks the center, the OLED goes dark and wakes for controls, calls, warnings\n");
+  Rig r;
+  ConsoleUi &ui = r.ui;
+  boot(ui);
+  drain(ui);
+  CHECK(!ui.black_panel(T) && !ui.oled_dark(T));
+  ui.black_hold(T);  // the right ring held left 3 s: a toggle to the center, which owns it
+  ElcCanFrame f;
+  ElcCanSettingRequest req;
+  CHECK(pop(ui, f) && elc_can_decode_setting_request(f, req) && req.setting == ELC_CAN_SET_BLACK_PANEL && req.value == 2);
+  CHECK(!pop(ui, f));
+  center_black(ui, true);  // the center's answer
+  CHECK(ui.black_panel(T) && ui.oled_dark(T));  // dark at once: no wake after the hold itself
+  CHECK(ui.level_scale() <= 0.35f);
+
+  ui.left_turn(1, T);  // a control: the OLED shows (dimmed) for a while, and the volume still changes
+  CHECK(!ui.oled_dark(T) && ui.volume() == 1);
+  later(ui);
+  CHECK(ui.oled_dark(T));
+
+  ui.right_click(T);  // the menu stays lit while it is open
+  CHECK(ui.mode() == ConsoleMode::Menu);
+  later(ui, ConsoleUi::kBlackWakeMs * 2);
+  CHECK(!ui.oled_dark(T));
+  CHECK(pick(ui, "Display") && row(ui, "Black panel") && row(ui, "Black panel level"));
+  drain(ui);
+  CHECK(pick(ui, "Black panel level") && ui.mode() == ConsoleMode::Edit);
+  ui.right_turn(3, T);  // live, one raw level a detent
+  CHECK(pop(ui, f) && elc_can_decode_setting_request(f, req) && req.setting == ELC_CAN_SET_BLACK_LEVEL);
+  CHECK(req.value == ELC_CAN_BLACK_LEVEL_DEFAULT + 3);
+  drain(ui);
+  ui.right_turn(-100, T);  // bottoms out at the minimum
+  CHECK(pop(ui, f) && elc_can_decode_setting_request(f, req) && req.value == ELC_CAN_BLACK_LEVEL_MIN);
+  CHECK(press(ui, "Undo") && pop(ui, f) && elc_can_decode_setting_request(f, req) &&
+        req.value == ELC_CAN_BLACK_LEVEL_DEFAULT);
+  ui.right_hold(T);  // out of the menu
+  CHECK(ui.mode() == ConsoleMode::Drive);
+  later(ui);
+  CHECK(ui.oled_dark(T));
+
+  sensors(ui, 50);  // a warning lights the OLED until it is acknowledged
+  CHECK(ui.alert(T) && !ui.oled_dark(T));
+  CHECK(press(ui, "OK"));
+  later(ui);
+  CHECK(ui.oled_dark(T));
+
+  phone(ui, ELC_CAN_PHONE_CONNECTED | ELC_CAN_PHONE_HFP, ELC_CAN_CALL_INCOMING);  // so does a call
+  CHECK(ui.call_shown(T) && !ui.oled_dark(T));
+  phone(ui, ELC_CAN_PHONE_CONNECTED | ELC_CAN_PHONE_HFP, ELC_CAN_CALL_IDLE);
+  CHECK(ui.oled_dark(T));
+
+  drain(ui);
+  ui.black_hold(T);  // and the long hold again: off
+  CHECK(pop(ui, f) && elc_can_decode_setting_request(f, req) && req.setting == ELC_CAN_SET_BLACK_PANEL && req.value == 2);
+  center_black(ui, false);
+  CHECK(!ui.black_panel(T) && !ui.oled_dark(T));
+
+  // A center that went quiet: the console lights again rather than stay dark.
+  later(ui);
+  CHECK(ui.oled_dark(T));
+  T += ConsoleUi::kCenterGoneMs;  // nothing heard since
+  CHECK(!ui.black_panel(T) && !ui.oled_dark(T));
+}
+
 int main() {
   test_drive_pages_and_menu();
   test_sources_and_radio();
@@ -1212,6 +1297,7 @@ int main() {
   test_equalizer();
   test_ir_remote();
   test_oled_drive();
+  test_black_panel();
   if (g_failures) {
     std::printf("%d FAILED\n", g_failures);
     return 1;

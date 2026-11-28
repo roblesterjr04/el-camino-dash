@@ -433,7 +433,8 @@ int ConsoleUi::setting_count(uint16_t id) const {
     case kRIface: case kRMedia: return 3;
     case kRLayout: return 2;
     case kRContrast: return 3;
-    default: return 0;  // brightness, OLED drive: 10..100 in 5s
+    case kRBlack: return 2;
+    default: return 0;  // brightness, OLED drive: 10..100 in 5s; black panel level 1..64
   }
 }
 
@@ -448,6 +449,8 @@ int ConsoleUi::setting_get(uint16_t id) const {
     case kRLayout: return (_cl.flags & ELC_CAN_CLUSTER_RIGHT_LAYOUT2) ? 1 : 0;
     case kRContrast: return (int)_contrast;
     case kRDrive: return _drive;
+    case kRBlack: return (_cl.flags & ELC_CAN_CLUSTER_BLACK_PANEL) ? 1 : 0;
+    case kRBlackLevel: return _cl.black_level;
     default: return 0;
   }
 }
@@ -499,6 +502,16 @@ void ConsoleUi::setting_set(uint16_t id, int v, uint32_t now_ms, bool undo) {
       _drive = (uint8_t)clampi(v, 10, 100);
       _persist_dirty = true;
       break;
+    case kRBlack:
+      snprintf(what, sizeof(what), "black-panel%s", u);
+      _cl.flags = (uint8_t)(v ? (_cl.flags | ELC_CAN_CLUSTER_BLACK_PANEL) : (_cl.flags & ~ELC_CAN_CLUSTER_BLACK_PANEL));
+      setting(ELC_CAN_SET_BLACK_PANEL, v ? 1 : 0, now_ms, what);
+      break;
+    case kRBlackLevel:  // live: the center's backlight follows as it turns (seen with black panel on)
+      snprintf(what, sizeof(what), "black-level%s", u);
+      _cl.black_level = (uint8_t)clampi(v, ELC_CAN_BLACK_LEVEL_MIN, ELC_CAN_BLACK_LEVEL_MAX);
+      setting(ELC_CAN_SET_BLACK_LEVEL, _cl.black_level, now_ms, what);
+      break;
     default: break;
   }
 }
@@ -513,6 +526,8 @@ void ConsoleUi::setting_text(uint16_t id, int v, char *out, size_t n) const {
     case kRLayout: snprintf(out, n, "%s", v ? "Fuel + lamps" : "Four gauges"); break;
     case kRContrast: snprintf(out, n, "%s", v == 0 ? "Auto" : (v == 1 ? "Bright" : "Night")); break;
     case kRDrive: snprintf(out, n, "%d%%", v); break;
+    case kRBlack: snprintf(out, n, "%s", v ? "On" : "Off"); break;
+    case kRBlackLevel: snprintf(out, n, "%d", v); break;
     default: out[0] = '\0'; break;
   }
 }
@@ -673,10 +688,12 @@ void ConsoleUi::build_rows() {
       break;
     }
     case kMDisplay: {
-      static const uint16_t kIds[9] = {kRView, kRTheme, kRBright, kRFollow, kRIface, kRMedia, kRLayout, kRContrast, kRDrive};
-      static const char *const kLabels[9] = {"Center view", "Theme", "Brightness", "Dim with lights", "Menu on",
-                                             "Media on", "Right layout", "OLED contrast", "OLED drive"};
-      for (int k = 0; k < 9; k++) {
+      static const uint16_t kIds[11] = {kRView, kRTheme, kRBright, kRFollow, kRBlack, kRBlackLevel, kRIface,
+                                        kRMedia, kRLayout, kRContrast, kRDrive};
+      static const char *const kLabels[11] = {"Center view", "Theme", "Brightness", "Dim with lights", "Black panel",
+                                              "Black panel level", "Menu on", "Media on", "Right layout",
+                                              "OLED contrast", "OLED drive"};
+      for (int k = 0; k < 11; k++) {
         const int val = (_mode == ConsoleMode::Edit && _edit_id == kIds[k]) ? _edit_val : setting_get(kIds[k]);
         setting_text(kIds[k], val, v, sizeof(v));
         const bool classic_only = kIds[k] == kRLayout && _cl.theme != 0;
@@ -962,6 +979,9 @@ void ConsoleUi::edit_turn(int steps, uint32_t now_ms) {
   } else if (_edit_id == kRBright || _edit_id == kRDrive) {
     const int v = clampi(_edit_val + steps * 5, 10, 100);
     if (v != _edit_val) setting_set(_edit_id, _edit_val = v, now_ms);
+  } else if (_edit_id == kRBlackLevel) {
+    const int v = clampi(_edit_val + steps, ELC_CAN_BLACK_LEVEL_MIN, ELC_CAN_BLACK_LEVEL_MAX);
+    if (v != _edit_val) setting_set(_edit_id, _edit_val = v, now_ms);
   } else if (setting_count(_edit_id)) {
     const int v = clampi(_edit_val + steps, 0, setting_count(_edit_id) - 1);
     if (v != _edit_val) setting_set(_edit_id, _edit_val = v, now_ms);  // live: the screens follow as it turns
@@ -1042,7 +1062,26 @@ bool ConsoleUi::idle_input(uint32_t now_ms) {
   _now = now_ms;
   if (!alive(now_ms)) return false;
   touched(now_ms);
+  _wake_ms = now_ms ? now_ms : 1;  // black panel: the OLED shows for a while
   return true;
+}
+
+void ConsoleUi::black_hold(uint32_t now_ms) {
+  if (!idle_input(now_ms)) return;
+  const bool was = black_panel(now_ms);
+  setting(ELC_CAN_SET_BLACK_PANEL, 2, now_ms, was ? "black panel (toggle: off)" : "black panel (toggle: on)");
+  presets_close("black panel");
+  if (_mode != ConsoleMode::Drive) close_menu();
+  // Going dark: dark at once (no wake after the hold). Coming back: the drive page, lit.
+  _wake_ms = was ? now_ms : 0;
+  if (was) toast("BLACK PANEL", "Off", now_ms);
+}
+
+bool ConsoleUi::oled_dark(uint32_t now_ms) {
+  if (!black_panel(now_ms)) return false;
+  if (call_shown(now_ms) || pair_shown(now_ms) || alert(now_ms)) return false;
+  if (_mode != ConsoleMode::Drive) return false;
+  return !_wake_ms || now_ms - _wake_ms >= kBlackWakeMs;
 }
 
 /** SOURCE to the audio card: shown at once, STATUS confirms it. */
@@ -1601,6 +1640,7 @@ void ConsoleUi::tick(uint32_t now_ms) {
 }
 
 float ConsoleUi::level_scale() const {
+  if (black_panel(_now)) return 0.35f;  // lit in black panel (a call, a warning, a control touched): kept dim
   if (_contrast == ConsoleContrast::Bright) return 1.0f;
   if (_contrast == ConsoleContrast::Night) return 0.45f;
   const float b = (_bright_live >= 0 ? _bright_live : _cl.brightness) / 100.0f;

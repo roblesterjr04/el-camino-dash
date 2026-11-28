@@ -58,6 +58,11 @@ static const uint8_t ELC_CAN_CLUSTER_DIM_WITH_LIGHTS = 0x01;  // flags: backligh
 static const uint8_t ELC_CAN_CLUSTER_MEDIA_SHOWN = 0x02;      // flags: the media screen shows its media view
 static const uint8_t ELC_CAN_CLUSTER_RIGHT_LAYOUT2 = 0x04;    // flags: the right screen's second Classic layout (fuel + lamps)
 static const uint8_t ELC_CAN_CLUSTER_LIGHTS_ON = 0x08;        // flags: the center's illumination input says the dash lights are on
+static const uint8_t ELC_CAN_CLUSTER_BLACK_PANEL = 0x10;      // flags: black panel: every screen dark but the center's speed
+// Black panel level: the center's backlight while black panel is on (raw panel level, not %), kept by the center.
+static const uint8_t ELC_CAN_BLACK_LEVEL_MIN = 1;
+static const uint8_t ELC_CAN_BLACK_LEVEL_MAX = 64;
+static const uint8_t ELC_CAN_BLACK_LEVEL_DEFAULT = 6;
                                                               // (the side screens have no input of their own: GPIO24 is their USB D-)
 struct ElcCanClusterState {
   uint8_t theme = 0;
@@ -66,6 +71,7 @@ struct ElcCanClusterState {
   uint8_t media_screen = ELC_CAN_SCREEN_CENTER;      // the screen with the media view
   uint8_t brightness = 100;                          // user level, 10..100 %
   uint8_t flags = ELC_CAN_CLUSTER_DIM_WITH_LIGHTS;
+  uint8_t black_level = ELC_CAN_BLACK_LEVEL_DEFAULT;  // ELC_CAN_BLACK_LEVEL_MIN..MAX (7th byte; older 6-byte frames: default)
 };
 void elc_can_encode_cluster_state(const ElcCanClusterState &s, ElcCanFrame &out);
 bool elc_can_decode_cluster_state(const ElcCanFrame &f, ElcCanClusterState &out);
@@ -83,6 +89,8 @@ enum ElcCanSetting : uint8_t {
   // 9 reserved (was Wi-Fi join saved)
   ELC_CAN_ACT_OPEN_CENTER_PAGE = 10, // action: open a center-only page there (2 sensor log, 3 GPS data, 4 phone; 1 reserved, was Wi-Fi)
   ELC_CAN_SET_RIGHT_LAYOUT = 11,     // 0 four gauges, 1 fuel + lamps (Classic only; 0x210 flag bit2)
+  ELC_CAN_SET_BLACK_PANEL = 12,      // 0 off, 1 on, 2 toggle (0x210 flag bit4; not kept over a restart)
+  ELC_CAN_SET_BLACK_LEVEL = 13,      // ELC_CAN_BLACK_LEVEL_MIN..MAX: the center's backlight in black panel (kept)
 };
 struct ElcCanSettingRequest {
   uint8_t setting = 0;

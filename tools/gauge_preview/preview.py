@@ -4,11 +4,12 @@
     tools/gauge_preview/build.sh
     python3 tools/gauge_preview/preview.py out.png 0,1,0 2,1,0 1,1,0
 
-Each spec is theme,face,variant[,nodata[,phone]]: theme 0 Classic / 1 Fallout / 2 Modern; face 0 Speedo, 1 Tach,
+Each spec is theme,face,variant[,nodata[,phone[,menu[,black]]]]: theme 0 Classic / 1 Fallout / 2 Modern; face 0 Speedo, 1 Tach,
 2 Clock, 3 Media, 4 Econ, 5 Right; variant = right display Classic layout (0 four gauges, 1 fuel + lamps);
 phone = the call card over the face, as `phone demo` on the consoles (incoming, active, waiting, held, pair;
 modifiers with +, e.g. active+muted+onphone); menu = the menu open on a page over the face (0 home, 2 … 6 phone),
-optionally with knob keys after a colon, separated by ; (r<n> rotate, p press, b back), e.g. 6:r2;p.
+optionally with knob keys after a colon, separated by ; (r<n> rotate, p press, b back), e.g. 6:r2;p; black = black
+panel over the face: speed (the center) or dark (a side screen).
 
     python3 tools/gauge_preview/preview.py phone.png 0,1,0,0,idle,6 2,1,0,0,pair,6 1,1,0,0,discover,6
 """
@@ -38,6 +39,8 @@ def main():
                 env["PHONE"] = p[4].replace("+", " ")
             if len(p) > 5 and p[5]:
                 env["MENU"] = p[5].replace(";", ",")
+            if len(p) > 6 and p[6]:
+                env["BLACK"] = p[6]
             ppm = os.path.join(tmp, f"{i}.ppm")
             r = subprocess.run([RENDER, ppm, theme, face, variant, "800", "800", nodata, "2"],
                                capture_output=True, text=True, check=True, env=env)

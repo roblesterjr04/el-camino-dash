@@ -96,7 +96,7 @@ All multi-byte fields are little-endian.
 | `0x102` | center | 20 Hz | ambient ADC u16, flags u8, fault word u16, sequence u8 (6 bytes) |
 | `0x103` | center | 20 Hz | odometer tenths u32 (`0xFFFFFFFF` unknown), distance to empty tenths u32 |
 | `0x104` | center | 20 Hz | instant MPG ×10 u16, trip MPG ×10 u16, bit0 = has fuel economy (5 bytes) |
-| `0x210` | center | on change + every 5 s | cluster state: theme u8 (0 Classic, 1 Fallout, 2 Modern), center sub-view u8, interface screen u8, media screen u8, brightness % u8 (10–100), flags u8 (see below) |
+| `0x210` | center | on change + every 5 s | cluster state: theme u8 (0 Classic, 1 Fallout, 2 Modern), center sub-view u8, interface screen u8, media screen u8, brightness % u8 (10–100), flags u8 (see below), black panel level u8 (1–64) |
 | `0x211` | a display / console | on demand | album art request: slot u8, art id u8, first chunk u16, variant u8 (see below) |
 | `0x212` | a display / console | on demand | setting request: setting u8, value u8, from node u8 (see below) |
 | `0x213` | center | 1 Hz | center status: flags u8, reserved u8 (was Wi-Fi RSSI), reserved u8 (was the `0x214` serial); reserved bytes are sent as 0 |
@@ -124,11 +124,17 @@ Screens are 0 left (speedometer), 1 center, 2 right.
   On a side screen it is an extra view next to that screen's gauge, which stays the default: a 3 s hold toggles
   it, and `0x210` flag bit1 says it is showing. Only the screen showing media fetches album art.
 - **Brightness**: every screen applies the center's level; bit0 = dims with the headlights.
+- **Black panel** (after Saab's Night Panel): for night driving every screen goes dark (backlight off) and so does the
+  console's OLED, except the center, which shows only the speed on black with its backlight at the black panel level
+  (a raw panel level, 1–64 of 255, default 6: just enough to read the digits). The console's long hold (the right ring
+  held left 3 s) toggles it; Menu → Display has it and its level. The center lifts it while the rear camera shows and
+  while a caution or warning (severity ≥ 3) is unacknowledged, and it is off at every power-up. A side screen or the
+  console that stops hearing the center lights up again.
 
 `0x210` flags: bit0 dims with the headlights, bit1 media showing on the media screen, bit2 the right screen's second
-Classic layout (fuel + lamps), bit3 the dash lights are on (the center's illumination input; the side screens
+Classic layout (fuel + lamps), bit4 black panel showing (asked and not lifted), bit3 the dash lights are on (the center's illumination input; the side screens
 ignore their own GPIO24, which DigiDash3 does not wire, and dim from this bit; the center re-sends `0x210` as soon as it changes). Older 2-byte frames still
-decode (center, center, 100 %, dims).
+decode (center, center, 100 %, dims); a 6-byte frame (before black panel) decodes with the default level.
 
 Any node changes a setting with `0x212`; the center applies it, saves it and answers with a fresh `0x210` (even
 when nothing changed, so the asker sees the outcome). Settings:
@@ -146,6 +152,8 @@ when nothing changed, so the asker sees the outcome). Settings:
 | 9 | reserved (was: join the saved Wi-Fi network); ignored | — |
 | 10 | action: open a center-only page on the center | 2 sensor log, 3 GPS data, 4 phone (1 reserved, was Wi-Fi; ignored) |
 | 11 | right screen layout (Classic) | 0 four gauges, 1 fuel + lamps; the right screen follows `0x210` bit2 |
+| 12 | black panel | 0 off, 1 on, 2 toggle (not kept over a restart; `0x210` bit4 says whether it shows) |
+| 13 | black panel level | 1–64 (the center's raw backlight in black panel; kept) |
 
 `0x213` flags: bit0 reserved (was Wi-Fi connected), bit1 GPS fix, bit2 NMEA arriving, bit3 audio bridge heard,
 bit4 demo on, bit5 and bit6 reserved (were saved Wi-Fi network, joining), bit7 in reverse (the center shows the rear

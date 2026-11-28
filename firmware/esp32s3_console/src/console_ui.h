@@ -102,6 +102,8 @@ class ConsoleUi {
   void right_hold(uint32_t now_ms);
   void key_click(int key, uint32_t now_ms);
   void key_hold(int key, uint32_t now_ms);
+  /** The right ring held left CONSOLE_BLACK_HOLD_MS: black panel on / off (the center owns it: 0x212 setting 12). */
+  void black_hold(uint32_t now_ms);
   // An IR remote (Apple, Sirius), on top of the knobs: Up / Down are the right knob's turn (the highlight in a list,
   // up the list; at rest and in an editor up = clockwise), Select its push, Left / Right the soft keys, Menu the menu
   // at rest and Back (the left soft key) in it; Vol + / - the left knob's turn, Play and Mute its push, Band its hold
@@ -145,6 +147,13 @@ class ConsoleUi {
   const ElcCanClusterState &cluster() const { return _cl; }
   const ElcCanPhoneStatus &phone() const { return _ph; }
   bool phone_fresh(uint32_t now_ms) const { return _ph_ms && now_ms - _ph_ms < 3000; }
+  /** Black panel (0x210 flag bit4, while the center is heard): every screen dark but the center's speed. */
+  bool black_panel(uint32_t now_ms) const {
+    return _have_cl && (_cl.flags & ELC_CAN_CLUSTER_BLACK_PANEL) && alive(now_ms);
+  }
+  /** In black panel the OLED is dark too, except while something needs it: a call, a pairing code, a warning, the
+   *  menu, or for kBlackWakeMs after any control is touched. */
+  bool oled_dark(uint32_t now_ms);
   bool call_shown(uint32_t now_ms) const;
   bool pair_shown(uint32_t now_ms) const;
   const ConsoleAlert *alert(uint32_t now_ms);  // the unacknowledged warning shown, or null
@@ -182,6 +191,7 @@ class ConsoleUi {
   static constexpr int kPresets = 12;
   static constexpr uint8_t kRadioPresetItem0 = 15;  // the radio's preset frequency items 15..26 (radio_card.md)
   static constexpr uint32_t kHintMs = 2600;        // soft-key labels stay lit this long after a control is touched
+  static constexpr uint32_t kBlackWakeMs = 4000;   // black panel: the OLED shows this long after a control is touched
 
   // Menu pages.
   enum MenuPage : uint8_t { kMHome, kMSource, kMPhone, kMPhoneOne, kMDisplay, kMTrip, kMService, kMAccessories,
@@ -198,6 +208,7 @@ class ConsoleUi {
     kRYes, kRNo,                                                                        // confirmation
     kRSound, kREqBand,                                                                  // the sink's page, a band (arg)
     kRFwUpdate,                                                                         // service: the Wi-Fi update page
+    kRBlack, kRBlackLevel,                                                              // display: black panel
   };
   // What a soft key does.
   enum KeyAct : uint8_t {
@@ -385,6 +396,7 @@ class ConsoleUi {
   uint32_t _view_req_ms = 0;
   int _bright_live = -1;  // brightness while being edited (the center's echo lags)
   uint32_t _touch_ms = 0;
+  uint32_t _wake_ms = 0;  // black panel: the OLED's last wake (a control touched); 0 = dark now
   bool _pre_open = false;  // the preset list
   int _pre_sel = 0;
   uint32_t _pre_ms = 0;    // its last input

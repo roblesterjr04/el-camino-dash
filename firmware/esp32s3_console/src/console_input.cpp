@@ -220,12 +220,16 @@ struct Key {
   uint32_t change_ms;
   uint32_t down_ms;
   bool held;
+  bool long_done;  // the long hold acted: its release does nothing
 };
 
 static Key s_sel_push, s_vol_push, s_ring_left, s_ring_right;
 
-/** One switch: `down` is its level now. A click on release, a hold once at CONSOLE_HOLD_MS (its release does nothing). */
-static void key_step(Key &k, bool down, uint32_t now_ms, bool *click, bool *hold) {
+/** One switch: `down` is its level now. A click on release, a hold once at CONSOLE_HOLD_MS (its release does nothing).
+ *  With `lng` (a long hold at long_ms): the hold acts on release instead, and the long hold once while still down. */
+static void key_step(Key &k, bool down, uint32_t now_ms, bool *click, bool *hold, bool *lng = nullptr,
+                     uint32_t long_ms = 0) {
+  const bool has_long = lng && long_ms > CONSOLE_HOLD_MS;
   if (down != k.raw_down) {
     k.raw_down = down;
     k.change_ms = now_ms;
@@ -235,11 +239,23 @@ static void key_step(Key &k, bool down, uint32_t now_ms, bool *click, bool *hold
     if (k.stable_down) {
       k.down_ms = now_ms;
       k.held = false;
+      k.long_done = false;
+    } else if (has_long) {
+      if (!k.long_done) {
+        if (now_ms - k.down_ms >= CONSOLE_HOLD_MS) *hold = true;
+        else *click = true;
+      }
     } else if (!k.held) {
       *click = true;
     }
   }
-  if (k.stable_down && !k.held && now_ms - k.down_ms >= CONSOLE_HOLD_MS) {
+  if (!k.stable_down) return;
+  if (has_long) {
+    if (!k.long_done && now_ms - k.down_ms >= long_ms) {
+      k.long_done = true;
+      *lng = true;
+    }
+  } else if (!k.held && now_ms - k.down_ms >= CONSOLE_HOLD_MS) {
     k.held = true;
     *hold = true;
   }
@@ -459,7 +475,7 @@ void console_input_poll(ConsoleInputEvents &ev, uint32_t now_ms) {
   const Sw sel = s_sel.sw, vol = s_vol.sw;
   key_step(s_sel_push, sel == kSwPush, now_ms, &ev.right_click, &ev.right_hold);
   key_step(s_vol_push, vol == kSwPush, now_ms, &ev.left_click, &ev.left_hold);
-  key_step(s_ring_left, sel == kSwLeft, now_ms, &ev.key_click[0], &ev.key_hold[0]);
+  key_step(s_ring_left, sel == kSwLeft, now_ms, &ev.key_click[0], &ev.key_hold[0], &ev.black_hold, CONSOLE_BLACK_HOLD_MS);
   key_step(s_ring_right, sel == kSwRight, now_ms, &ev.key_click[1], &ev.key_hold[1]);
   ev.left_ring = ring_step(vol, s_vol_ring);
   ev.right_steps = knob_steps(s_sel);

@@ -5,6 +5,7 @@
 #include <Preferences.h>
 #include <esp_timer.h>
 
+#include <black_panel.h>
 #include <boot_splash.h>
 #include <cluster_i2c.h>
 #include <display_setup.h>
@@ -19,6 +20,7 @@
 #include <fw_overlay.h>
 #include <sensor_link.h>
 
+#include "center_alerts.h"
 #include "center_audio_link.h"
 #include "center_camera.h"
 #include "center_ble.h"
@@ -309,19 +311,27 @@ void center_loop() {
   s_was_down = finger_down;
   // Progress ring while holding on the gauge screen (3 s = next view, 10 s = next theme).
   center_menu_hold_feedback(finger_down ? now - s_down_ms : 0,
-                            finger_down && !s_on_card && !center_menu_is_open() && !center_ui_fullscreen());
+                            finger_down && !s_on_card && !center_menu_is_open() && !center_ui_fullscreen() &&
+                                !center_ui_black_panel_shown());
 
   /* Poll AVRCP/transport immediately before paint so the face sees fresh I2C data. */
   center_audio_link_poll();
   const int64_t draw_t0 = esp_timer_get_time();
 
   center_camera_loop(now);
+  // Black panel lifts for the reversing camera and for a caution or warning until it is acknowledged (as Saab's Night
+  // Panel lit a gauge with something to say).
+  {
+    const ElcAlertManager::Alert *top = center_alerts().top();
+    const bool alert = top && top->defined && top->active && !top->acked && top->severity >= 3;
+    center_ui_black_panel_update(center_camera_showing() || center_camera_reverse(), alert);
+  }
   const bool fullscreen = center_ui_fullscreen();
   gauges_show((GaugeTheme)(uint8_t)center_ui_cluster_theme(), face_for(center_ui_view_mode()));
   gauges_set_hidden(fullscreen);
   p4_screen_set_legacy_visible(fullscreen);
   // While the menu covers the face, leave it be (the menu is what's moving).
-  if (!fullscreen && !center_menu_is_open() && !center_camera_showing()) {
+  if (!fullscreen && !center_menu_is_open() && !center_camera_showing() && !center_ui_black_panel_shown()) {
     GaugeData gd;
     gauge_fill_sensors(gd, s_link, WHEEL_CIRCUMFERENCE_M);
     gd.trip_mi = (gd.odo_valid && s_trip_base_set) ? (gd.odo_mi - s_trip_base_mi) : 0.0f;
@@ -335,6 +345,15 @@ void center_loop() {
   }
   // Call card while this is the media screen; never over the reversing camera.
   phone_can_poll(center_ui_media_screen() == ELC_CAN_SCREEN_CENTER && !center_camera_showing(), now);
+  {
+    // Black panel: the speed alone on black, the backlight at its own low level (not while an update arrives).
+    const ElcFwTarget *fw = elc_fw_esp32_target();
+    const bool black = center_ui_black_panel_shown() && !(fw && fw->active());
+    GaugeData sd;
+    if (black) gauge_fill_sensors(sd, s_link, WHEEL_CIRCUMFERENCE_M);
+    black_panel_poll(black, true, center_ui_black_level(), (GaugeTheme)(uint8_t)center_ui_cluster_theme(), sd.fresh,
+                     sd.mph);
+  }
   fw_overlay_poll(elc_fw_esp32_target(), now);  // over everything while an update arrives
   p4_screen_note_app_us((uint32_t)(esp_timer_get_time() - draw_t0));
   p4_screen_frame();

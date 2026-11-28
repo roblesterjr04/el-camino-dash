@@ -280,8 +280,16 @@ static uint8_t s_user_pct = 100;   // menu brightness (10..100)
 static bool s_follow_lights = true;  // dim when the illumination input says headlights are on
 static int8_t s_night = -1;          // debounced illumination state (-1 = not read yet)
 static int16_t s_applied = -1;
+static int16_t s_override = -1;      // black panel: a raw level, no lower limit (-1 = none)
 
 static void elc_backlight_apply(void) {
+  if (s_override >= 0) {
+    if (s_override != s_applied) {
+      s_applied = s_override;
+      tsps_backlight_set_level((uint8_t)s_override);
+    }
+    return;
+  }
   const bool dim = s_follow_lights && s_night == 1;
   const uint32_t base = dim ? (uint32_t)ELC_ILLUMINATION_DIM_LEVEL : (uint32_t)ELC_ILLUMINATION_FULL_LEVEL;
   uint32_t level = base * s_user_pct / 100u;
@@ -301,6 +309,16 @@ void elc_backlight_set_user(uint8_t pct, bool follow_lights) {
 }
 
 bool elc_illumination_is_night(void) { return s_night == 1; }
+
+void elc_backlight_override(int16_t level) {
+  const int16_t l = level < 0 ? -1 : (level > 255 ? 255 : level);
+  if (l == s_override) {
+    return;
+  }
+  s_override = l;
+  s_applied = -1;  // re-apply whichever level now rules
+  elc_backlight_apply();
+}
 
 // A screen whose own input is not wired (the side screens on DigiDash3: only the center's GPIO24 has the Q1 driver)
 // follows the center over CAN instead. Same firmware on all three, so this is chosen at run time by the role.
@@ -386,6 +404,7 @@ void elc_illumination_gpio_poll(void) {
 void elc_illumination_gpio_poll(void) {}
 void elc_backlight_set_user(uint8_t, bool) {}
 bool elc_illumination_is_night(void) { return false; }
+void elc_backlight_override(int16_t) {}
 void elc_illumination_set_external(bool) {}
 void elc_illumination_use_external(bool) {}
 #endif

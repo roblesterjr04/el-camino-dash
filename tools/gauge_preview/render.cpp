@@ -8,6 +8,7 @@
 #include <string.h>
 #include <lvgl.h>
 #include <elc_gauges.h>
+#include <black_panel.h>
 #include <phone_can.h>
 #include <ui_menu.h>
 
@@ -171,6 +172,12 @@ int main(int argc, char **argv) {
     lv_refr_now(nullptr);
     phone_can_describe(reply, sizeof(reply));
     fprintf(stderr, "%s\n", reply);
+  }
+  if (const char *bp = getenv("BLACK")) {  // black panel over the face: BLACK=speed (the center) or BLACK=dark (a side)
+    const bool speed = strcmp(bp, "dark") != 0;
+    black_panel_poll(true, speed, 6, (GaugeTheme)atoi(argv[2]), !nodata, d.mph);
+    g_flushed = 0;
+    lv_refr_now(nullptr);
   }
   FILE *f = fopen(argv[1], "wb");
   fprintf(f, "P6\n%d %d\n255\n", W, H);

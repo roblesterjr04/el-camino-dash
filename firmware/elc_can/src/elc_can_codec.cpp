@@ -91,13 +91,14 @@ bool ElcCanSensorDecoder::feed(const ElcCanFrame &f) {
 }
 
 void elc_can_encode_cluster_state(const ElcCanClusterState &s, ElcCanFrame &out) {
-  frame(out, ELC_CAN_ID_CLUSTER_STATE, 6);
+  frame(out, ELC_CAN_ID_CLUSTER_STATE, 7);
   out.data[0] = s.theme;
   out.data[1] = s.center_subview;
   out.data[2] = s.interface_screen;
   out.data[3] = s.media_screen;
   out.data[4] = s.brightness;
   out.data[5] = s.flags;
+  out.data[6] = s.black_level;
 }
 
 bool elc_can_decode_cluster_state(const ElcCanFrame &f, ElcCanClusterState &out) {
@@ -110,6 +111,10 @@ bool elc_can_decode_cluster_state(const ElcCanFrame &f, ElcCanClusterState &out)
     out.media_screen = f.data[3] <= ELC_CAN_SCREEN_RIGHT ? f.data[3] : ELC_CAN_SCREEN_CENTER;
     out.brightness = f.data[4] < 10 ? 10 : (f.data[4] > 100 ? 100 : f.data[4]);
     out.flags = f.data[5];
+  }
+  if (f.len >= 7) {
+    const uint8_t b = f.data[6];
+    out.black_level = b < ELC_CAN_BLACK_LEVEL_MIN ? ELC_CAN_BLACK_LEVEL_MIN : (b > ELC_CAN_BLACK_LEVEL_MAX ? ELC_CAN_BLACK_LEVEL_MAX : b);
   }
   return true;
 }

@@ -605,6 +605,7 @@ void ConsoleUi::render(OledGfx &g, uint32_t t) {
     g.text("WAITING FOR CAN", 128, 60, TINY, 4, TextAlign::Center);
     return;
   }
+  if (oled_dark(t)) return;  // black panel: nothing lit until something needs the OLED
   const bool reverse = _cs_ms && (_cs.flags & ELC_CAN_STATUS_REVERSE);
   if (call_shown(t)) {
     draw_call(g, t);

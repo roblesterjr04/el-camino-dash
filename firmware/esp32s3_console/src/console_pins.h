@@ -95,6 +95,9 @@
 #define CONSOLE_KNOB_SWAP_SAMPLES 20
 #endif
 
+#ifndef CONSOLE_BLACK_HOLD_MS
+#define CONSOLE_BLACK_HOLD_MS 3000  // the right ring held left this long = black panel on / off (0 = none)
+#endif
 #ifndef CONSOLE_HOLD_MS
 #define CONSOLE_HOLD_MS 650  // a knob push or the right ring held this long = its hold action
 #endif

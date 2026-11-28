@@ -21,6 +21,9 @@ void elc_illumination_gpio_poll(void);
 // follow_lights=false keeps full brightness regardless of the headlight input.
 void elc_backlight_set_user(uint8_t pct, bool follow_lights);
 bool elc_illumination_is_night(void);
+// Black panel (docs/protocols/can_bus.md, Cluster settings): a fixed raw backlight level (0..255) over the user and
+// illumination levels, with no lower limit (0 = off on a PWM backlight). -1 = none, back to the user level.
+void elc_backlight_override(int16_t level);
 // Night state from elsewhere (the center's, over CAN). Applied only on a screen that follows the center: one built
 // without an illumination input (ELC_ILLUMINATION_GPIO < 0) or one told to with elc_illumination_use_external(true).
 void elc_illumination_set_external(bool night);

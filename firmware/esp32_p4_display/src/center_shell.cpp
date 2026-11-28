@@ -208,8 +208,22 @@ static void handle_shell_line(Preferences &prefs, const String &line) {
                   (unsigned long)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024));
     return;
   }
+  if (line == "black" || line.startsWith("black ")) {  // black panel: black [on|off|level <1..64>]
+    if (line == "black on" || line == "black off") {
+      center_ui_set_black_panel(line == "black on");
+    } else if (line.startsWith("black level ")) {
+      center_ui_set_black_level((uint8_t)line.substring(12).toInt());
+    } else if (line != "black") {
+      Serial.println("usage: black [on|off|level <1..64>]");
+      return;
+    }
+    Serial.printf("black panel: %s%s, level %u (of 255)\n", center_ui_black_panel_asked() ? "on" : "off",
+                  center_ui_black_panel_asked() && !center_ui_black_panel_shown() ? " (lifted: camera or warning)" : "",
+                  (unsigned)center_ui_black_level());
+    return;
+  }
   if (line == "help") {
-    Serial.println("Commands: shot [legacy] | perf | demo on|off | theme 0|1|2 | view 0..3 | cam [on|off|auto|vsync|pclk|pins|timing|bits] | audio | phone [demo idle|discover|incoming|active|waiting|held|pair|off] | menu [rotate <n>|press|back|open <0..6>] | can | alerts [ack [all]] | tap <x> <y> [ms] | knob left|right|press|back | role [left|center|right|auto] | menu on left|center|right | media on left|center|right | tz [<posix>|<hours>]");
+    Serial.println("Commands: shot [legacy] | perf | demo on|off | theme 0|1|2 | view 0..3 | cam [on|off|auto|vsync|pclk|pins|timing|bits] | audio | phone [demo idle|discover|incoming|active|waiting|held|pair|off] | menu [rotate <n>|press|back|open <0..6>] | can | alerts [ack [all]] | black [on|off|level <1..64>] | tap <x> <y> [ms] | knob left|right|press|back | role [left|center|right|auto] | menu on left|center|right | media on left|center|right | tz [<posix>|<hours>]");
     Serial.println("Time: UTC from GPS RMC/ZDA; local zone from tz (POSIX rules keep DST without a network).");
     return;
   }

@@ -194,6 +194,11 @@ bool cluster_peer_show_media() { return is_media_screen() && (s_st.flags & ELC_C
 
 bool cluster_peer_center_heard() { return center_heard(); }
 
+bool cluster_peer_black_panel() {
+  // 0x210 comes every 5 s and on every change: three missed and the screen lights again.
+  return s_have_st && (s_st.flags & ELC_CAN_CLUSTER_BLACK_PANEL) && millis() - s_st_ms < 16000u;
+}
+
 void cluster_peer_request(uint8_t setting, uint8_t value) { request(setting, value); }
 
 void cluster_peer_poll(uint32_t now_ms, int16_t x, int16_t y, bool down) {
@@ -205,10 +210,12 @@ void cluster_peer_poll(uint32_t now_ms, int16_t x, int16_t y, bool down) {
     elc_backlight_set_user(s_applied_level, s_applied_follow);
   }
 
-  // The menu lives on the interface screen only.
-  if (ui_menu_is_open() && s_st.interface_screen != C.self_screen) {
+  // The menu lives on the interface screen only, and closes under black panel (touch is off then: nothing shows).
+  const bool black = cluster_peer_black_panel();
+  if (ui_menu_is_open() && (s_st.interface_screen != C.self_screen || black)) {
     ui_menu_close();
   }
+  if (black) down = false;
 
   p4_screen_touch(x, y, down);
   if (down && !s_was_down) {

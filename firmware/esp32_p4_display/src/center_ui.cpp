@@ -55,6 +55,9 @@ static uint8_t s_iface = ELC_CAN_SCREEN_CENTER;
 static uint8_t s_media = ELC_CAN_SCREEN_CENTER;
 static bool s_media_shown = false;
 static bool s_right_layout2 = false;  // right screen, Classic: fuel + lamps (else four gauges)
+static bool s_black_asked = false;    // black panel, as the driver chose it (off at every power-up)
+static bool s_black_shown = false;    // ... and not lifted by the camera or a warning
+static uint8_t s_black_level = ELC_CAN_BLACK_LEVEL_DEFAULT;
 
 static Arduino_Canvas *s_fs_canvas = nullptr;
 
@@ -190,6 +193,10 @@ void center_ui_begin(Arduino_GFX *gfx, Preferences *prefs) {
     s_media = prefs->getUChar("media", ELC_CAN_SCREEN_CENTER);
     s_media_shown = prefs->getBool("mshown", false);
     s_right_layout2 = prefs->getUChar("rlayout", 0) == 1;
+    s_black_level = prefs->getUChar("blevel", ELC_CAN_BLACK_LEVEL_DEFAULT);
+  }
+  if (s_black_level < ELC_CAN_BLACK_LEVEL_MIN || s_black_level > ELC_CAN_BLACK_LEVEL_MAX) {
+    s_black_level = ELC_CAN_BLACK_LEVEL_DEFAULT;
   }
   if (s_iface > ELC_CAN_SCREEN_RIGHT) s_iface = ELC_CAN_SCREEN_CENTER;
   if (s_media > ELC_CAN_SCREEN_RIGHT) s_media = ELC_CAN_SCREEN_CENTER;
@@ -220,7 +227,9 @@ void center_ui_sync_cluster_bus() {
   st.flags = (uint8_t)((center_menu_dim_with_lights() ? ELC_CAN_CLUSTER_DIM_WITH_LIGHTS : 0) |
                        (center_ui_media_shown() ? ELC_CAN_CLUSTER_MEDIA_SHOWN : 0) |
                        (s_right_layout2 ? ELC_CAN_CLUSTER_RIGHT_LAYOUT2 : 0) |
-                       (elc_illumination_is_night() ? ELC_CAN_CLUSTER_LIGHTS_ON : 0));
+                       (elc_illumination_is_night() ? ELC_CAN_CLUSTER_LIGHTS_ON : 0) |
+                       (s_black_shown ? ELC_CAN_CLUSTER_BLACK_PANEL : 0));
+  st.black_level = s_black_level;
   center_can_send_cluster(st);
 }
 
@@ -278,6 +287,39 @@ void center_ui_set_right_layout2(bool fuel_and_lamps) {
   center_ui_sync_cluster_bus();
 }
 
+bool center_ui_black_panel_asked() { return s_black_asked; }
+bool center_ui_black_panel_shown() { return s_black_shown; }
+uint8_t center_ui_black_level() { return s_black_level; }
+
+void center_ui_set_black_panel(bool on) {
+  if (on == s_black_asked) {
+    return;
+  }
+  s_black_asked = on;
+  if (on) center_menu_close();  // nothing left open under the cover
+  Serial.printf("black panel: %s\n", on ? "on" : "off");
+  center_ui_sync_cluster_bus();
+}
+
+void center_ui_set_black_level(uint8_t level) {
+  if (level < ELC_CAN_BLACK_LEVEL_MIN) level = ELC_CAN_BLACK_LEVEL_MIN;
+  if (level > ELC_CAN_BLACK_LEVEL_MAX) level = ELC_CAN_BLACK_LEVEL_MAX;
+  if (level == s_black_level) {
+    return;
+  }
+  s_black_level = level;
+  if (s_prefs) s_prefs->putUChar("blevel", level);
+  center_ui_sync_cluster_bus();
+}
+
+void center_ui_black_panel_update(bool camera, bool alert) {
+  const bool shown = s_black_asked && !camera && !alert;
+  if (shown != s_black_shown) {
+    s_black_shown = shown;
+    center_ui_sync_cluster_bus();  // the side screens and the console follow flag bit4 at once
+  }
+}
+
 void center_ui_show_media(bool on) {
   if (s_media == ELC_CAN_SCREEN_CENTER) {
     center_ui_set_view(on ? CenterViewMode::Media : CenterViewMode::Tach);
@@ -318,6 +360,10 @@ void center_ui_apply_setting(const ElcCanSettingRequest &r) {
     case ELC_CAN_SET_RIGHT_LAYOUT:
       if (r.value <= 1) center_ui_set_right_layout2(r.value == 1);
       break;
+    case ELC_CAN_SET_BLACK_PANEL:
+      if (r.value <= 2) center_ui_set_black_panel(r.value == 2 ? !s_black_asked : r.value == 1);
+      break;
+    case ELC_CAN_SET_BLACK_LEVEL: center_ui_set_black_level(r.value); break;
     default: break;
   }
   center_ui_sync_cluster_bus();  // answer every request, so the asker sees the outcome even when nothing changed
@@ -364,6 +410,9 @@ void center_ui_leave_fullscreen() {
 void center_ui_process_touch_gesture(uint32_t duration_ms, int16_t x, int16_t y) {
   if (!s_gfx || !s_prefs || center_menu_is_open()) {
     return;  // the LVGL menu handles its own touches
+  }
+  if (s_black_shown) {
+    return;  // black panel: the screen is only the speed; the console turns it off
   }
   if (!touch_in_circle(x, y)) {
     return;

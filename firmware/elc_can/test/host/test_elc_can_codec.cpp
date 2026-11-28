@@ -82,13 +82,22 @@ static void test_cluster_and_heartbeat() {
   st.interface_screen = ELC_CAN_SCREEN_LEFT;
   st.media_screen = ELC_CAN_SCREEN_RIGHT;
   st.brightness = 60;
-  st.flags = ELC_CAN_CLUSTER_MEDIA_SHOWN;
+  st.flags = ELC_CAN_CLUSTER_MEDIA_SHOWN | ELC_CAN_CLUSTER_BLACK_PANEL;
+  st.black_level = 12;
   elc_can_encode_cluster_state(st, f);
-  CHECK(f.id == ELC_CAN_ID_CLUSTER_STATE && f.len == 6);
+  CHECK(f.id == ELC_CAN_ID_CLUSTER_STATE && f.len == 7);
   ElcCanClusterState c;
   CHECK(elc_can_decode_cluster_state(f, c) && c.theme == 2 && c.center_subview == 3);
   CHECK(c.interface_screen == ELC_CAN_SCREEN_LEFT && c.media_screen == ELC_CAN_SCREEN_RIGHT);
-  CHECK(c.brightness == 60 && c.flags == ELC_CAN_CLUSTER_MEDIA_SHOWN);
+  CHECK(c.brightness == 60 && c.flags == (ELC_CAN_CLUSTER_MEDIA_SHOWN | ELC_CAN_CLUSTER_BLACK_PANEL));
+  CHECK(c.black_level == 12);
+  // Black panel level out of range is clamped; a 6-byte frame (older center) gives the default.
+  f.data[6] = 0;
+  CHECK(elc_can_decode_cluster_state(f, c) && c.black_level == ELC_CAN_BLACK_LEVEL_MIN);
+  f.data[6] = 200;
+  CHECK(elc_can_decode_cluster_state(f, c) && c.black_level == ELC_CAN_BLACK_LEVEL_MAX);
+  f.len = 6;
+  CHECK(elc_can_decode_cluster_state(f, c) && c.black_level == ELC_CAN_BLACK_LEVEL_DEFAULT);
   // A center from before these settings: 2 bytes, defaults for the rest.
   f.len = 2;
   CHECK(elc_can_decode_cluster_state(f, c) && c.theme == 2 && c.interface_screen == ELC_CAN_SCREEN_CENTER);

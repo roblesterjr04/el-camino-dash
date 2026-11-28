@@ -47,6 +47,14 @@ Each knob has a turn (in clicks), a push and an outer ring that pushes left or r
 Every push and the right ring have a click (on release) and a hold (`CONSOLE_HOLD_MS`, 650 ms); a soft key with no
 hold of its own does its click when held. The left ring acts once per flick.
 
+**Black panel** (after Saab's Night Panel): hold the right ring to the left for 3 s (`CONSOLE_BLACK_HOLD_MS`) on any
+screen. The side screens and the OLED go dark; the center shows only the speed, its backlight barely on. The same
+hold turns it off. Because of this long hold, the left soft key's own hold acts when it is let go (held 0.65-3 s)
+rather than while it is still held. In black panel every control still works: the OLED lights (dimmed) for 4 s after
+one is touched, while the menu is open, and for a call, a pairing code or a warning. Menu → Display → Black panel
+and Black panel level (1-64, live: set it with black panel on, and turn it down until the digits are just readable)
+do the same from the menu. The center lifts it in reverse and while a caution or warning waits to be acknowledged.
+
 ### The knobs
 
 | | Left knob (Volume) | Right knob (Select) |
@@ -106,7 +114,7 @@ Custom curve while another preset plays). The values are the audio card's own it
 | Phone | the connected phone, Pair new phone / Stop pairing, voice assistant, redial, the paired phones (Connect or Disconnect, Forget with a confirmation) |
 | Sound | the audio card's page (its preset shows on the row): chime volume, fader, balance, and the **Equalizer** |
 | Accessories | every accessory's page from the UI channel (the audio card, GPS, the gateway…) |
-| Display | center view, theme, brightness, dim with lights, menu screen, media screen, right layout, OLED contrast (the grey levels: Auto follows the cluster brightness, Bright, Night), OLED drive (the panel current, 10-100 % of the SSD1322's maximum in 5s, default 60 %: up for daylight behind a smoked cover, at the cost of panel life). All live, undone with Undo |
+| Display | center view, theme, brightness, dim with lights, black panel, black panel level, menu screen, media screen, right layout, OLED contrast (the grey levels: Auto follows the cluster brightness, Bright, Night), OLED drive (the panel current, 10-100 % of the SSD1322's maximum in 5s, default 60 %: up for daylight behind a smoked cover, at the cost of panel life). All live, undone with Undo |
 | Trip | Trip A, and resetting it |
 | Service | the center, the sensors, the audio bridge, the audio card and its source, the radio, the channel nodes |
 
@@ -170,13 +178,14 @@ and `remote KEY [hold]` presses a button without a remote.
 | `CONSOLE_SEL_REVERSE` / `CONSOLE_VOL_REVERSE` | 0 | 1 = the knob counts the wrong way |
 | `CONSOLE_KNOB_STABLE_SAMPLES` | 3 | 1 ms samples a knob line must hold its band to count |
 | `CONSOLE_HOLD_MS` | 650 | a push or the right ring held this long is its hold action |
+| `CONSOLE_BLACK_HOLD_MS` | 3000 | the right ring held left this long: black panel on / off (0 = none) |
 | `ELC_CAN_TX_PIN` / `ELC_CAN_RX_PIN` | 5 / 6 | TWAI to the MCP2562 (`-1` = CAN off) |
 
 ## Serial console (USB, 115200)
 
 For the bench, without knobs wired: `help`, `state` (CAN, phone, the audio card's source and what plays, cluster),
 `chan` (the channel node's announced nodes and accessory pages), `keys` (what the two soft keys say now),
-`key left|right [hold]` (the right ring), `left +N|-N|click|hold|ringl|ringr`, `right +N|-N|click|hold`, `knobs` (the
+`key left|right [hold]` (the right ring), `key left long` (the 3 s hold: black panel), `left +N|-N|click|hold|ringl|ringr`, `right +N|-N|click|hold`, `knobs` (the
 knob lines), `demo on` (a pretend center, sensors and phone), `fw` (app slots, an update in progress, the last upload),
 `fw start|stop` (the update hotspot, as the menu does), `fw good` (keep a new image now). Every
 command the console sends is logged as `tx 0x215 phone ANSWER arg 0 slot 0 list 3`.

@@ -36,6 +36,16 @@ void center_ui_leave_fullscreen();
  *  0x210 flag bit2; false = four gauges. */
 bool center_ui_right_layout2();
 void center_ui_set_right_layout2(bool fuel_and_lamps);
+/** Black panel (0x212 settings 12 / 13, 0x210 flag bit4): asked = what the driver chose (not kept over a restart);
+ *  shown = asked and not lifted now (reverse shows the camera; an unacknowledged caution or warning shows the
+ *  gauges until it is acknowledged). The level is the center's raw backlight in black panel (NVS "blevel"). */
+bool center_ui_black_panel_asked();
+bool center_ui_black_panel_shown();
+void center_ui_set_black_panel(bool on);
+uint8_t center_ui_black_level();
+void center_ui_set_black_level(uint8_t level);
+/** Every loop pass: works out whether black panel shows now and tells the cluster when that changes. */
+void center_ui_black_panel_update(bool camera, bool alert);
 /** Bench/console: simulate a finger on the screen for hold_ms (implemented in main.cpp). */
 void center_inject_touch(int16_t x, int16_t y, uint32_t hold_ms);
 void center_inject_drag(int16_t x, int16_t y1, int16_t y2, uint32_t ms);

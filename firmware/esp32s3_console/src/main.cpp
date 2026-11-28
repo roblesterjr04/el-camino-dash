@@ -68,6 +68,12 @@ static void demo_apply(const ElcCanFrame &f) {
       case ELC_CAN_SET_RIGHT_LAYOUT:
         s_demo_cl.flags = (uint8_t)(r.value ? (s_demo_cl.flags | ELC_CAN_CLUSTER_RIGHT_LAYOUT2) : (s_demo_cl.flags & ~ELC_CAN_CLUSTER_RIGHT_LAYOUT2));
         break;
+      case ELC_CAN_SET_BLACK_PANEL: {
+        const bool on = r.value == 2 ? !(s_demo_cl.flags & ELC_CAN_CLUSTER_BLACK_PANEL) : r.value == 1;
+        s_demo_cl.flags = (uint8_t)(on ? (s_demo_cl.flags | ELC_CAN_CLUSTER_BLACK_PANEL) : (s_demo_cl.flags & ~ELC_CAN_CLUSTER_BLACK_PANEL));
+        break;
+      }
+      case ELC_CAN_SET_BLACK_LEVEL: s_demo_cl.black_level = r.value; break;
     }
   } else if (elc_can_decode_phone_command(f, c)) {
     if (c.command == ELC_CAN_PHONE_CMD_ANSWER) { s_demo_call = ELC_CAN_CALL_ACTIVE; s_demo_call_ms = millis(); }
@@ -171,6 +177,7 @@ static void print_help() {
   Serial.println("  state                mode, page, what the console hears");
   Serial.println("  keys                 what the two soft keys (the right ring) say now");
   Serial.println("  key left|right [hold]    the right ring pushed left / right");
+  Serial.println("  key left long            the right ring held left 3 s: black panel on / off");
   Serial.println("  left +N|-N|click|hold|ringl|ringr    the left knob (volume, mute, power, source)");
   Serial.println("  right +N|-N|click|hold   the right knob (tune / tracks / lists, OK, menu)");
   Serial.println("  knobs                the knob lines (mV, band, which contact is the encoder)");
@@ -273,7 +280,8 @@ static void handle_line(char *line) {
   } else if (!strcmp(cmd, "key") && arg) {
     const char *how = strtok(nullptr, " \t");
     const int i = !strcmp(arg, "right") ? 1 : (!strcmp(arg, "left") ? 0 : -1);
-    if (how && !strcmp(how, "hold")) s_ui.key_hold(i, now);
+    if (how && !strcmp(how, "long") && i == 0) s_ui.black_hold(now);
+    else if (how && !strcmp(how, "hold")) s_ui.key_hold(i, now);
     else s_ui.key_click(i, now);
   } else if (!strcmp(cmd, "knobs") && arg && !strcmp(arg, "log")) {
     const char *how = strtok(nullptr, " \t");
@@ -404,6 +412,7 @@ void loop() {
     if (ev.key_click[i]) s_ui.key_click(i, now);
     if (ev.key_hold[i]) s_ui.key_hold(i, now);
   }
+  if (ev.black_hold) s_ui.black_hold(now);
   if (ev.remote.press != RemoteKey::None) s_ui.remote_press(ev.remote.press, now);
   if (ev.remote.step != RemoteKey::None) s_ui.remote_press(ev.remote.step, now);
   if (ev.remote.click != RemoteKey::None) s_ui.remote_click(ev.remote.click, now);
