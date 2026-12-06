@@ -207,7 +207,7 @@ so the housing should treat slots 2–6 the same. The y and z values below hold 
 | **Radio** | **SMA**, edge mount | 42.4–53.6 | **to z 80.4** (11.9 past) | straddles the card ±2.9 | FM antenna via a DIN-to-SMA pigtail |
 | | AM loopstick header (1 × 2, right angle) | 55.6–61.8 | to z 75.0 | 2.5 | |
 | | SWD + debug serial, right angle on the left edge | to 99.5 | z 30.7–54.4 | 2.5 | |
-| **LTE** (not on the current panel) | LTE core board on 8.5 mm sockets | — | — | **≈14** | |
+| **LTE** (not on the current panel) | LTE mini board's cable, Dupont ends on J2 (rev B; the mini board itself lies flat beside it, or on the case) | — | — | **≈17** | |
 | | LTE antenna: IPEX-to-SMA **bulkhead pigtail to a case panel** | — | — | — | The housing needs an SMA bulkhead hole |
 | | ESP32-S3 module, **PCB antenna** at the card's top corner | ≈78–93 | z ≈51–68.5 | 3.1 | Wi-Fi: no metal close to it (or the -1U module with an external antenna if the case is metal) |
 | | USB-C (programming), on the left edge | 85.3–98.1 | z 25.6–39.4 | — | |

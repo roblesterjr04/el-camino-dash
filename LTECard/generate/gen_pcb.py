@@ -7,9 +7,10 @@ Run with KiCad's python:  $KIPY generate/gen_pcb.py [--route FREEROUTING_JAR]
 
 The board is an 80 x 60 mm slot card (docs/hardware/accessory_ports.md, docs/hardware/lte_card.md): it stands on edge
 in a DigiDash slot, its right-angle 2x15 header centred on the bottom edge. Four layers (F signal, In1 GND plane, In2
-signal / pours, B signal). F is the parts side (20 mm limit: the core board on its 8.5 mm sockets is the tallest thing);
+signal / pours, B signal). F is the parts side (20 mm limit: the LTE cable's Dupont ends on J2 are the tallest thing);
 B faces the next card and has no parts. Upper left: the ESP32-S3 module, antenna at the top-left corner with the stock
-footprint's keep-out. Upper right: the LTE core board on two sockets. Left edge: USB-C (mid-mount, in a notch), BOOT /
+footprint's keep-out. Upper right: J2 (the LTE mini board's cable) and a clear area beside it where the mini board can
+be taped down. Left edge: USB-C (mid-mount, in a notch), BOOT /
 RESET, the debug serial header. Along the bottom: the LTE buck (by the AUX pins 25-30), the CAN transceiver and the 3.3 V
 regulator (by pins 1-6).
 
@@ -44,22 +45,14 @@ W, H = 80.0, 60.0          # a slot card: the bottom edge (y = H) goes into the 
 U1_X = 10.5                # the module's centre; its antenna end on the top edge, at the left corner
 U1_Y = 12.95               # module body 25.5 mm tall: its antenna end 0.2 mm inside the top edge
 
-# ---- LTE core board (PROVISIONAL: not measured; see docs/hardware/lte_card.md "Before drawing the schematic")
-CORE_W, CORE_H = 44.45, 31.75      # the core board's outline (vendor listing)
-CORE_X0, CORE_Y0 = 35.0, 0.5       # its top-left corner on the card (upper right, clear of the antenna keep-out)
-CORE_ROW_PITCH = 40.64             # row A to row B, centre to centre (16 x 2.54: the listing's guess, MEASURE IT)
-CORE_ROW_A_N, CORE_ROW_B_N = 12, 11    # pins per row (row A on the left, row B on the right)
-CORE_PIN1_AT_BOTTOM = True         # pin 1 of both rows at the bottom (toward the slot), the pins counting upward
-CORE_ROW_A_DY = 0.0                # extra shift of row A / row B along the row (if a row is not centred on the board)
-CORE_ROW_B_DY = 0.0
-CORE_ROW_A_X = CORE_X0 + (CORE_W - CORE_ROW_PITCH) / 2
-CORE_ROW_B_X = CORE_ROW_A_X + CORE_ROW_PITCH
-
-
-def core_pin1(n, dy):
-    """Pin 1 of a row of n pins centred on the core board's height."""
-    mid = CORE_Y0 + CORE_H / 2 + dy
-    return mid + (n - 1) * 2.54 / 2 if CORE_PIN1_AT_BOTTOM else mid - (n - 1) * 2.54 / 2
+# ---- LTE mini board: J2, a 1 x 12 vertical pin header for its cable, pin 1 (VIN) at the bottom by the 470 uF, and a
+# clear area right of it (nothing placed on F) where the mini board can sit on foam tape. The area is the old core
+# board's outline, so the rest of the placement is unchanged.
+MINI_X0, MINI_Y0, MINI_X1, MINI_Y1 = 35.0, 0.5, 79.45, 32.25
+J2_X = 36.905                      # J2's column
+J2_N = 12
+J2_PIN1_Y = 30.345                 # pin 1 at the bottom, the pins counting upward (pin 12 at y 2.405): as row A was
+J2_LABELS = ['VIN', 'GND', 'TXD', 'RXD', 'PWRKEY', 'RST', 'DTR', 'RI', 'STA', 'RTS', 'CTS', 'VREF']   # gen_sch.py J2_PINS
 
 
 USB_Y = 36.0               # USB-C centre on the left edge (mid-mount: it sits in a notch of the outline)
@@ -103,8 +96,7 @@ def load(fpid):
 # (ref: (x, y, rotation, side)). J1 (the slot header) is placed in main(); the 470 uF bulk is found by its value.
 FIXED = {
     'U1': (U1_X, U1_Y, 0, 'F'),          # antenna end on the top edge, at the left corner
-    'J2': (CORE_ROW_A_X, core_pin1(CORE_ROW_A_N, CORE_ROW_A_DY), 180 if CORE_PIN1_AT_BOTTOM else 0, 'F'),
-    'J3': (CORE_ROW_B_X, core_pin1(CORE_ROW_B_N, CORE_ROW_B_DY), 180 if CORE_PIN1_AT_BOTTOM else 0, 'F'),
+    'J2': (J2_X, J2_PIN1_Y, 180, 'F'),   # the LTE mini board's cable: pin 1 at the bottom
     'J4': (1.36, USB_Y, 270, 'F'),       # USB-C: the footprint's board-edge line (y 1.36) on x = 0, the plug side off the edge
     'J5': (4.04, 51.0, 180, 'F'),        # debug serial, right angle: plastic body on the left edge, pins 6.5 mm past it
     'SW1': (11.0, 31.6, 0, 'F'),         # RESET, beside the USB-C
@@ -114,7 +106,7 @@ FIXED = {
     'U5': (24.5, 43.5, 0, 'F'),          # LTE buck, above the AUX pins (25-30)
     'L1': (33.0, 39.6, 0, 'F'),
     'D3': (32.4, 46.8, 0, 'F'),
-    'BULK': (42.8, 37.6, 0, 'F'),        # 470 uF, right under the core board's VIN pins (row A, bottom)
+    'BULK': (42.8, 37.6, 0, 'F'),        # 470 uF, right under J2's VIN pin (pin 1, bottom)
     'U2': (54.0, 46.5, 0, 'F'),          # CAN transceiver above the header's CAN pins (5 / 6)
     'U3': (66.0, 46.0, 0, 'F'),          # 3.3 V regulator beside the 5 V pins (1 / 2)
     'C3': (4.3, 12.2, 90, 'B'),          # module supply 22 uF + 100 nF on the back, behind its 3V3 pin (2): there is no room
@@ -122,13 +114,13 @@ FIXED = {
 }
 SIDE = {g: 'F' for g in ('port', 'power', 'esp', 'boot', 'usb', 'can', 'led', 'buck', 'lte', 'misc')}
 ANCHOR = {'power': ['U3'], 'esp': ['U1'], 'boot': ['U1', 'SW1', 'SW2', 'J5'], 'usb': ['J4', 'U4'], 'can': ['U2'],
-          'led': ['D1', 'D2', 'U1'], 'buck': ['U5', 'L1', 'D3', 'BULK'], 'lte': ['J2', 'J3', 'BULK', 'U1'],
+          'led': ['D1', 'D2', 'U1'], 'buck': ['U5', 'L1', 'D3', 'BULK'], 'lte': ['J2', 'BULK', 'U1'],
           'port': ['J1', 'U1']}
 GROUP_ORDER = ['buck', 'esp', 'usb', 'can', 'power', 'boot', 'lte', 'led', 'port', 'misc']
 POWER_NETS = {'+5V', '+3V3', '/AUX12', '/LTE_5V'}
 GND_NETS = {'GND', '/AUX_GND'}
 BUCK_SMALL = {'/BUCK_BOOT', '/BUCK_RT', '/BUCK_COMP', '/BUCK_CZ', '/BUCK_FB', '/BUCK_EN'}
-KEEP_SILK = {'J1', 'J2', 'J3', 'J5', 'SW1', 'SW2', 'U1'}
+KEEP_SILK = {'J1', 'J2', 'J5', 'SW1', 'SW2', 'U1'}
 HOLES = []                                # a slot card has no mounting holes: the slot and the case hold it
 HOLE_KEEP = 3.3                          # radius kept free of parts around them
 
@@ -272,7 +264,7 @@ def main():
         occ['F'].circle(hx, hy, HOLE_KEEP)
         occ['B'].circle(hx, hy, HOLE_KEEP)
     occ['B'].rect(0, 0, U1_X + 24.0, U1_Y - 6.75 + 0.2)          # the antenna keep-out (stock footprint) on the back too
-    occ['F'].rect(CORE_X0, CORE_Y0, CORE_X0 + CORE_W, CORE_Y0 + CORE_H)   # nothing under the core board
+    occ['F'].rect(MINI_X0, MINI_Y0, MINI_X1, MINI_Y1)   # the mini board's area beside J2: nothing placed on F
 
     def put(ref, x, y, rot, side):
         fp = fps[ref]
@@ -316,12 +308,10 @@ def main():
     for ref, (x, y, rot, side) in FIXED.items():
         put(ref, x, y, rot, side)
         mark(ref)
-    # the core board sockets: pin 1 where the constants say, the pins counting toward the other end of the row
-    for ref, n, x in (('J2', CORE_ROW_A_N, CORE_ROW_A_X), ('J3', CORE_ROW_B_N, CORE_ROW_B_X)):
-        q = {p.GetNumber(): p.GetPosition() for p in fps[ref].Pads()}
-        assert len(q) == n, (ref, len(q))
-        assert abs(q['1'].x / 1e6 - OX - x) < 0.01 and abs(q['2'].x - q['1'].x) < 1000
-        assert (q['2'].y < q['1'].y) == CORE_PIN1_AT_BOTTOM, ref
+    # J2: pin 1 at the bottom, the pins counting upward
+    q = {p.GetNumber(): p.GetPosition() for p in fps['J2'].Pads()}
+    assert len(q) == J2_N, len(q)
+    assert abs(q['1'].x / 1e6 - OX - J2_X) < 0.01 and abs(q['2'].x - q['1'].x) < 1000 and q['2'].y < q['1'].y
     q = {p.GetNumber(): p.GetPosition() for p in fps['J4'].Pads()}
     assert q['A1'].x / 1e6 - OX > 4, 'USB-C turned the wrong way'
 
@@ -426,7 +416,7 @@ def main():
                 item.SetVisible(False)
     for ref, (x, y) in {'J1': (J1_PIN1[0] + 3.5, J1_PIN1[1]), 'U1': (U1_X, 9.0), 'SW1': (11.0, 29.0),
                         'SW2': (11.0, 43.0), 'D1': (2.6, 26.6), 'D2': (6.4, 26.6), 'J4': (4.6, 43.6),
-                        'J5': (2.5, 53.6), 'J2': (CORE_ROW_A_X + 2.6, 2.5), 'J3': (CORE_ROW_B_X - 2.6, 2.5)}.items():
+                        'J5': (2.5, 53.6), 'J2': (J2_X - 2.9, 2.5)}.items():
         t = fps[ref].Reference()
         t.SetTextAngle(EDA_ANGLE(0, pcbnew.DEGREES_T))
         t.SetPosition(P(x, y))
@@ -452,12 +442,14 @@ def main():
         sh.SetEnd(P(x2, y2))
         b.Add(sh)
 
-    # the core board's outline (provisional size) on the fab layer, with its name on the silkscreen between the rows
-    cx1, cy1, cx2, cy2 = CORE_X0, CORE_Y0, CORE_X0 + CORE_W, CORE_Y0 + CORE_H
-    for a_, e_ in (((cx1, cy1), (cx2, cy1)), ((cx2, cy1), (cx2, cy2)), ((cx2, cy2), (cx1, cy2)), ((cx1, cy2), (cx1, cy1))):
+    # J2's pin names (the cable's wires go on by name), and the mini board's area on the fab layer
+    for k, nm in enumerate(J2_LABELS):
+        silk(nm, J2_X + 1.7 + 0.25 * len(nm), J2_PIN1_Y - 2.54 * k, 0.7)
+    for a_, e_ in (((MINI_X0 + 6.5, MINI_Y0), (MINI_X1, MINI_Y0)), ((MINI_X1, MINI_Y0), (MINI_X1, MINI_Y1)),
+                   ((MINI_X1, MINI_Y1), (MINI_X0 + 6.5, MINI_Y1)), ((MINI_X0 + 6.5, MINI_Y1), (MINI_X0 + 6.5, MINI_Y0))):
         line(*a_, *e_, pcbnew.F_Fab, 0.1)
-    silk('LTE CORE BOARD (A7670)', CORE_X0 + CORE_W / 2, CORE_Y0 + CORE_H / 2 - 1.2, 1.0)
-    silk('PIN ORDER PROVISIONAL', CORE_X0 + CORE_W / 2, CORE_Y0 + CORE_H / 2 + 1.0, 0.8)
+    silk('LTE MINI BOARD (A7670G)', (MINI_X0 + 6.5 + MINI_X1) / 2, (MINI_Y0 + MINI_Y1) / 2 - 1.2, 1.0)
+    silk('CABLE TO J2 BY PIN NAME', (MINI_X0 + 6.5 + MINI_X1) / 2, (MINI_Y0 + MINI_Y1) / 2 + 1.0, 0.8)
     silk('LTE', 2.6, 26.9, 0.7)
     silk('WIFI', 6.4, 26.9, 0.7)
     silk('RST', 14.4, 29.0, 0.7)

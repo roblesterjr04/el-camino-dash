@@ -156,7 +156,7 @@ history and status, is in [`HARDWARE.md`](HARDWARE.md).
 | [`AudioCarrier/`](AudioCarrier/) | Audio card: ESP32-DevKitC-VE in sockets, 2× PCM5102A DAC, PCM1808 ADC + mic preamp, RCA outputs |
 | [`RadioCard/`](RadioCard/) | AM/FM radio card: Si4735 tuner, STM32G0B1 |
 | [`GPSCard/`](GPSCard/), [`GPSCard2/`](GPSCard2/) | GPS card: STM32G0B1 (rev A, SMD) or PIC18F26Q83 (rev B, through-hole) |
-| [`LTECard/`](LTECard/) | LTE gateway card: ESP32-S3 + SIMCom A7670 core board |
+| [`LTECard/`](LTECard/) | LTE gateway card: ESP32-S3 + SIMCom A7670G mini core board on a cable |
 | [`AICard/`](AICard/) | AI voice card: ESP32-S3 front end + a Pi-header Linux compute module (speech, local and online models). Not ordered; the module's fit is provisional |
 | [`ConsoleBoardRS/`](ConsoleBoardRS/) | Console: ESP32-S3, SSD1322 OLED, RetroSound knobs on RJ9, IR receiver |
 | [`ConsoleBoard/`](ConsoleBoard/) | Console, earlier variant with keys and encoders on the board |

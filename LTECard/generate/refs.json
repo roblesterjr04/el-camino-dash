@@ -150,14 +150,9 @@
   "value": "DigiDash slot"
  },
  "J2": {
-  "fp": "Connector_PinSocket_2.54mm:PinSocket_1x12_P2.54mm_Vertical",
+  "fp": "Connector_PinHeader_2.54mm:PinHeader_1x12_P2.54mm_Vertical",
   "group": "lte",
-  "value": "LTE core row A"
- },
- "J3": {
-  "fp": "Connector_PinSocket_2.54mm:PinSocket_1x11_P2.54mm_Vertical",
-  "group": "lte",
-  "value": "LTE core row B"
+  "value": "LTE board"
  },
  "J4": {
   "fp": "Connector_USB:USB_C_Receptacle_Amphenol_12401948E412A",
@@ -227,7 +222,7 @@
  "R19": {
   "fp": "Resistor_SMD:R_0603_1608Metric",
   "group": "lte",
-  "value": "1k"
+  "value": "22k"
  },
  "R2": {
   "fp": "Resistor_SMD:R_0603_1608Metric",
@@ -235,11 +230,6 @@
   "value": "10k"
  },
  "R20": {
-  "fp": "Resistor_SMD:R_0603_1608Metric",
-  "group": "lte",
-  "value": "22k"
- },
- "R21": {
   "fp": "Resistor_SMD:R_0603_1608Metric",
   "group": "lte",
   "value": "33k"
