@@ -295,7 +295,7 @@ mcu = {'1': 'MCLR', '2': None, '3': 'SLOT_ID', '4': None, '5': None, '6': None, 
        '17': 'PUCK_TXD', '18': 'PUCK_RXD', '19': 'GND', '20': '+3V3', '21': None, '22': None, '23': 'CAN_TXD',
        '24': 'CAN_RX', '25': 'DBG_TX', '26': 'DBG_RX', '27': 'ICSPCLK', '28': 'ICSPDAT'}
 place(MCU, 'U1', 'PIC18F26Q83-I/SP', 'Package_DIP:DIP-28_W7.62mm_Socket', 210, 120, mcu,
-      descr='Microchip PIC18F26Q83-I/SP: PIC18, 64 MHz, 64 KB flash, 4 KB RAM, CAN FD, 5 UARTs, 1.8-5.5 V, SPDIP-28 (in a 28-pin 0.3 in socket)')
+      descr='Microchip PIC18F26Q83-I/SP: PIC18, 64 MHz, 64 KB flash, 4 KB RAM, classic CAN (no FD), 5 UARTs, 1.8-5.5 V, SPDIP-28 (in a 28-pin 0.3 in socket)')
 c_('100n', '+3V3', 'GND', 175, 165, d='VDD (pin 20) decoupling, X7R, at the pin')
 r_('10k', '+3V3', 'MCLR', 260, 150, 'MCLR pull-up (data sheet: 10k or less; no capacitor, the programmer drives MCLR)')
 place(XTAL, 'Y1', '16MHz', 'Crystal:Crystal_HC49-4H_Vertical', 150, 120, {'1': 'OSC1', '2': 'OSC2'},

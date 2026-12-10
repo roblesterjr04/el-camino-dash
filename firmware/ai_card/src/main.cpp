@@ -1,9 +1,8 @@
 // AI voice card front end (ESP32-S3). Docs: docs/hardware/ai_card.md, docs/protocols/ai_link.md.
 //
 // The logic is in the ai_*.cpp files (host-tested: test/host/run_tests.sh). This file is the hardware glue:
-// CAN (elc_can), the I2S rail as a slave, the UART link, the power pins, NVS. IT HAS NOT BEEN COMPILED OR RUN YET:
-// the PlatformIO registry was not reachable when it was written. Expect the first build to need small fixes
-// (the I2S driver calls are ESP-IDF 5.x's i2s_std.h as bundled with Arduino-ESP32 3.x).
+// CAN (elc_can), the I2S rail as a slave, the UART link, the power pins and the card's power latch, NVS. It compiles
+// (both environments, 2026-12-09) but HAS NOT RUN ON HARDWARE YET.
 
 #include <Arduino.h>
 #include <Preferences.h>
@@ -58,8 +57,11 @@ static int8_t s_soc_c = 0;
 static uint8_t s_assistant_state = 0, s_assistant_source = 0;
 static bool s_shutdown_ack = false;
 
-// CAN-derived state
+// the key: the slot's switched 12 V, read directly (it also powers the card on, through the latch), debounced
 static bool s_ignition = false;
+static bool s_ign_raw = false;
+static uint32_t s_ign_changed_ms = 0;
+static bool s_hold = true;
 static uint32_t s_subscribed = elc_ch_bit(ELC_CH_SYSTEM) | elc_ch_bit(ELC_CH_SENSOR) | elc_ch_bit(ELC_CH_ALERT) |
                                elc_ch_bit(ELC_CH_ONLINE) | elc_ch_bit(ELC_CH_AUDIO_CMD);
 static uint16_t s_rail_rate = 48000;
@@ -193,13 +195,10 @@ static void on_transfer(const ElcChTransfer &t, void *) {
         }
       }
       break;
-    case ELC_CH_SYSTEM: {
-      ElcSysVehicle v;
-      ElcSysPower pw;
-      if (elc_sys_decode(t, v)) s_ignition = (v.flags & ELC_VEH_IGNITION) != 0;
-      else if (elc_sys_decode(t, pw) && pw.event == ELC_POWER_IGN_OFF) s_ignition = false;  // do not wait for the next VEHICLE
+    case ELC_CH_SYSTEM:
+      // the key comes from the card's own switched-12 V input (AI_PIN_IGN_SENSE), not from the bus: the card has to act on
+      // key-off while the rest of the dash, the CAN bus included, is already going down
       break;
-    }
     case ELC_CH_INPUT: {
       ElcInputKey k;
       if (elc_input_decode(t, k) && k.key == ELC_KEY_F1 && k.gesture == ELC_GEST_CLICK) {
@@ -407,6 +406,10 @@ static void save_settings() {
 }
 
 void setup() {
+  // first: hold the card's own power latch. The key turned it on; if the key goes off while this boots, HOLD keeps the
+  // card up until the sequencer lets go (AiPowerOut::hold)
+  pinMode(AI_PIN_HOLD, OUTPUT);
+  digitalWrite(AI_PIN_HOLD, HIGH);
   Serial.begin(115200);
   pinMode(AI_PIN_BUCK_EN, OUTPUT);
   digitalWrite(AI_PIN_BUCK_EN, LOW);  // the module is off until the sequencer says so
@@ -465,7 +468,15 @@ void loop() {
   const uint32_t now = millis();
   link_poll(now);
 
-  // inputs of the sequencer
+  // inputs of the sequencer. The key: switched 12 V on the card's own divider, debounced
+  const bool ign = analogReadMilliVolts(AI_PIN_IGN_SENSE) > AI_IGN_ON_MV;
+  if (ign != s_ign_raw) {
+    s_ign_raw = ign;
+    s_ign_changed_ms = now;
+  } else if (ign != s_ignition && now - s_ign_changed_ms >= AI_IGN_DEBOUNCE_MS) {
+    s_ignition = ign;
+    Serial.printf("ai card: key %s\n", ign ? "on" : "off");
+  }
   s_pin.ignition_on = s_ignition;
   s_pin.enabled = s_ui->settings().enabled;
   s_pin.aux_present = analogReadMilliVolts(AI_PIN_AUX_SENSE) > AI_AUX_PRESENT_MV;
@@ -478,6 +489,16 @@ void loop() {
   digitalWrite(AI_PIN_SHUTDOWN_REQ, po.shutdown_req ? HIGH : LOW);
   if (po.send_shutdown) link_send(ailink::T_SHUTDOWN, &po.reason, 1);
   if (po.fault_raised) Serial.println("ai card: compute module not starting (fault)");
+  if (po.hold != s_hold) {
+    s_hold = po.hold;
+    if (!po.hold) {  // key off and the module down: switch the card off (if the key comes back first, the latch stays on)
+      Serial.println("ai card: module down, releasing the power latch");
+      Serial.flush();
+      digitalWrite(AI_PIN_LED_MODULE, LOW);
+      digitalWrite(AI_PIN_LED_MIC, LOW);
+    }
+    digitalWrite(AI_PIN_HOLD, po.hold ? HIGH : LOW);
+  }
   if (s_power.state() == AiPowerState::Off) {  // the buck is off: forget everything the module said
     s_module_ready = false;
     s_pin.hello = false;

@@ -12,7 +12,11 @@ It goes in **any slot**. On it:
 - a **TPS54560B buck** making the module's 5 V from **AUX 12 V** (slot pins 25–30), switched by the ESP32 through a P-FET
   (fail-safe: off whenever the ESP32 is off), with 470 µF bulk and a 220k / 47k sense of the AUX 12 V input
 - a **74LVC125** that drives the rail's **RET** line only while the audio card grants it (enable pulled to *off*), 33 Ω in series
-- an **MCP2562** CAN transceiver and an **AP7361C-33** 3.3 V regulator, both from the slot's 5 V
+- a **self-latching power switch** (Q3 DMP6350S P-FET, Q4 BSS138) from the slot's **constant 12 V** (pin 10), turned on by
+  the key (switched 12 V, pin 8) or held on by the ESP32 (HOLD, GPIO18) until the module has shut down; off, the card draws
+  only leakage
+- an **LMR16006** 3.3 V buck (4–60 V in, 0.6 A) after the latch, for the ESP32 side, and an **MCP2562** CAN transceiver
+  (VDD from the slot's 5 V, VIO 3.3 V)
 - **USB-C** (left edge) to the ESP32-S3's native USB, **BOOT** and **RESET** buttons, a **debug serial** header, two LEDs
   (module running, microphone open) and a **10k NTC** read by the ESP32
 
@@ -40,7 +44,7 @@ CAN node from its slot (`0x14 + (slot − 1)`), product `0x0007`. Firmware: `fir
 
 | Files | |
 | --- | --- |
-| `AICard.kicad_sch` / `.kicad_pcb` / `.kicad_pro` | The card: 80 × 60 mm, 4 layers, parts on the front only. Generated with KiCad 7.0.11; the files were upgraded to KiCad 10 format on 2026-11-22 |
+| `AICard.kicad_sch` / `.kicad_pcb` / `.kicad_pro` | The card: 80 × 60 mm, 2 layers, parts on the front only. Regenerated with KiCad 10.0.2 on 2026-12-09 |
 | `AICard_BOM.csv` | Bill of materials (`generate/gen_bom.py`) |
 | `generate/` | `gen_sch.py`, `gen_pcb.py`, `gen_bom.py`, `drc.py`, `sexp.py`; `refs.json` is written by `gen_sch.py`. Copied from `LTECard/generate/` and adapted. Every footprint is stock KiCad, so there is no `.pretty` library |
 
@@ -50,10 +54,15 @@ CAN node from its slot (`0x14 + (slot − 1)`), product `0x0007`. Firmware: `fir
 AUX 12 V (pins 25-27) ─ 3 × 2.2 µF 100 V ─ TPS54560B (400 kHz) ─ 6.8 µH ─ MOD_5V ─┬─ 3 × 47 µF
 AUX GND  (pins 28-30) ─────── all of the buck's grounds ─┘                         └─ 470 µF ─ socket pins 2, 4 (5 V)
                               socket GND pins (6, 9, 14, 20, 25, 30, 34, 39) = AUX_GND
-AUX 12 V ─ 220k / 47k ─ GPIO5 (AUX present: the buck's INPUT; its output is off until the firmware has seen this)
+AUX 12 V ─ 1M / 220k ─ GPIO5 (AUX present: the buck's INPUT; its output is off until the firmware has seen this)
 Enable:  AUX12 ─ Q1 (P-FET) ─ 442k / 90.9k divider (starts at ~6.5 V, 5.1 V zener) ─ buck EN
          Q1 gate: 47k to AUX12, 47k to Q2; Q2 (N-FET) gate: GPIO11 through 1k, 100k pull-down. ESP32 off / in reset / unpowered = buck off
-+5 V (pins 1, 2) ─ AP7361C-33 ─ +3V3 ─ ESP32-S3, MCP2562 VIO, 74LVC125, thermistor divider
+Constant 12 V (pin 10) ─ Q3 (DMP6350S, gate 100k to source, 12 V zener) ─ LATCH12 ─ LMR16006 (6.8 µH, SS16) ─ +3V3 ─ ESP32-S3,
+         MCP2562 VIO, 74LVC125, thermistor divider
+         Q3 gate ─ 22k ─ Q4 (BSS138) drain; Q4 gate (100k pull-down) ◄─ 1N4148W ◄─ 150k ◄─ key (switched 12 V, pin 8)
+                                                                  ◄─ 1N4148W ◄─ HOLD (GPIO18, 100k pull-down)
+Key (pin 8) ─ 220k / 47k ─ GPIO2 (ADC1_CH1: the firmware's key-on input, debounced 200 ms)
++5 V (pins 1, 2) ─ MCP2562 VDD only
 ESP32-S3 UART1  TX GPIO41 ─ 1k ─► module RXD (socket 10)     RX GPIO42 ◄─ 1k ─ module TXD (socket 8)
          SHUT GPIO12 ─ 1k ─► socket 31   ALIVE GPIO13 ◄─ 1k ─ socket 29   ATTN GPIO14 ◄─► 1k ─ socket 33   (100k pull-downs on the ESP32 side)
 I2S rail (slave): slot 15 BCK ─ 100 R ─ GPIO6   16 WS ─ 100 R ─ GPIO7   17 MIC ─ 100 R ─ GPIO15
@@ -69,28 +78,29 @@ USB-C D+ / D- ── USBLC6-2SC6 ── GPIO20 / GPIO19 (native USB); CC1 / CC2 
 | --- | --- | --- | --- |
 | 41 / 42 | UART1 TX / RX to the module | 9 / 10 | CAN TX / RX (through 1k) |
 | 11 | BUCK_ON (module's buck enable) | 4 | Slot ID (ADC1_CH3) |
-| 12 | SHUTDOWN_REQ out | 5 | AUX 12 V present (ADC1_CH4): 2.1 V at 12 V |
+| 12 | SHUTDOWN_REQ out | 5 | AUX 12 V present (ADC1_CH4): 2.2 V at 12 V (1M / 220k) |
 | 13 | ALIVE in | 8 | NTC (ADC1_CH7) |
-| 14 | ATTN (spare) | 1 / 2 | LED module / LED microphone |
+| 14 | ATTN (spare) | 1 / 21 | LED module / LED microphone |
+| 18 | HOLD (power latch: high keeps the card on) | 2 | Key on (ADC1_CH1), 220k / 47k from switched 12 V |
 | 6 / 7 / 15 | rail BCK / WS / MIC in | 19 / 20 | USB D− / D+ |
 | 16 / 17 | RET data out / RET buffer enable (low = drive) | 43 / 44 | TXD0 / RXD0, debug serial J3 |
 | 0 | BOOT button (strap) | EN | RESET button, 10k / 1 µF |
 
-Not used: the strapping pins GPIO3, 45, 46 (and GPIO0 except for BOOT), the flash and octal-PSRAM pins GPIO26–37, GPIO18, 21, 38–40, 47, 48.
+Not used: the strapping pins GPIO3, 45, 46 (and GPIO0 except for BOOT), the flash and octal-PSRAM pins GPIO26–37, GPIO38–40, 47, 48.
 `firmware/ai_card/src/ai_pins.h` repeats this table; keep them in step.
 
 ### Grounds: AUX GND is not GND
 
 As on the LTE card: on the main board AUX GND meets GND only at NT1, so this card does **not** join them. The buck, the 470 µF and the
-module's return are on AUX_GND (its own pours on F, In2 and B over the buck area); the ESP32, CAN, USB, the rail and the 3.3 V
-regulator are on GND (In1 is a solid GND plane under the whole card). Only logic crosses, through 1k resistors. On the bench a card
+module's return are on AUX_GND (its own pours on F and B over the buck area); the ESP32, CAN, USB, the rail and the 3.3 V
+buck are on GND (pours on F and B everywhere else, joined by a grid of vias). Only logic crosses, through 1k resistors. On the bench a card
 powered without the main board needs AUX GND and GND joined at the supply.
 
 ## Slot connector (J1)
 
 | Pins | Signal | Used |
 | --- | --- | --- |
-| 1 / 2 | +5 V | ESP32-S3, CAN, 3.3 V regulator |
+| 1 / 2 | +5 V | the MCP2562's VDD only |
 | 3 / 4, 7, 19 / 20 | GND | logic ground |
 | 5 / 6 | CANH / CANL | MCP2562 |
 | 11 | slot ID | 10k to 3.3 V, GPIO4 |
@@ -98,7 +108,9 @@ powered without the main board needs AUX GND and GND joined at the supply.
 | 18 | I2S RET | 74LVC125 and 33 Ω: a 3-state output, never driven without the audio card's grant |
 | 25 / 26 / 27 | AUX 12 V | the module's buck |
 | 28 / 29 / 30 | AUX GND | the buck and the module's return |
-| 8, 9, 10, 12–14, 21–24 | switched / constant 12 V, 3.3 V, WAKE, LAMP, REV, audio bus, MCLK | not connected |
+| 8 | switched 12 V (key) | turns the power latch on; read on GPIO2 |
+| 10 | constant 12 V | the ESP32 side's only supply, through the latch (0.2 A PTC on the main board) |
+| 9, 12–14, 21–24 | 3.3 V, WAKE, LAMP, REV, audio bus, MCLK | not connected |
 
 | Other connectors | | |
 | --- | --- | --- |
@@ -119,14 +131,32 @@ powered without the main board needs AUX GND and GND joined at the supply.
 - **Bottom:** the buck by the AUX pins (25–30), the 470 µF beside it (10 mm tall, so outside the module's shadow), the RET
   buffer by the rail pins (15–18), the CAN transceiver and the 3.3 V regulator by pins 1–6.
 - **Back:** nothing (it faces the next card; the 2.5 mm allowance is not used).
-- **Layers:** F signal, In1 solid GND plane, In2 signal / pours, B signal. 0.2 mm tracks, 0.13 mm clearance, 0.6 / 0.3 mm vias.
+- **Layers: two** (since 2026-12-09; it was four). F and B each carry signals and GND pours, joined by a grid of stitching
+  vias; GND is not routed, the pours carry it. No tracks on B under the ESP32 module (a rule area), so its GND pad's pour
+  stays joined to the rest. Anything the router could not finish gets a through-hole wire link on F. 0.2 mm tracks, 0.13 mm clearance, 0.6 / 0.3 mm vias.
   Net classes as on the LTE card: Power 0.3 mm (GND, +5V, +3V3); Aux 0.8 mm / 0.2 mm (AUX12); Mod5V 1.0 mm / 0.2 mm (MOD_5V); AuxGnd 0.8 mm / 0.2 mm
   (AUX_GND); Switch 1.0 mm / 0.2 mm (BUCK_SW).
 - **No antenna:** the -1U module's IPEX connector is left empty; Wi-Fi is the compute module's (its own antenna).
 
 ## Status
 
-**Schematic: done** (78 parts). **PCB: placed and routed** by `gen_pcb.py` (2026-10-04): 80 × 60 mm, 4 layers, 78 footprints,
+**Rev B (2026-12-09): power latch, two layers.** Not ordered.
+- **Schematic** (103 parts): the latch (Q3, Q4, D5–D7, R35–R41, C23), the LMR16006 3.3 V buck (U3, L2, D8, C24–C26) in place of
+  the AP7361C, slot pins 8 and 10 used, HOLD on GPIO18, the key on GPIO2, LED_MIC moved to GPIO21, the AUX sense now 1M / 220k
+  (lower key-off drain). ERC (KiCad 10.0.2): 0 errors (487 warnings: endpoints off grid, library notes). BOM regenerated.
+- **PCB: two layers** (it was four), 80 × 60 mm, 96 footprints, about 1,260 tracks and 575 vias (about 475 of them GND
+  stitching). Placed and routed by `gen_pcb.py` with Freerouting 1.9.0 (Java 17) on KiCad 10.0.2, which left 6 connections;
+  they were finished with `generate/maze.py` (below), **no wire links were needed**:
+  - **/IGN12** J1-8 → R38-1, 22 mm on F;
+  - **GND** of U4-2 (2.8 mm, 3 vias), J1-19/20 (6 mm, 1 via, a short GND track across the AUX_GND pour), U1-1 and C4-2 (the
+    module's top corner, each a short track and two vias to the solid B pour under the module), J4-A12/B1 (a 2 mm track);
+  - to make room for those two, **/SLOT_ID** and **/LED_MIC** were lifted and re-routed by `maze.py` (long, but slow signals:
+    SLOT_ID 9 + 88 mm, 8 vias; LED_MIC 52 mm, 6 vias); a stray AUX_GND via and two coincident GND vias were removed.
+- **DRC with the parity check** (`generate/drc.py`): **0 errors, 0 unconnected.** Warnings: 18 silkscreen past the edge (J1,
+  J3, J4, on purpose), 7 silkscreen over copper, 4 silkscreen overlaps, 2 footprints differ from KiCad 10's library (U1, J4).
+- **Mask dams** re-run (nothing under 0.22 mm); fab files re-exported (`fab/`: two copper layers, the `.g1` / `.g2` are gone).
+
+**Rev A (4 layers, 2026-10-04 / 2026-11-22), for the record.** **Schematic: done** (78 parts). **PCB: placed and routed** by `gen_pcb.py` (2026-10-04): 80 × 60 mm, 4 layers, 78 footprints,
 747 tracks and 635 vias (558 of them GND stitching), Freerouting 2.4.1 plus the script's own steps, no hand edits.
 DRC (KiCad 7.0.11): **0 errors, 0 unconnected.** Warnings only: 78 "library not in the library table" (the project has no
 `fp-lib-table`, as on the LTE card), 20 silkscreen past the edge (J1, J3 and J4 stick out of the outline on purpose), 3 silkscreen
@@ -147,6 +177,12 @@ clipped by mask, 2 silkscreen overlaps. **Not ordered.** Merged to main on 2026-
 - **Fab files** re-exported with KiCad 10 (`fab/`, inner layers now `.g1` / `.g2`, plus a JLC CPL).
 
 What has **not** been checked, and what to do about it before ordering:
+- **The latch** has not been built. On the bench, check: the card draws only leakage with pin 8 at 0 V (target well under
+  1 mA from pin 10); it comes up when pin 8 goes to 12 V; it stays up after pin 8 drops until the module is down, then lets
+  go; a watchdog reset with the key off switches it off. **The card needs 12 V on slot pins 8 and 10 to power up.**
+- **Tracks near the standoffs:** Freerouting brought tracks within about 2 mm of H1's centre, under the M2.5 standoff's foot
+  (solder mask only between them). Use a nylon washer, or keep tracks out of a 3 mm radius before ordering.
+- **The LMR16006's layout** is the router's (no hand-placed switch loop); check its input-cap and SW loop in the layout.
 - **The compute module** (size, header end, mounting holes, which pins it powers from): see the box at the top.
 - **The buck** is the main board's circuit with a smaller inductor and the 470 µF at the load; its loop was not simulated. Check L1's
   ratings (Isat ≥ 5 A, Irms ≥ 3 A) and the compensation with TI WEBENCH or a load-step test on the real module.
@@ -166,24 +202,22 @@ What has **not** been checked, and what to do about it before ordering:
 
 ## Regenerating
 
-**The generators still write KiCad 7 format** (`gen_sch.py`, `gen_pcb.py`): after a regeneration run `kicad-cli sch upgrade` and
-`kicad-cli pcb upgrade` on the two files, then `tools/mask_dams.py AICard` and `gen_pcb.py --fill`. `--fill` runs on KiCad 10's
-Python (`$KIPY`); the full place-and-route has only been run on KiCad 7.
-
-KiCad's stock libraries and `kicad-cli`, a Python with `pcbnew` and `numpy`, and Freerouting (Java; **2.4.1 needs Java 25** and
-runs with `--gui.enabled=false`; 1.9.0 with Java 17+ also worked for the LTE card). This card was generated with KiCad
-**7.0.11** on Linux (`apt install kicad python3-numpy`, Python 3.12); KiCad 7's Python API has no net-class assignment and no
-connectivity walk, so the script writes the net classes into the `.kicad_pro`, splits them into the DSN for the router, reads the
-router's session itself (`import_ses`) and uses `pcbnew.WriteDRCReport` for DRC. On KiCad 8+ the same script runs unchanged.
-Temp files go to `$TMPDIR` with `aicard` in their names.
+Run on macOS with KiCad 10.0.2 (`KIPY=/Applications/KiCad/KiCad.app/Contents/Frameworks/Python.framework/Versions/Current/bin/python3`,
+which has numpy) and Freerouting **1.9.0** on **Java 17** (give the jar's absolute path: it runs from `$TMPDIR`). On KiCad 10
+`pcbnew.WriteDRCReport` crashes, so `gen_pcb.py` runs its DRC checks through `kicad-cli`.
 
 ```bash
-python3 generate/gen_sch.py                  # also writes generate/refs.json (part groups for placement)
-python3 generate/gen_bom.py
-JAVA=/usr/lib/jvm/java-25-openjdk-amd64/bin/java FR_PASSES=60 \
-  /usr/bin/python3.12 generate/gen_pcb.py --route freerouting-2.4.1-executable.jar     # place, route, stitch, fill
-/usr/bin/python3.12 generate/drc.py
+python3 generate/gen_sch.py && kicad-cli sch upgrade AICard.kicad_sch   # also writes generate/refs.json
+KICAD_CLI=kicad-cli python3 generate/gen_bom.py
+JAVA=/opt/homebrew/opt/openjdk@17/bin/java FR_PASSES=120 $KIPY generate/gen_pcb.py --route /abs/path/freerouting-1.9.0.jar
+python3 generate/drc.py                       # lists what the router left unconnected
+cd generate && $KIPY maze.py /IGN12 J1-8 --to R38-1     # one per open connection; GND pieces: maze.py GND U4-2 --to-main
+cd .. && $KIPY ../tools/mask_dams.py AICard && $KIPY generate/gen_pcb.py --fill && python3 generate/drc.py
+python3 ../tools/fab_export.py AICard
 ```
 
-`SKIP_ROUTE=1` reuses the last session instead of running the router; `--stitch` / `--fill` re-run only the ground stitching /
-zone fill on the routed board. Hand fixes after the routing (if any) are listed under Status and are lost on a re-run.
+`maze.py` options (environment): `MZ_S=0.05 MZ_HW=0.075 MZ_CLR=0.14` for a finer grid and 0.15 mm tracks in tight spots,
+`MZ_VIA_UNDER=U1` to allow a via under the module's body, `MZ_AUX=1` to let a GND track cross the AUX_GND area. If a
+connection still cannot be made, lift the signal that blocks it, route the stuck one, then re-route the lifted one; a
+through-hole 0 Ω link (board-only footprint, `Resistor_THT`) is the last resort. Freerouting differs run to run, so the
+list of fixes above is this run's, not a recipe. `--stitch` / `--fill` re-run only the ground stitching / zone fill.

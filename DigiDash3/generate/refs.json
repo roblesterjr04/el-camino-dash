@@ -651,13 +651,13 @@
   "dnp": false,
   "fp": "Inductor_THT:L_Radial_D14.2mm_P10.00mm_Neosid_SD14",
   "group": "power",
-  "value": "100u"
+  "value": "68u"
  },
  "L2": {
   "dnp": false,
   "fp": "Inductor_THT:L_Radial_D14.2mm_P10.00mm_Neosid_SD14",
   "group": "power",
-  "value": "100u"
+  "value": "68u"
  },
  "NT1": {
   "dnp": false,

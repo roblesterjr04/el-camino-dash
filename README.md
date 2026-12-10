@@ -17,14 +17,52 @@ the dash without a line of change to the screen firmware.
 >
 > **Updated often; issues are not monitored, pull requests are welcome.** See [Contributing](#contributing).
 
+## New here? Start here
+
+In plain words: this project replaces a car's old gauges with round touch screens. The screens, a small "radio"
+console and a handful of plug-in cards all talk to each other over one pair of wires (a **CAN bus**, the same kind
+of network modern cars use). You do not need the car, or any custom circuit board, to try it.
+
+A suggested path, easiest first:
+
+1. **Look without buying anything.** Build the desktop preview and see the gauge faces on your computer
+   ([See the gauges without hardware](#see-the-gauges-without-hardware)).
+2. **Buy one screen and run the real firmware on it.** Get one Waveshare round display board (see
+   [What to buy](#what-to-buy)), plug it into your computer with a USB-C cable and flash it
+   ([Flash a screen](#flash-a-screen)).
+3. **Fake the rest of the car.** Run [`tools/can_relay.py`](tools/can_relay.py) and the screen shows a simulated drive,
+   with simulated radio, GPS and audio cards ([Run a bench without a main board](#run-a-bench-without-a-main-board)).
+4. **Go further** when you are ready: more screens, the console, real cards, or a main board for your own vehicle
+   ([`docs/hardware/main_board_guide.md`](docs/hardware/main_board_guide.md)).
+
+### Words used in this repository
+
+| Word | Meaning |
+| --- | --- |
+| **CAN bus** | A two-wire network that lets many small computers ("nodes") share messages. Every board here is a node |
+| **Node number** | A board's address on the CAN bus. Cards get theirs automatically from the slot they sit in |
+| **Main board** | The large circuit board behind the screens. It carries power, the bus and the card slots, but no processor |
+| **Card / slot** | A small 80 × 60 mm board that plugs into a 2×15-pin socket (the slot) on the main board |
+| **ESP32-P4, ESP32-S3, ESP32** | Microcontroller chips made by Espressif. The screens use the P4, the console the S3, the audio card the classic ESP32 |
+| **Firmware / flashing** | The program that runs on a board, and the act of copying it onto the board |
+| **PlatformIO** | The build tool that compiles the firmware and flashes it over USB |
+| **LVGL** | The graphics library that draws the gauges |
+| **I2S** | A digital audio connection; here a shared "audio rail" between cards |
+| **KiCad** | Free circuit-board design software. Every board here is a KiCad project |
+| **Gerbers / fab** | The files a PCB factory ("fab") needs to make a board. Each board keeps them in its `fab/` folder |
+| **SMD / THT** | Surface-mount parts (tiny, soldered by machine) and through-hole parts (with legs, easy to solder by hand) |
+| **Serial console** | A text window to a board over USB (115200 baud), for typing commands like `role left` |
+
 ## Contents
 
+- [New here? Start here](#new-here-start-here)
 - [A modular platform](#a-modular-platform)
 - [What it does](#what-it-does)
 - [System overview](#system-overview-the-el-camino-reference-build)
 - [Hardware](#hardware)
 - [Firmware](#firmware)
 - [Repository layout](#repository-layout)
+- [What to buy](#what-to-buy)
 - [Getting started](#getting-started)
 - [Firmware updates without USB](#firmware-updates-without-usb)
 - [Tests](#tests)
@@ -154,9 +192,9 @@ history and status, is in [`HARDWARE.md`](HARDWARE.md).
 | [`SensorCard/`](SensorCard/) | Sensor card rev A: ATmega2560 + MCP2515 |
 | [`SensorCard2/`](SensorCard2/) | Sensor card rev B: STM32G0B1 with built-in FDCAN, 2 layers |
 | [`AudioCarrier/`](AudioCarrier/) | Audio card: ESP32-DevKitC-VE in sockets, 2× PCM5102A DAC, PCM1808 ADC + mic preamp, RCA outputs |
-| [`RadioCard/`](RadioCard/) | AM/FM radio card: Si4735 tuner, STM32G0B1 |
+| [`RadioCard/`](RadioCard/), [`RadioCard2/`](RadioCard2/) | AM/FM radio card: Si4735 + STM32G0B1 (rev A, SMD) or a plug-in Si4737 module + PIC18F26Q83 (rev B, through-hole) |
 | [`GPSCard/`](GPSCard/), [`GPSCard2/`](GPSCard2/) | GPS card: STM32G0B1 (rev A, SMD) or PIC18F26Q83 (rev B, through-hole) |
-| [`LTECard/`](LTECard/) | LTE gateway card: ESP32-S3 + SIMCom A7670 core board |
+| [`LTECard/`](LTECard/) | LTE gateway card: ESP32-S3 + SIMCom A7670G core board on a cable |
 | [`AICard/`](AICard/) | AI voice card: ESP32-S3 front end + a Pi-header Linux compute module (speech, local and online models). Not ordered; the module's fit is provisional |
 | [`ConsoleBoardRS/`](ConsoleBoardRS/) | Console: ESP32-S3, SSD1322 OLED, RetroSound knobs on RJ9, IR receiver |
 | [`ConsoleBoard/`](ConsoleBoard/) | Console, earlier variant with keys and encoders on the board |
@@ -165,7 +203,8 @@ history and status, is in [`HARDWARE.md`](HARDWARE.md).
 | [`Housing/`](Housing/) | Onshape FeatureScript for the cluster housing; a turn-signal indicator puck |
 
 Off-the-shelf parts: the screens are **Waveshare ESP32-P4-WIFI6-Touch-LCD-4C** (4", 720×720) on the left and right and
-**-3.4C** (3.4", 800×800) in the center; they plug into the main board on 2×20 headers.
+**-3.4C** (3.4", 800×800) in the center; they plug into the main board on 2×20 headers. Links are in
+[What to buy](#what-to-buy).
 
 ## Firmware
 
@@ -185,11 +224,15 @@ ships (there are no separate bench builds). Details, gestures, console commands 
 | [`firmware/sensor_card_stm32`](firmware/sensor_card_stm32/) | Sensor card rev B (STM32G0B1) | Port of rev A; same logic, new hardware layer |
 | [`firmware/ai_card`](firmware/ai_card/) | AI voice card (ESP32-S3) | CAN node, rail audio, wake word, compute-module power, the assistant's allow-list |
 | [`firmware/ai_agent`](firmware/ai_agent/) | AI card's compute module (Linux) | Speech to text, intents, on-board and online models, speech |
+| [`firmware/gps_card_pic`](firmware/gps_card_pic/) | GPS card rev B (PIC18F26Q83) | Reads the GPS puck, sends position and time (host-tested, not run on a card) |
+| [`firmware/radio_card_pic`](firmware/radio_card_pic/) | Radio card rev B (PIC18F26Q83) | Si4737 tuner, RDS, menu page, audio rail (host-tested, not run on a card) |
+| [`firmware/pic_common`](firmware/pic_common/) | library | CAN driver and channel protocol shared by the PIC cards |
 | [`firmware/esp32_p4_display_litmus`](firmware/esp32_p4_display_litmus/) | Any P4 panel | Panel bring-up test |
 | [`arduino/sketches/`](arduino/sketches/) | various | Rev 1 sensor pack (ATmega328P), the audio bridge source, older experiments |
 
-The radio, GPS, LTE and other cards do not have firmware yet; their behaviour on CAN is simulated by
-[`tools/can_relay.py`](tools/can_relay.py) and the `*_sim.py` modules next to it.
+The rev A radio and GPS cards (STM32), the LTE card and other cards do not have firmware yet. Their behaviour on CAN
+is simulated by [`tools/can_relay.py`](tools/can_relay.py) and the `*_sim.py` modules next to it, so the screens can
+be tried without them.
 
 ## Repository layout
 
@@ -212,16 +255,37 @@ el-camino-dash/
 
 Each directory has its own README.
 
+## What to buy
+
+Nothing is needed to read the code or run the desktop preview. To run the firmware on real hardware, start with one
+screen. Prices and stock change; check the seller.
+
+| Part | Used for | Where |
+| --- | --- | --- |
+| **Waveshare ESP32-P4-WIFI6-Touch-LCD-3.4C** (3.4", 800×800 round touch screen) | Center screen. **Buy this one first**: off the main board a screen starts as the center | [Product page](https://www.waveshare.com/esp32-p4-wifi6-touch-lcd-3.4c.htm) · [Wiki (pinout, drivers, demos)](https://www.waveshare.com/wiki/ESP32-P4-WIFI6-Touch-LCD-3.4C) |
+| **Waveshare ESP32-P4-WIFI6-Touch-LCD-4C** (4", 720×720 round touch screen), ×2 | Left (speedometer) and right (fuel, oil, temperature) screens | [Product page](https://www.waveshare.com/esp32-p4-wifi6-touch-lcd-3.4c.htm?sku=31522) (the 4C is a version choice on the 3.4C page) · [Wiki](https://www.waveshare.com/wiki/ESP32-P4-WIFI6-Touch-LCD-4C) |
+| USB-C data cable (one per board) | Flashing and the serial console. Charge-only cables do not work | Any |
+| **ESP32-DevKitC-VE** (ESP32-WROVER-E) | The audio card's processor; also runs the audio firmware on its own on the bench | [Espressif](https://www.espressif.com/en/products/devkits/esp32-devkitc) |
+| USB-CAN adapter (SocketCAN / slcan type) | Only for a real CAN bus: a main board, the BenchBoard or cards. Not needed for the USB bench in [`tools/can_relay.py`](tools/can_relay.py) | Any |
+| Circuit boards from this repository | Main board, cards, console | Order from a PCB fab using each board's `fab/` folder; see [Making the boards](#making-the-boards) and [`HARDWARE.md`](HARDWARE.md) |
+
+The 3.4C and the 4C need **different firmware builds** (`display-waveshare3c4` and `display-waveshare4c`). They look
+alike, so label them.
+
 ## Getting started
 
 ### Prerequisites
 
-- **Python 3** for the tools and generators.
-- **PlatformIO 6.1.18 or later.** Each `flash.sh` installs it into a local `.venv`; for a PlatformIO you installed
-  yourself, add the builder's Python packages with `firmware/requirements-pio.txt` (see
-  [`firmware/boards/README.md`](firmware/boards/README.md)). Platform and library versions are pinned in each `platformio.ini`.
-- **A C++17 compiler** (Apple clang or gcc) for the host tests and the previews.
-- **KiCad 10** to open or regenerate the boards.
+- **Python 3** for the tools and generators ([python.org](https://www.python.org/downloads/); macOS and Linux usually
+  have it already).
+- **PlatformIO 6.1.18 or later** ([install](https://platformio.org/install)). You do not have to install it yourself:
+  each `flash.sh` installs it into a local `.venv`. For a PlatformIO you installed yourself, add the builder's Python
+  packages with `firmware/requirements-pio.txt` (see [`firmware/boards/README.md`](firmware/boards/README.md)).
+  Platform and library versions are pinned in each `platformio.ini`.
+- **A C++17 compiler** (Apple clang or gcc) for the host tests and the previews. On macOS, run
+  `xcode-select --install`; on Debian or Ubuntu, `sudo apt install build-essential`.
+- **KiCad 10** ([download](https://www.kicad.org/download/)), only to open or regenerate the boards.
+- **Git**, to get the code: `git clone` this repository, then run the commands below from its top folder.
 
 ### See the gauges without hardware
 
@@ -246,6 +310,10 @@ other.
 cd firmware/esp32_p4_display
 ./flash.sh -e display-waveshare3c4 --upload-port /dev/cu.usbmodem…
 ```
+
+Replace `/dev/cu.usbmodem…` with your board's port: on macOS `ls /dev/cu.usbmodem*` after plugging it in, on Linux
+usually `/dev/ttyACM0`, on Windows a `COM` port. To open the serial console afterwards:
+`pio device monitor -b 115200 -p <port>` (from the same folder).
 
 Off the main board the position strap is open, so the board starts as the center screen. Type `role left`,
 `role right` or `role auto` on its serial console (115200) to change that.
@@ -300,7 +368,7 @@ time:
   center screen.
 
 Each screen being updated shows its progress, then restarts. The page lists each screen's result. The hotspot closes
-when you press Back on the console, after 10 minutes with nothing uploaded, or when the car moves. It is the only time
+when you press Back on the console, or after 10 minutes with nothing uploaded. It is the only time
 the cluster uses Wi-Fi.
 
 **2b. From a laptop on the CAN bus (the bench, or recovery).** Connect a USB-CAN adapter to the main board's CAN tap
@@ -320,7 +388,7 @@ python3 tools/fw_update.py --usb /dev/cu.usbmodem1101 --dest 0x13 console.elcfw 
   and been checked.
 - A new image starts **on trial**. If it crashes or resets in its first 20 s, the board goes back to the old firmware
   by itself. Turning the ignition off in those 20 s also counts as a failure, so wait for the gauges to come back.
-- Updates are refused while the car moves, and on the center while the reversing camera shows.
+- The center refuses an update while the reversing camera shows.
 
 How it works on the wire, for a card that wants to take updates too: [the firmware profile](docs/protocols/can_channels.md#the-firmware-profile-kind-2).
 
@@ -335,6 +403,8 @@ firmware/esp32s3_console/test/host/run_tests.sh       # console UI state machine
 firmware/esp32_classic_bt_audio/test/host/run_tests.sh  # chimes, DSP, audio sink
 firmware/sensor_card/test/host/run_tests.sh           # sensor card rev A logic
 firmware/sensor_card_stm32/test/host/run_tests.sh     # sensor card rev B (rev A suite plus its own)
+make -C firmware/gps_card_pic test                    # GPS card rev B (PIC)
+make -C firmware/radio_card_pic test                  # radio card rev B (PIC)
 python3 tools/fw_update.py --test                     # the laptop update tool against the firmware's receiver
 ```
 
@@ -375,7 +445,10 @@ Bench testing only; nothing is in the car. In short:
 - **Console:** firmware runs on bench hardware; UI state machine host-tested.
 - **Audio card:** Bluetooth bridge runs on a DevKitC; the I2S rail is untested on hardware.
 - **Sensor card:** rev A and rev B firmware build and are host-tested; neither has run on a card.
-- **Radio, GPS, LTE cards:** hardware designed; no firmware yet (simulated in `tools/`).
+- **GPS and radio cards:** rev A (STM32) and rev B (PIC, through-hole) designed. Rev B firmware is written and
+  host-tested, not yet run on a card; rev A has none (simulated in `tools/`).
+- **LTE card:** rev B designed (2 layers, A7670G core board on a cable); no firmware yet.
+- **AI voice card:** 2 layers, routed; firmware host-tested; not ordered.
 - **Main board:** rev 2 is routed and DRC clean; rev 3 (through-hole) is in progress.
 
 Open items and known issues are listed in each README under *Status*, *Known issues* or *Open items*.

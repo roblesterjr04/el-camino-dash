@@ -119,8 +119,8 @@ python3 tools/screenshot.py --port /dev/cu.usbmodem… -o center.png
 
 **In the car, without USB:** every build also writes `.pio/build/<env>/<env>.elcfw` ([`../scripts/elc_fw.py`](../scripts/elc_fw.py)).
 Upload that from the console's Wi-Fi update page, or send it with `tools/fw_update.py` from a USB-CAN adapter on the
-bus. The 4" file updates the left and right screens together. A screen takes it only while the car stands still (the
-center: also with the camera off), shows the progress over the face, and restarts into it. A new image that resets in
+bus. The 4" file updates the left and right screens together. A screen takes it (the center: only with the camera off),
+shows the progress over the face, and restarts into it. A new image that resets in
 its first 20 s, or that has no CAN in that time, is rolled back. See [the top README](../../README.md#firmware-updates-without-usb).
 
 On the bench, with no CAN transceivers, run `python3 tools/can_relay.py` and the boards talk over their USB ports

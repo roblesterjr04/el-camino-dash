@@ -1,5 +1,5 @@
 Qty,Designators,Manufacturer part,Description,Package,Type,Side,Notes
-1,U1,Microchip PIC18F26Q83-I/SP,"MCU: PIC18, 64 MHz, 64 KB flash, 4 KB RAM, CAN FD, I2C, 5 UARTs, 1.8-5.5 V",SPDIP-28 (0.3 in),THT,Top,"Fit in a socket (next line). Notch / pin 1 toward J3 (left). Arrives blank: programmed over J3 (ICSP)"
+1,U1,Microchip PIC18F26Q83-I/SP,"MCU: PIC18, 64 MHz, 64 KB flash, 4 KB RAM, classic CAN (no FD), I2C, 5 UARTs, 1.8-5.5 V",SPDIP-28 (0.3 in),THT,Top,"Fit in a socket (next line). Notch / pin 1 toward J3 (left). Arrives blank: programmed over J3 (ICSP)"
 1,U1 socket,"Any 28-pin 0.3 in (narrow) DIP socket","IC socket for U1",DIP-28 0.3 in,THT,Top,"Turned-pin or leaf type. Solder the socket, not the PIC"
 1,U2,Microchip MCP2562-E/P,"CAN FD transceiver, VDD 5 V, VIO 3.3 V",PDIP-8,THT,Top,"An 8-pin 0.3 in socket fits too"
 1,U3,Microchip MCP1700-3302E/TO,"LDO 3.3 V 250 mA (1 GND, 2 VIN, 3 VOUT)",TO-92,THT,Top,"Wide-spaced pads (2.54 mm): bend the outer legs out. Flat face as the silk shows"

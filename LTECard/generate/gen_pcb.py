@@ -1,25 +1,29 @@
 #!/usr/bin/env python3
-"""Build LTECard.kicad_pcb from the schematic's netlist with KiCad's pcbnew module (KiCad 10).
-Copied from AudioCarrier/generate/gen_pcb.py and adapted.
+"""Build LTECard.kicad_pcb (rev B) from the schematic's netlist with KiCad's pcbnew module (KiCad 10).
+Adapted from AICard/generate/gen_pcb.py (the two-layer version of rev A's LTECard generator).
 
-Run with KiCad's python:  $KIPY generate/gen_pcb.py [--route FREEROUTING_JAR]
-  macOS: KIPY=/Applications/KiCad/KiCad.app/Contents/Frameworks/Python.framework/Versions/Current/bin/python3
+Run with a Python that has pcbnew and numpy:  python3 generate/gen_pcb.py [--route FREEROUTING_JAR]
 
-The board is an 80 x 60 mm slot card (docs/hardware/accessory_ports.md, docs/hardware/lte_card.md): it stands on edge
-in a DigiDash slot, its right-angle 2x15 header centred on the bottom edge. Four layers (F signal, In1 GND plane, In2
-signal / pours, B signal). F is the parts side (20 mm limit: the core board on its 8.5 mm sockets is the tallest thing);
-B faces the next card and has no parts. Upper left: the ESP32-S3 module, antenna at the top-left corner with the stock
-footprint's keep-out. Upper right: the LTE core board on two sockets. Left edge: USB-C (mid-mount, in a notch), BOOT /
-RESET, the debug serial header. Along the bottom: the LTE buck (by the AUX pins 25-30), the CAN transceiver and the 3.3 V
-regulator (by pins 1-6).
+The board is an 80 x 60 mm slot card (docs/hardware/accessory_ports.md, docs/hardware/lte_card.md): it stands on edge in a
+DigiDash slot, its right-angle 2x15 header centred on the bottom edge. Two layers (F and B: signal plus GND pours, joined
+by a grid of stitching vias; GND is left to the pours, not routed; no tracks on B under the ESP32 module). F is the parts
+side (20 mm limit); B faces the next card and has no parts. What the router leaves unconnected is finished with
+generate/maze.py; a through-hole 0 ohm link is the last resort.
 
-Grounds: AUX_GND (the AUX 12 V return, pins 28-30) is a separate net. It meets GND only on the main board (NT1), so
-on this card it has its own pours on F / In2 / B over the buck area (AUX_REGION) and wide tracks elsewhere; In1 is a
-solid GND plane under everything (a reference only for the AUX parts: nothing of theirs connects to it).
+Upper left: the ESP32-S3-WROOM-1, antenna at the top-left corner with the stock footprint's keep-out. Upper right: the
+area of the A7670G-LABE core board (PROVISIONAL, about 32 x 32 mm), which lies there on foam tape, module side down,
+with nothing placed under it; its SIM slot faces the right edge and its TO MCU connector faces left, toward J2.
+J2 (a 1 x 7 2.54 mm right-angle header for its Dupont cable) lies below the ESP32's right side, in the AUX
+region, its pins pointing up into an empty strip (PLUG_ZONE) where the sockets lie. Left edge: USB-C,
+BOOT / RESET, the debug header. Bottom: the 3.8 V buck (by the AUX pins 25-30), CAN and the 3.3 V regulator (pins 1-6).
+
+Grounds: AUX_GND (the AUX 12 V return, pins 28-30) is a separate net. It meets GND only on the main board (NT1), so on
+this card it has its own pours on F / B over the buck area (AUX_REGION), joined by their own vias.
 """
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
@@ -29,6 +33,8 @@ import pcbnew
 from pcbnew import FromMM, VECTOR2I, EDA_ANGLE
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+from sexp import parse  # noqa: E402
 ROOT = os.path.normpath(os.path.join(HERE, '..'))
 KICAD = '/Applications/KiCad/KiCad.app/Contents'
 FPDIR = os.environ.get('KICAD_FOOTPRINTS', next((d for d in (KICAD + '/SharedSupport/footprints', '/usr/share/kicad/footprints')
@@ -41,33 +47,22 @@ PRO = os.path.join(ROOT, 'LTECard.kicad_pro')
 mm = FromMM
 
 W, H = 80.0, 60.0          # a slot card: the bottom edge (y = H) goes into the slot
-U1_X = 10.5                # the module's centre; its antenna end on the top edge, at the left corner
-U1_Y = 12.95               # module body 25.5 mm tall: its antenna end 0.2 mm inside the top edge
+U1_X, U1_Y = 13.6, 12.95       # the module's centre; its antenna end 0.2 mm inside the top edge, 4 mm from the left corner
+MODULE_B_KEEPOUT = (U1_X - 8.5, U1_Y - 6.0, U1_X + 8.5, U1_Y + 12.75)   # B under U1's pads (not the antenna)
 
-# ---- LTE core board (PROVISIONAL: not measured; see docs/hardware/lte_card.md "Before drawing the schematic")
-CORE_W, CORE_H = 44.45, 31.75      # the core board's outline (vendor listing)
-CORE_X0, CORE_Y0 = 35.0, 0.5       # its top-left corner on the card (upper right, clear of the antenna keep-out)
-CORE_ROW_PITCH = 40.64             # row A to row B, centre to centre (16 x 2.54: the listing's guess, MEASURE IT)
-CORE_ROW_A_N, CORE_ROW_B_N = 12, 11    # pins per row (row A on the left, row B on the right)
-CORE_PIN1_AT_BOTTOM = True         # pin 1 of both rows at the bottom (toward the slot), the pins counting upward
-CORE_ROW_A_DY = 0.0                # extra shift of row A / row B along the row (if a row is not centred on the board)
-CORE_ROW_B_DY = 0.0
-CORE_ROW_A_X = CORE_X0 + (CORE_W - CORE_ROW_PITCH) / 2
-CORE_ROW_B_X = CORE_ROW_A_X + CORE_ROW_PITCH
-
-
-def core_pin1(n, dy):
-    """Pin 1 of a row of n pins centred on the core board's height."""
-    mid = CORE_Y0 + CORE_H / 2 + dy
-    return mid + (n - 1) * 2.54 / 2 if CORE_PIN1_AT_BOTTOM else mid - (n - 1) * 2.54 / 2
-
+# ---- LTE core board (PROVISIONAL: about 32 x 32 mm from the vendor pictures; see LTECard/README.md)
+CORE_X0, CORE_Y0, CORE_W, CORE_H = 46.0, 0.5, 32.5, 31.5   # its area on the card: nothing on F under it
+J2_POS = (24.5, 34.6)      # pin 1 of the 7-pin right-angle header: the row runs right to pin 7 (VDD), the pins point up
+PLUG_ZONE = (22.5, 10.0, 41.8, 24.0)   # where the Dupont sockets lie on the pins: nothing placed there
+HOLES = []                 # a slot card has no mounting holes: the slot and the case hold it
+HOLE_KEEP = 3.3
 
 USB_Y = 36.0               # USB-C centre on the left edge (mid-mount: it sits in a notch of the outline)
 # Slot header: pin 1 at 17.78 mm right of the centre (the pins count to the left), its plastic body's outer face on
 # the bottom edge, so the pins stand 6 mm past the edge into the socket.
 J1_PIN1 = (W / 2 + 17.78, H - 6.58)
-# the AUX domain: AUX_GND pours (F, In2, B) over the buck and the AUX pins (25-30, x 22-28); GND everywhere else
-AUX_REGION = (13.6, 32.6, 48.0, H)
+# the AUX domain: AUX_GND pours (F, B) over the buck, the bulk, J2 and the AUX pins (25-30, x 22-28); GND everywhere else
+AUX_REGION = (13.6, 32.2, 51.0, H)
 OX, OY = 100.0, 80.0       # board origin on the sheet
 
 
@@ -91,6 +86,17 @@ def netlist():
     return comps, nets
 
 
+def set_fields(fp, datasheet, descr):
+    """Datasheet and description: GetField() on KiCad 8+, properties / SetDescription() on 7."""
+    if hasattr(fp, 'GetField'):
+        fp.GetField(pcbnew.FIELD_T_DATASHEET).SetText(datasheet)
+        fp.GetField(pcbnew.FIELD_T_DESCRIPTION).SetText(descr)
+    else:
+        fp.SetDescription(descr)
+        if datasheet:
+            fp.SetProperty('Datasheet', datasheet)
+
+
 def load(fpid):
     lib, name = fpid.split(':')
     fp = pcbnew.FootprintLoad(os.path.join(FPDIR, lib + '.pretty'), name)
@@ -103,8 +109,9 @@ def load(fpid):
 # (ref: (x, y, rotation, side)). J1 (the slot header) is placed in main(); the 470 uF bulk is found by its value.
 FIXED = {
     'U1': (U1_X, U1_Y, 0, 'F'),          # antenna end on the top edge, at the left corner
-    'J2': (CORE_ROW_A_X, core_pin1(CORE_ROW_A_N, CORE_ROW_A_DY), 180 if CORE_PIN1_AT_BOTTOM else 0, 'F'),
-    'J3': (CORE_ROW_B_X, core_pin1(CORE_ROW_B_N, CORE_ROW_B_DY), 180 if CORE_PIN1_AT_BOTTOM else 0, 'F'),
+    'C3': (2.3, U1_Y - 2.0, 90, 'F'),    # module supply 22 uF + 100 nF, left of its 3V3 pin (2), below the antenna keep-out
+    'C4': (2.3, U1_Y + 1.5, 90, 'F'),
+    'J2': (J2_POS[0], J2_POS[1], 90, 'F'),     # right angle: pins up toward the core board's side
     'J4': (1.36, USB_Y, 270, 'F'),       # USB-C: the footprint's board-edge line (y 1.36) on x = 0, the plug side off the edge
     'J5': (4.04, 51.0, 180, 'F'),        # debug serial, right angle: plastic body on the left edge, pins 6.5 mm past it
     'SW1': (11.0, 31.6, 0, 'F'),         # RESET, beside the USB-C
@@ -112,25 +119,21 @@ FIXED = {
     'D1': (2.6, 27.9, 0, 'F'),           # LTE LED, left edge under the module
     'D2': (6.4, 27.9, 0, 'F'),           # Wi-Fi LED
     'U5': (24.5, 43.5, 0, 'F'),          # LTE buck, above the AUX pins (25-30)
-    'L1': (33.0, 39.6, 0, 'F'),
-    'D3': (32.4, 46.8, 0, 'F'),
-    'BULK': (42.8, 37.6, 0, 'F'),        # 470 uF, right under the core board's VIN pins (row A, bottom)
-    'U2': (54.0, 46.5, 0, 'F'),          # CAN transceiver above the header's CAN pins (5 / 6)
-    'U3': (66.0, 46.0, 0, 'F'),          # 3.3 V regulator beside the 5 V pins (1 / 2)
-    'C3': (4.3, 12.2, 90, 'B'),          # module supply 22 uF + 100 nF on the back, behind its 3V3 pin (2): there is no room
-    'C4': (4.3, 8.9, 90, 'B'),           # between the module's left pads and the board edge
+    'L1': (33.0, 40.4, 0, 'F'),
+    'D3': (32.4, 47.4, 0, 'F'),
+    'BULK': (42.8, 43.3, 0, 'F'),        # 470 uF, between the buck and J2
+    'U2': (56.0, 46.5, 0, 'F'),          # CAN transceiver above the header's CAN pins (5 / 6)
+    'U3': (67.5, 46.0, 0, 'F'),          # 3.3 V regulator beside the 5 V pins (1 / 2)
 }
 SIDE = {g: 'F' for g in ('port', 'power', 'esp', 'boot', 'usb', 'can', 'led', 'buck', 'lte', 'misc')}
 ANCHOR = {'power': ['U3'], 'esp': ['U1'], 'boot': ['U1', 'SW1', 'SW2', 'J5'], 'usb': ['J4', 'U4'], 'can': ['U2'],
-          'led': ['D1', 'D2', 'U1'], 'buck': ['U5', 'L1', 'D3', 'BULK'], 'lte': ['J2', 'J3', 'BULK', 'U1'],
-          'port': ['J1', 'U1']}
+          'led': ['D1', 'D2', 'U1'], 'buck': ['U5', 'L1', 'D3', 'BULK'], 'lte': ['J2', 'U1'], 'port': ['J1', 'U1']}
 GROUP_ORDER = ['buck', 'esp', 'usb', 'can', 'power', 'boot', 'lte', 'led', 'port', 'misc']
-POWER_NETS = {'+5V', '+3V3', '/AUX12', '/LTE_5V'}
+POWER_NETS = {'+5V', '+3V3', '/AUX12', '/LTE_VDD'}
 GND_NETS = {'GND', '/AUX_GND'}
 BUCK_SMALL = {'/BUCK_BOOT', '/BUCK_RT', '/BUCK_COMP', '/BUCK_CZ', '/BUCK_FB', '/BUCK_EN'}
-KEEP_SILK = {'J1', 'J2', 'J3', 'J5', 'SW1', 'SW2', 'U1'}
-HOLES = []                                # a slot card has no mounting holes: the slot and the case hold it
-HOLE_KEEP = 3.3                          # radius kept free of parts around them
+KEEP_SILK = {'J1', 'J2', 'J4', 'J5', 'SW1', 'SW2', 'U1'}
+EXTRA_KEEP = {'U5': 0.6}                   # extra margin (mm) the placer leaves round a part: room for the router to leave its pins
 
 GRID = 0.2
 NX, NY = int(round(W / GRID)), int(round(H / GRID))
@@ -204,10 +207,10 @@ def rule_area(b, pts, hole=None):
     k.SetIsRuleArea(True)
     k.SetDoNotAllowTracks(True)
     k.SetDoNotAllowVias(True)
-    k.SetDoNotAllowZoneFills(False)
+    (k.SetDoNotAllowZoneFills if hasattr(k, 'SetDoNotAllowZoneFills') else k.SetDoNotAllowCopperPour)(False)
     k.SetDoNotAllowPads(False)
     k.SetDoNotAllowFootprints(False)
-    k.SetLayerSet(pcbnew.LSET.AllCuMask(4))
+    k.SetLayerSet(pcbnew.LSET.AllCuMask(2))
     o = k.Outline()
     o.NewOutline()
     for (x, y) in pts:
@@ -233,8 +236,7 @@ def main():
     for g in ANCHOR.values():
         g[:] = [bulk[0] if r == 'BULK' else r for r in g]
     b = pcbnew.BOARD()
-    b.SetCopperLayerCount(4)
-    b.SetLayerType(pcbnew.In1_Cu, pcbnew.LT_POWER)      # solid GND plane: the router only drops vias into it
+    b.SetCopperLayerCount(2)                           # two layers: GND pours on F and B, joined by stitching vias
     ds = b.GetDesignSettings()
     ds.m_CopperEdgeClearance = mm(0.2)
     netobj = {}
@@ -253,8 +255,7 @@ def main():
         fp = load(fpid)
         fp.SetReference(ref)
         fp.SetValue(value)
-        fp.GetField(pcbnew.FIELD_T_DATASHEET).SetText(sheet)     # as in the schematic, so the parity check is clean
-        fp.GetField(pcbnew.FIELD_T_DESCRIPTION).SetText(descr)
+        set_fields(fp, sheet, descr)     # as in the schematic, so the parity check is clean
         fp.SetAttributes(fp.GetAttributes() & ~pcbnew.FP_EXCLUDE_FROM_BOM)
         b.Add(fp)
         for pad in fp.Pads():
@@ -268,11 +269,7 @@ def main():
         side_of[ref] = FIXED[ref][3] if ref in FIXED else SIDE[g]
 
     occ = {'F': Occ(), 'B': Occ()}
-    for hx, hy in HOLES:
-        occ['F'].circle(hx, hy, HOLE_KEEP)
-        occ['B'].circle(hx, hy, HOLE_KEEP)
-    occ['B'].rect(0, 0, U1_X + 24.0, U1_Y - 6.75 + 0.2)          # the antenna keep-out (stock footprint) on the back too
-    occ['F'].rect(CORE_X0, CORE_Y0, CORE_X0 + CORE_W, CORE_Y0 + CORE_H)   # nothing under the core board
+    occs = [occ]
 
     def put(ref, x, y, rot, side):
         fp = fps[ref]
@@ -282,8 +279,8 @@ def main():
         fp.SetPosition(P(x, y))
 
     def mark(ref):
-        """Occupy every courtyard outline of the part (separately: J1's are two hole circles), and for through-hole
-        parts their pins on both sides plus the other side's courtyard."""
+        """Occupy every courtyard outline of the part, and for through-hole parts their pins on both sides plus the other
+        side's courtyard."""
         fp = fps[ref]
         side = side_of[ref]
         fp.BuildCourtyardCaches()
@@ -293,11 +290,13 @@ def main():
                 continue
             c = fp.GetCourtyard(lay)
             for k in range(c.OutlineCount()):
-                occ[s_].rect(*bb_mm(c.Outline(k).BBox()), pad=0.15)
+                for o_ in occs:
+                    o_[s_].rect(*bb_mm(c.Outline(k).BBox()), pad=0.15 + EXTRA_KEEP.get(ref, 0.0))
         for pad in fp.Pads():       # plated pins and locating pegs (non-plated holes) go through both sides
             if pad.GetAttribute() in (pcbnew.PAD_ATTRIB_PTH, pcbnew.PAD_ATTRIB_NPTH):
                 for s_ in ('F', 'B'):
-                    occ[s_].rect(*bb_mm(pad.GetBoundingBox()), pad=0.4)
+                    for o_ in occs:
+                        o_[s_].rect(*bb_mm(pad.GetBoundingBox()), pad=0.4)
 
     # the slot header: pins off the bottom edge, pad 2 below pad 1 (the row nearer the edge, the lower row of pins) and
     # pad 3 left of pad 1. Turned this way each pin meets the same-numbered pad of the main board's slot socket.
@@ -316,14 +315,25 @@ def main():
     for ref, (x, y, rot, side) in FIXED.items():
         put(ref, x, y, rot, side)
         mark(ref)
-    # the core board sockets: pin 1 where the constants say, the pins counting toward the other end of the row
-    for ref, n, x in (('J2', CORE_ROW_A_N, CORE_ROW_A_X), ('J3', CORE_ROW_B_N, CORE_ROW_B_X)):
-        q = {p.GetNumber(): p.GetPosition() for p in fps[ref].Pads()}
-        assert len(q) == n, (ref, len(q))
-        assert abs(q['1'].x / 1e6 - OX - x) < 0.01 and abs(q['2'].x - q['1'].x) < 1000
-        assert (q['2'].y < q['1'].y) == CORE_PIN1_AT_BOTTOM, ref
     q = {p.GetNumber(): p.GetPosition() for p in fps['J4'].Pads()}
-    assert q['A1'].x / 1e6 - OX > 4, 'USB-C turned the wrong way'
+    assert q['A1'].x / 1e6 - OX > 2, 'USB-C turned the wrong way (its pins must be on the card side, the plug off the edge)'
+    q = {p.GetNumber(): p.GetPosition() for p in fps['J2'].Pads()}
+    assert q['1'].x < q['7'].x and abs(q['1'].y - q['7'].y) < 1000, 'J2: pin 1 must be on the left'
+    for o_ in occs:                        # nothing on F under the core board or the Dupont sockets
+        o_['F'].rect(CORE_X0, CORE_Y0, CORE_X0 + CORE_W, CORE_Y0 + CORE_H)
+        o_['F'].rect(*PLUG_ZONE)
+    # AUX-domain parts go in the AUX region, and nothing else does; nothing on the back (it faces the next card)
+    occ_aux = {'F': Occ(), 'B': Occ()}
+    for s_ in ('F', 'B'):
+        occ_aux[s_].a = occ[s_].a.copy()
+        occ[s_].rect(*AUX_REGION)          # other parts keep out of the AUX region
+        outside = np.ones((NY, NX), bool)
+        x1_, y1_, x2_, y2_ = AUX_REGION
+        outside[int(np.ceil(y1_ / GRID)):int(np.floor(y2_ / GRID)), int(np.ceil(x1_ / GRID)):int(np.floor(x2_ / GRID))] = False
+        occ_aux[s_].a |= outside           # and the buck's parts stay inside it (their ground is the AUX_GND pour)
+    occ['B'].rect(0, 0, W, H)
+    occ_aux['B'].rect(0, 0, W, H)
+    occs.append(occ_aux)
 
     # ------------------------------------------------------------------ passives: closest free spot to their pins
     def placed_pads():
@@ -366,7 +376,7 @@ def main():
             x2 += 0.1
             y2 += 0.1
             wc, hc = int(np.ceil((x2 - x1) / GRID)), int(np.ceil((y2 - y1) / GRID))
-            free = occ[side].free_mask(wc, hc)
+            free = (occ_aux if g == 'buck' else occ)[side].free_mask(wc, hc)
             cx = xs[None, :] - GRID / 2 - x1
             cy = ys[:, None] - GRID / 2 - y1
             cost = np.zeros((NY, NX))
@@ -424,9 +434,9 @@ def main():
         for item in fps[ref].GraphicalItems():
             if item.GetClass() == 'PCB_TEXT' and item.GetLayer() in (pcbnew.F_SilkS, pcbnew.B_SilkS):
                 item.SetVisible(False)
-    for ref, (x, y) in {'J1': (J1_PIN1[0] + 3.5, J1_PIN1[1]), 'U1': (U1_X, 9.0), 'SW1': (11.0, 29.0),
-                        'SW2': (11.0, 43.0), 'D1': (2.6, 26.6), 'D2': (6.4, 26.6), 'J4': (4.6, 43.6),
-                        'J5': (2.5, 53.6), 'J2': (CORE_ROW_A_X + 2.6, 2.5), 'J3': (CORE_ROW_B_X - 2.6, 2.5)}.items():
+    for ref, (x, y) in {'J1': (J1_PIN1[0] + 3.5, J1_PIN1[1]), 'U1': (U1_X, 22.0), 'SW1': (11.0, 29.4), 'SW2': (11.0, 42.6),
+                        'D1': (2.6, 29.6), 'D2': (6.4, 29.6), 'J4': (7.0, 44.0), 'J5': (2.5, 55.4),
+                        'J2': (J2_POS[0] - 5.0, J2_POS[1] - 2.6)}.items():
         t = fps[ref].Reference()
         t.SetTextAngle(EDA_ANGLE(0, pcbnew.DEGREES_T))
         t.SetPosition(P(x, y))
@@ -452,37 +462,57 @@ def main():
         sh.SetEnd(P(x2, y2))
         b.Add(sh)
 
-    # the core board's outline (provisional size) on the fab layer, with its name on the silkscreen between the rows
+    # the core board's area (provisional size) on the silkscreen: it lies here on foam tape
     cx1, cy1, cx2, cy2 = CORE_X0, CORE_Y0, CORE_X0 + CORE_W, CORE_Y0 + CORE_H
     for a_, e_ in (((cx1, cy1), (cx2, cy1)), ((cx2, cy1), (cx2, cy2)), ((cx2, cy2), (cx1, cy2)), ((cx1, cy2), (cx1, cy1))):
-        line(*a_, *e_, pcbnew.F_Fab, 0.1)
-    silk('LTE CORE BOARD (A7670)', CORE_X0 + CORE_W / 2, CORE_Y0 + CORE_H / 2 - 1.2, 1.0)
-    silk('PIN ORDER PROVISIONAL', CORE_X0 + CORE_W / 2, CORE_Y0 + CORE_H / 2 + 1.0, 0.8)
-    silk('LTE', 2.6, 26.9, 0.7)
-    silk('WIFI', 6.4, 26.9, 0.7)
-    silk('RST', 14.4, 29.0, 0.7)
-    silk('BOOT', 5.4, 43.6, 0.7)
+        line(*a_, *e_, pcbnew.F_SilkS, 0.12)
+    mx = cx1 + CORE_W / 2
+    silk('LTE CORE BOARD A7670G-LABE', mx, cy1 + 12.0, 1.0)
+    silk('module side down, foam tape', mx, cy1 + 14.0, 0.8)
+    silk('TO MCU <', cx1 + 4.0, cy1 + 18.0, 0.8)
+    silk('SIM >', cx2 - 3.5, cy1 + 18.0, 0.8)
+    silk('SIZE PROVISIONAL', mx, cy1 + 22.0, 0.8)
+    q = {p.GetNumber(): p.GetPosition() for p in fps['J2'].Pads()}
+    for k, s_ in enumerate(['SLP', 'STA', 'PWR', 'TX', 'RX', 'GND', 'VDD']):     # below each pin (the vendor's names)
+        silk(s_, q[str(k + 1)].x / 1e6 - OX, q[str(k + 1)].y / 1e6 - OY + 1.9, 0.6)
+    silk('LTE CORE CABLE (Dupont)', (PLUG_ZONE[0] + PLUG_ZONE[2]) / 2, PLUG_ZONE[1] + 3.0, 0.8)
+    silk('RST', 11.0, 34.2, 0.7)
+    silk('BOOT', 11.0, 38.0, 0.7)
+    silk('LTE', 2.6, 25.9, 0.6)
+    silk('WIFI', 6.6, 25.9, 0.6)
     tx, ty = FIXED['J5'][0], FIXED['J5'][1]
-    for k, s in enumerate(['G', 'TX', 'RX']):
-        silk(s, tx + 2.3, ty - 2.54 * k, 0.7)
-    silk('LTE GATEWAY', 66.0, 38.0, 1.0)
-    silk('AUX GND', (AUX_REGION[0] + AUX_REGION[2]) / 2 - 6, 50.4, 0.7, pcbnew.B_SilkS)
+    for k, s_ in enumerate(['G', 'TX', 'RX']):
+        silk(s_, tx + 2.3, ty + 2.54 - 2.54 * k, 0.7)
+    silk('LTE GATEWAY rev B', 66.0, 38.0, 1.0)
+    silk('AUX GND', (AUX_REGION[0] + AUX_REGION[2]) / 2, 57.0, 0.7, pcbnew.B_SilkS)
 
-    # ------------------------------------------------------------------ outline (the USB-C notch is in its footprint), zones
-    u0, u1 = USB_Y - 6.7, USB_Y + 6.7       # where the footprint's own Edge.Cuts meet the left edge
+    # ------------------------------------------------------------------ outline, zones
+    u0, u1 = USB_Y - 6.7, USB_Y + 6.7       # the USB-C notch is in its footprint: its Edge.Cuts meet the left edge here
     for a_, e_ in (((0, 0), (W, 0)), ((W, 0), (W, H)), ((W, H), (0, H)), ((0, H), (0, u1)), ((0, u0), (0, 0))):
         line(*a_, *e_, pcbnew.Edge_Cuts, 0.05)
     corners = rect_pts(0, 0, W, H)
-    zone(b, net('GND'), pcbnew.In1_Cu, corners)
-    for lay in (pcbnew.F_Cu, pcbnew.B_Cu, pcbnew.In2_Cu):
+    rule_area(b, rect_pts(0, USB_Y - 5.1, 4.9, USB_Y + 5.1))   # no copper over the USB-C notch
+    for lay in (pcbnew.F_Cu, pcbnew.B_Cu):
         zone(b, net('GND'), lay, corners, 0)
         zone(b, net('/AUX_GND'), lay, rect_pts(*AUX_REGION), 1)
 
-    # a ring inside the outline with no tracks or vias (Freerouting only keeps its trace clearance from the edge),
-    # and the same over the USB-C notch
+    # a ring inside the outline with no tracks or vias (Freerouting only keeps its trace clearance from the edge)
     e = 0.35
     rule_area(b, corners, rect_pts(e, e, W - e, H - e))
-    rule_area(b, rect_pts(0, USB_Y - 5.1, 4.9, USB_Y + 5.1))
+    # no tracks on B under the ESP32 module: on two layers they fence its GND pad's pour off from the rest of the ground
+    k = pcbnew.ZONE(b)
+    k.SetIsRuleArea(True)
+    k.SetDoNotAllowTracks(True)
+    k.SetDoNotAllowVias(False)
+    (k.SetDoNotAllowZoneFills if hasattr(k, 'SetDoNotAllowZoneFills') else k.SetDoNotAllowCopperPour)(False)
+    k.SetDoNotAllowPads(False)
+    k.SetDoNotAllowFootprints(False)
+    k.SetLayer(pcbnew.B_Cu)
+    o = k.Outline()
+    o.NewOutline()
+    for (x, y) in rect_pts(*MODULE_B_KEEPOUT):
+        o.Append(mm(OX + x), mm(OY + y))
+    b.Add(k)
 
     rules(b)
     pcbnew.SaveBoard(PCB, b)
@@ -498,45 +528,71 @@ def fab_origin(b):
 
 def rules(b):
     fab_origin(b)
-    """Net classes and constraints, set on the board (SaveBoard writes them to the project file)."""
+    """Net classes and constraints, set on the board where the Python API allows, and in the project file for the net
+    classes (KiCad 7 does not expose their assignment to Python)."""
     ds = b.GetDesignSettings()
-    ds.m_CopperEdgeClearance = mm(0.2)
-    ds.m_MinClearance = mm(0.13)
-    ds.m_TrackMinWidth = mm(0.15)
-    ds.m_MinSilkTextHeight = mm(0.7)
-    ds.m_MinResolvedSpokes = 1          # header pins also reach the In1 plane through their holes
+    for name, val in (('m_CopperEdgeClearance', 0.2), ('m_MinClearance', 0.13), ('m_TrackMinWidth', 0.15),
+                      ('m_MinSilkTextHeight', 0.7)):
+        if hasattr(ds, name):
+            setattr(ds, name, mm(val))
+    if hasattr(ds, 'm_MinResolvedSpokes'):
+        ds.m_MinResolvedSpokes = 1          # header pins also join the F and B pours through their holes
     ns = ds.m_NetSettings
-    d = ns.GetDefaultNetclass()
+    d = ns.GetDefaultNetclass() if hasattr(ns, 'GetDefaultNetclass') else ns.m_DefaultNetClass   # KiCad 8+ / KiCad 7
     d.SetClearance(mm(0.13))
     d.SetTrackWidth(mm(0.2))
     d.SetViaDiameter(mm(0.6))
     d.SetViaDrill(mm(0.3))
-    ns.ClearNetclassPatternAssignments()
+    write_project()
+
+
+def write_project():
+    """AICard.kicad_pro: the net classes (name, track width, clearance, vias) and which nets are in them, plus the rules
+    the generators rely on. Merged into an existing file, created if there is none."""
+    try:
+        pro = json.load(open(PRO))
+    except (OSError, ValueError):
+        pro = {}
+    pro.setdefault('meta', {'filename': os.path.basename(PRO), 'version': 1})
+    ns = pro.setdefault('net_settings', {})
+    base = {'bus_width': 12, 'diff_pair_gap': 0.25, 'diff_pair_via_gap': 0.25, 'diff_pair_width': 0.2, 'line_style': 0,
+            'microvia_diameter': 0.3, 'microvia_drill': 0.1, 'pcb_color': 'rgba(0, 0, 0, 0.000)',
+            'schematic_color': 'rgba(0, 0, 0, 0.000)', 'via_diameter': 0.6, 'via_drill': 0.3, 'wire_width': 6}
+    classes = [dict(base, name='Default', clearance=0.13, track_width=0.2, priority=2147483647)]
+    patterns = []
     for i, (cname, (w, clr, members)) in enumerate(CLASSES.items()):
-        nc = pcbnew.NETCLASS(cname)
-        nc.SetClearance(mm(clr))
-        nc.SetTrackWidth(mm(w))
-        nc.SetViaDiameter(mm(0.6))        # standard 0.6 / 0.3 vias everywhere: the wide nets use several
-        nc.SetViaDrill(mm(0.3))
-        nc.SetPriority(i)
-        ns.SetNetclass(cname, nc)
-        for m in members:
-            ns.SetNetclassPatternAssignment(m, cname)
-    ns.RecomputeEffectiveNetclasses()
-    b.SynchronizeNetsAndNetClasses(True)
+        classes.append(dict(base, name=cname, clearance=clr, track_width=w, priority=i + 1))
+        patterns += [{'netclass': cname, 'pattern': m} for m in members]
+    ns['classes'] = classes
+    ns['netclass_patterns'] = patterns
+    ns['meta'] = {'version': 3}
+    ds_ = pro.setdefault('board', {}).setdefault('design_settings', {}).setdefault('rules', {})
+    ds_.update({'min_clearance': 0.13, 'min_copper_edge_clearance': 0.2, 'min_track_width': 0.15, 'min_via_diameter': 0.5,
+                'min_through_hole_diameter': 0.3, 'min_hole_clearance': 0.19, 'min_hole_to_hole': 0.25, 'min_text_height': 0.7,
+                'min_resolved_spokes': 1})
+    json.dump(pro, open(PRO, 'w'), indent=2)
 
 
 CLASSES = {      # name: (track width, clearance, [nets]), as on the main board (DigiDash2/generate/gen_pcb.py)
-    'Power': (0.3, 0.13, ['GND', '+5V', '+3V3']),
-    'Aux': (1.0, 0.2, ['/AUX12', '/LTE_5V']),         # AUX 12 V in (about 1 A), LTE 5 V out (2 A bursts)
+    'Power': (0.3, 0.13, ['GND', '+5V', '+3V3']),     # the ESP32 side's supply: about 0.5 A
+    'Aux': (0.8, 0.2, ['/AUX12']),                    # AUX 12 V in (under 1 A; the buck's input pins are narrow)
+    'LteVdd': (1.0, 0.2, ['/LTE_VDD']),               # the core board's 3.8 V supply (2 A bursts)
     'AuxGnd': (0.8, 0.2, ['/AUX_GND']),               # the AUX return, outside its pours
     'Switch': (1.0, 0.2, ['/BUCK_SW']),               # the buck's switch node: short and wide
 }
 WIDTH = {m: w for (w, _, ms) in CLASSES.values() for m in ms}
 
 
+def via_width(v):
+    """A via's diameter: GetWidth(layer) on KiCad 8+, GetWidth() on 7."""
+    try:
+        return v.GetWidth(pcbnew.F_Cu)
+    except TypeError:
+        return v.GetWidth()
+
+
 def stitch(b, pitch=2.0, fanout=None):
-    """GND vias so every GND pad and every piece of the F / B / In2 pours reaches the In1 plane: a grid of vias
+    """GND vias so every GND pad and every piece of the F / B pours reaches the rest of the ground: a grid of vias
     wherever they clear everything (not under the antenna, the screw heads or a part), then, for each GND pad the
     filled pours still leave off the plane, a via beside it with a short track.
     With fanout=[refs] (before routing) it only gives every GND pin of those parts its own via, escaping inward under
@@ -547,7 +603,7 @@ def stitch(b, pitch=2.0, fanout=None):
     for t in b.GetTracks():
         if t.GetClass() == 'PCB_VIA':
             p = t.GetPosition()
-            items.append(('c', (p.x / 1e6, p.y / 1e6, t.GetWidth(pcbnew.F_Cu) / 2e6), t.GetNetname()))
+            items.append(('c', (p.x / 1e6, p.y / 1e6, via_width(t) / 2e6), t.GetNetname()))
         else:
             a, e = t.GetStart(), t.GetEnd()
             items.append(('s', (a.x / 1e6, a.y / 1e6, e.x / 1e6, e.y / 1e6, t.GetWidth() / 2e6), t.GetNetname()))
@@ -612,7 +668,7 @@ def stitch(b, pitch=2.0, fanout=None):
         x1, y1, x2, y2 = AUX_REGION
         return x1 - m < x - OX < x2 + m and y1 - m < y - OY < y2 + m
 
-    # the grid: GND vias (to the In1 plane) outside the AUX region, AUX_GND vias (joining its F / In2 / B pours) inside
+    # the grid: GND vias (joining the F and B pours) outside the AUX region, AUX_GND vias (joining its F / B pours) inside
     n = 0
     aux = b.FindNet('/AUX_GND')
     y = OY + 1.0
@@ -636,39 +692,22 @@ def stitch(b, pitch=2.0, fanout=None):
                    for k in range(1, steps + 1))
 
     def off_plane():
-        """GND pads not reachable from the In1 plane through copper (after a fill)."""
-        pcbnew.ZONE_FILLER(b).Fill(b.Zones())
-        b.BuildConnectivity()
-        c = b.GetConnectivity()
-        plane = [z for z in b.Zones() if not z.GetIsRuleArea() and z.GetLayer() == pcbnew.In1_Cu][0]
-        seen, todo, pads = {plane.m_Uuid.AsString()}, [plane], set()
-        while todo:
-            for o in c.GetConnectedItems(todo.pop()):
-                k = o.m_Uuid.AsString()
-                if k not in seen:
-                    seen.add(k)
-                    todo.append(o)
-                    if o.GetClass() == 'PAD':
-                        pads.add(k)
-        return [p for fp in b.GetFootprints() for p in fp.Pads()
-                if p.GetNetname() == 'GND' and p.m_Uuid.AsString() not in pads]
+        """GND pads not reachable from the main ground through copper: what the DRC reports as unconnected (KiCad 7's Python
+        API cannot walk the connectivity graph)."""
+        return drc_gnd_pads()
 
     def drc_gnd_pads():
         """GND pads KiCad's DRC still finds unconnected (a pour island can hold one pad and nothing else)."""
-        tmp = os.path.join(TMP, 'ltecard_stitch_check.kicad_pcb')
         pcbnew.ZONE_FILLER(b).Fill(b.Zones())
-        pcbnew.SaveBoard(tmp, b)
-        rpt = os.path.join(TMP, 'ltecard_stitch_check.json')
-        subprocess.call([CLI, 'pcb', 'drc', '--format', 'json', '-o', rpt, tmp], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         out = []
-        unc = json.load(open(rpt)).get('unconnected_items', [])
+        unc = unconnected_report(b)
         if any(all(it.get('description', '').startswith('Zone') for it in v.get('items', [])) for v in unc):
             # a pour island tied to the rest only through one pad's spokes: give the pads on via-less islands a link
             gv = [t.GetPosition() for t in b.GetTracks() if t.GetClass() == 'PCB_VIA' and t.GetNetname() == 'GND']
             for z in b.Zones():
                 if z.GetIsRuleArea():
                     continue
-                for L in (pcbnew.F_Cu, pcbnew.B_Cu, pcbnew.In2_Cu):
+                for L in (pcbnew.F_Cu, pcbnew.B_Cu):
                     if not z.IsOnLayer(L):
                         continue
                     ps = z.GetFilledPolysList(L)
@@ -786,7 +825,7 @@ def stitch(b, pitch=2.0, fanout=None):
     for z in b.Zones():
         if z.GetIsRuleArea() or z.GetNetname() != 'GND':      # the AUX_GND pours have their own grid
             continue
-        for L in (pcbnew.F_Cu, pcbnew.B_Cu, pcbnew.In2_Cu):
+        for L in (pcbnew.F_Cu, pcbnew.B_Cu):
             if not z.IsOnLayer(L):
                 continue
             ps = z.GetFilledPolysList(L)
@@ -817,7 +856,7 @@ def stitch(b, pitch=2.0, fanout=None):
     print('stitching vias: %d on the grid, %d with a track to a GND pad; %d GND pads off the plane' % (n, m, len(left)))
 
 
-CU = [pcbnew.F_Cu, pcbnew.In2_Cu, pcbnew.B_Cu]
+CU = [pcbnew.F_Cu, pcbnew.B_Cu]
 
 
 def geo(b):
@@ -825,7 +864,7 @@ def geo(b):
     for t in b.GetTracks():
         if t.GetClass() == 'PCB_VIA':
             p = t.GetPosition()
-            out.append((set(CU), 'c', (p.x / 1e6, p.y / 1e6, t.GetWidth(pcbnew.F_Cu) / 2e6), t.GetNetname()))
+            out.append((set(CU), 'c', (p.x / 1e6, p.y / 1e6, via_width(t) / 2e6), t.GetNetname()))
         else:
             a, e = t.GetStart(), t.GetEnd()
             out.append(({t.GetLayer()}, 's', (a.x / 1e6, a.y / 1e6, e.x / 1e6, e.y / 1e6, t.GetWidth() / 2e6), t.GetNetname()))
@@ -874,8 +913,13 @@ def shapes(a, e):
 def finish(b):
     """Join what Freerouting left of a net in separate pieces: the closest pair of pads / track ends between two
     pieces, by a straight or L-shaped track on a layer both ends are on, if it clears everything else."""
-    b.BuildConnectivity()
-    c = b.GetConnectivity()
+    try:
+        b.BuildConnectivity()
+        c = b.GetConnectivity()
+        c.GetConnectedItems(next(iter(b.GetTracks())), [])
+    except TypeError:
+        print('finisher skipped: this KiCad cannot walk the connectivity graph from Python (the DRC report says what is left)')
+        return
     fixed = 0
     for ni in list(b.GetNetInfo().NetsByName().values()):
         net = ni.GetNetname()
@@ -994,34 +1038,284 @@ def finish(b):
     print('finisher: %d links added' % fixed)
 
 
+def drc_text(b, path):
+    """DRC report text of the board as it stands. KiCad 7 writes it from Python; on KiCad 10 WriteDRCReport segfaults
+    outside the GUI, so the board is saved to a scratch copy and checked with kicad-cli (same report format)."""
+    pcbnew.ZONE_FILLER(b).Fill(b.Zones())
+    b.BuildConnectivity()
+    if pcbnew.Version().startswith('7.'):
+        pcbnew.WriteDRCReport(b, path, pcbnew.EDA_UNITS_MILLIMETRES, True)
+        return open(path).read()
+    tmp = os.path.join(TMP, 'ltecard_drc_scratch.kicad_pcb')
+    pcbnew.SaveBoard(tmp, b)
+    shutil.copy(PRO, tmp[:-len('.kicad_pcb')] + '.kicad_pro')
+    subprocess.call([CLI, 'pcb', 'drc', '--format', 'report', '--units', 'mm', '--all-track-errors', '-o', path, tmp],
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return open(path).read()
+
+
+def unconnected_report(b):
+    """What KiCad's DRC calls unconnected, as [{'items': [{'description': ...}]}] (the shape of the JSON report of 8+)."""
+    txt = drc_text(b, os.path.join(TMP, 'ltecard_stitch_check.rpt'))
+    out = []
+    for blk in re.split(r'\n(?=\[)', txt):
+        if blk.startswith('[unconnected_items]'):
+            out.append({'items': [{'description': m.group(1)} for m in re.finditer(r'@\([^)]*\): (.*)', blk)]})
+    return out
+
+
 def unrouted(b):
     b.BuildConnectivity()
     return b.GetConnectivity().GetUnconnectedCount(False)
 
 
+def patch_dsn_classes(dsn):
+    """KiCad 7's DSN export puts every net in one default class (it does not read the project's net classes from Python).
+    Split them as CLASSES says, so Freerouting uses the wide tracks and the 0.2 mm clearances."""
+    txt = open(dsn).read()
+    i = txt.index('    (class kicad_default')
+    j = txt.index('      (circuit', i)
+    names = re.findall(r'"[^"]*"|\S+', txt[i + len('    (class kicad_default'):j])
+    names = [n for n in names if n != '""']
+    k = txt.index('\n    )\n', j) + len('\n    )\n')
+    via = re.search(r'\(use_via (\S+)\)', txt[j:k]).group(1)
+    out, used = [], set()
+    for cname, (w, clr, members) in CLASSES.items():
+        mem = [n for n in names if n in members]
+        used |= set(mem)
+        if mem:
+            out.append('    (class %s %s\n      (circuit\n        (use_via %s)\n      )\n      (rule\n        (width %g)\n        (clearance %g)\n      )\n    )\n'
+                       % (cname, ' '.join(mem), via, w * 1000, clr * 1000))
+    rest = [n for n in names if n not in used]
+    out.append('    (class kicad_default "" %s\n      (circuit\n        (use_via %s)\n      )\n      (rule\n        (width 200)\n        (clearance 130.1)\n      )\n    )\n'
+               % (' '.join(rest), via))
+    open(dsn, 'w').write(txt[:i] + ''.join(out) + txt[k:])
+
+
+def cshapes(a, e):
+    """Detours around what sits between two points: out sideways (or up / down) by d, along, and back in."""
+    (ax, ay), (ex, ey) = a[:2], e[:2]
+    out = []
+    for d in (0.9, 1.3, 1.8, 2.5, 3.2):
+        for sx in (-1, 1):
+            out.append([(ax, ay), (ax + sx * d, ay), (ax + sx * d, ey), (ex, ey)])
+            out.append([(ax, ay), (ex + sx * d, ay), (ex + sx * d, ey), (ex, ey)])
+        for sy in (-1, 1):
+            out.append([(ax, ay), (ax, ay + sy * d), (ex, ay + sy * d), (ex, ey)])
+            out.append([(ax, ay), (ax, ey + sy * d), (ex, ey + sy * d), (ex, ey)])
+    return out
+
+
+def join_unconnected(b):
+    """What the router left (the DRC's 'unconnected items' with two ends): a straight F.Cu track between the two ends when
+    nothing of another net is in the way. KiCad 7 cannot walk the connectivity graph from Python, so this works from the report."""
+    txt = drc_text(b, os.path.join(TMP, 'ltecard_join_check.rpt'))
+    done = 0
+    for blk in re.split(r'\n(?=\[)', txt):
+        if not blk.startswith('[unconnected_items]'):
+            continue
+        items = re.findall(r'@\(([-\d.]+) mm, ([-\d.]+) mm\): (.*)', blk)
+        if len(items) != 2:
+            continue
+        (x1, y1, d1), (x2, y2, d2) = items
+        m = re.search(r'\[([^\]]+)\]', d1)
+        if not m:
+            continue
+        net = m.group(1)
+        ni = b.FindNet(net)
+        if ni is None:
+            continue
+        lg = geo(b)
+        def exact(x, y, d):
+            """A pad's own centre (the report's position can be a corner of it), else the reported point."""
+            m_ = re.search(r'[Pp]ad (\S+) \[[^\]]*\] of (\S+)', d)
+            if m_:
+                fp_ = b.FindFootprintByReference(m_.group(2))
+                for p_ in fp_.Pads() if fp_ else []:
+                    if p_.GetNumber() == m_.group(1) and p_.GetNetname() == net:
+                        return (p_.GetPosition().x / 1e6, p_.GetPosition().y / 1e6)
+            return (float(x), float(y))
+        a_, e_ = exact(x1, y1, d1), exact(x2, y2, d2)
+
+        def snap(pt, d):
+            """A track end that sits on a through-hole pad of this net: that pad's centre, on every layer."""
+            best = None
+            for fp_ in b.GetFootprints():
+                for p_ in fp_.Pads():
+                    if p_.GetNetname() == net and p_.GetAttribute() == pcbnew.PAD_ATTRIB_PTH:
+                        c_ = (p_.GetPosition().x / 1e6, p_.GetPosition().y / 1e6)
+                        dd = np.hypot(c_[0] - pt[0], c_[1] - pt[1])
+                        if dd < 1.2 and (best is None or dd < best[0]):
+                            best = (dd, c_)
+            return best[1] if best else None
+        sa, se = snap(a_, d1), snap(e_, d2)
+        thru_a, thru_e = sa is not None, se is not None
+        if thru_a:
+            a_ = sa
+        if thru_e:
+            e_ = se
+        w0 = WIDTH.get(net, 0.2)
+        placed_ = False
+        lnames = {'F.Cu': pcbnew.F_Cu, 'In2.Cu': pcbnew.In2_Cu, 'B.Cu': pcbnew.B_Cu}
+
+        def layers_of(desc):
+            m_ = re.search(r'on (F\.Cu|In\d\.Cu|B\.Cu)', desc)
+            if m_:
+                return {lnames[m_.group(1)]} if m_.group(1) in lnames else set()
+            return set(lnames.values()) if 'PTH' in desc else set()   # a through-hole pad is on every layer
+        common = [l for l in (pcbnew.F_Cu, pcbnew.B_Cu)
+                  if (thru_a or l in layers_of(d1)) and (thru_e or l in layers_of(d2))]
+        for w in dict.fromkeys((w0, 0.5, 0.3, 0.2)):          # the class width first; a narrower track fits a small pad
+            for lay in common:
+                for path in shapes(a_, e_) + cshapes(a_, e_):
+                    if all(seg_ok(lg, lay, net, *p0, *p1, w / 2, 0.2) for p0, p1 in zip(path, path[1:])):
+                        for p0, p1 in zip(path, path[1:]):
+                            if p0 == p1:
+                                continue
+                            t = pcbnew.PCB_TRACK(b)
+                            t.SetStart(VECTOR2I(mm(float(p0[0])), mm(float(p0[1]))))
+                            t.SetEnd(VECTOR2I(mm(float(p1[0])), mm(float(p1[1]))))
+                            t.SetWidth(mm(w))
+                            t.SetLayer(lay)
+                            t.SetNet(ni)
+                            b.Add(t)
+                        placed_ = True
+                        break
+                if placed_:
+                    break
+            if placed_:
+                break
+        if placed_:
+            done += 1
+        else:
+            print('  could not join', net, (x1, y1), (x2, y2))
+    print('joined %d unconnected pairs' % done)
+
+
+def import_ses(b, path):
+    """Freerouting's Specctra session (.ses) onto the board. KiCad 7's ImportSpecctraSES works on the GUI's board only,
+    so the wires and vias are read here: units of 0.1 um, y up. Wires and vias already on the board (the locked GND
+    fan-out the DSN carried) are not added twice."""
+    tree = parse(open(path).read())
+
+    def find(node, key):
+        return [c for c in node if isinstance(c, list) and c and c[0] == key]
+    routes = find(tree, 'routes')[0]
+    net_out = find(routes, 'network_out')[0]
+    layers = {'F.Cu': pcbnew.F_Cu, 'In1.Cu': pcbnew.In1_Cu, 'In2.Cu': pcbnew.In2_Cu, 'B.Cu': pcbnew.B_Cu}
+    have_v = [(t.GetPosition().x, t.GetPosition().y, t.GetNetname()) for t in b.GetTracks() if t.GetClass() == 'PCB_VIA']
+    have_t = {(t.GetLayer(), t.GetStart().x, t.GetStart().y, t.GetEnd().x, t.GetEnd().y) for t in b.GetTracks()
+              if t.GetClass() != 'PCB_VIA'}
+    tracks = vias = 0
+
+    def pt(x, y):
+        return VECTOR2I(int(round(float(x) / 10.0 * 1000.0)), int(round(-float(y) / 10.0 * 1000.0)))
+    for net in find(net_out, 'net'):
+        name = net[1]
+        ni = b.FindNet(name)
+        if ni is None:
+            raise SystemExit('the session has a net the board does not: %s' % name)
+        for item in net[2:]:
+            if not isinstance(item, list):
+                continue
+            if item[0] == 'wire':
+                for path_ in find(item, 'path'):
+                    lay, w, coords = layers[path_[1]], float(path_[2]) / 10.0 / 1000.0, path_[3:]
+                    pts = [pt(coords[i], coords[i + 1]) for i in range(0, len(coords) - 1, 2)]
+                    for a_, e_ in zip(pts, pts[1:]):
+                        if a_ == e_ or (lay, a_.x, a_.y, e_.x, e_.y) in have_t or (lay, e_.x, e_.y, a_.x, a_.y) in have_t:
+                            continue
+                        t = pcbnew.PCB_TRACK(b)
+                        t.SetStart(a_ + VECTOR2I(0, 0) if False else a_)
+                        t.SetEnd(e_)
+                        t.SetWidth(mm(w))
+                        t.SetLayer(lay)
+                        t.SetNet(ni)
+                        b.Add(t)
+                        tracks += 1
+            elif item[0] == 'via':
+                m = re.search(r'_(\d+):(\d+)_um', item[1])
+                dia, drill = (int(m.group(1)) / 1000.0, int(m.group(2)) / 1000.0) if m else (0.6, 0.3)
+                p_ = pt(item[2], item[3])
+                if any(abs(p_.x - vx) < 2000 and abs(p_.y - vy) < 2000 and vn == name for vx, vy, vn in have_v):
+                    continue
+                v = pcbnew.PCB_VIA(b)
+                v.SetPosition(p_)
+                v.SetWidth(mm(dia))
+                v.SetDrill(mm(drill))
+                v.SetNet(ni)
+                b.Add(v)
+                vias += 1
+    print('imported %d tracks and %d vias from %s' % (tracks, vias, os.path.basename(path)))
+
+
+def preroute(b):
+    """The core board's 3.8 V, drawn before the router runs and locked: from the 470 uF bulk's + pad up to J2 pin 1 (VDD).
+    Freerouting then routes round it. Skipped, with a message, if something is in the way."""
+    def pad(ref, num=None, net=None):
+        fp = b.FindFootprintByReference(ref)
+        for p_ in fp.Pads():
+            if (num is None or p_.GetNumber() == num) and (net is None or p_.GetNetname() == net):
+                return p_.GetPosition().x / 1e6, p_.GetPosition().y / 1e6
+    bulk = [f.GetReference() for f in b.GetFootprints() if f.GetValue() == '470u 10V']
+    if len(bulk) != 1:
+        return
+    p1, pb = pad('J2', net='/LTE_VDD'), pad(bulk[0], net='/LTE_VDD')
+    ni = b.FindNet('/LTE_VDD')
+    w = WIDTH['/LTE_VDD']
+    path = [pb, (pb[0], p1[1] + 3.0), (p1[0], p1[1] + 3.0), p1]
+    lg = geo(b)
+    if not all(seg_ok(lg, pcbnew.F_Cu, '/LTE_VDD', *a_, *e_, w / 2, 0.2) for a_, e_ in zip(path, path[1:]) if a_ != e_):
+        print('  3.8 V pre-route blocked: left to the router')
+        return
+    for a_, e_ in zip(path, path[1:]):
+        if a_ == e_:
+            continue
+        t = pcbnew.PCB_TRACK(b)
+        t.SetStart(VECTOR2I(mm(a_[0]), mm(a_[1])))
+        t.SetEnd(VECTOR2I(mm(e_[0]), mm(e_[1])))
+        t.SetWidth(mm(w))
+        t.SetLayer(pcbnew.F_Cu)
+        t.SetNet(ni)
+        t.SetLocked(True)
+        b.Add(t)
+    print('3.8 V pre-routed: bulk capacitor to J2 VDD (pin 7)')
+
+
 def freeroute(jar):
-    """Freerouting 1.9.0 (Java 17+; opens its window while it works). 2.1 does not finish this board, and 1.9 hangs
-    when the DSN already has wiring, so it is one run from an unrouted board."""
+    """Freerouting (the LTE card used 1.9.0; 2.4.1 needs Java 25 and runs headless with --gui.enabled=false). It is one run from
+    an unrouted board: with wiring already in the DSN some versions hang."""
     dsn, ses = os.path.join(TMP, 'ltecard.dsn'), os.path.join(TMP, 'ltecard.ses')
     for rnd in range(1):
         b = pcbnew.LoadBoard(PCB)
         rules(b)
-        stitch(b, fanout=['U2', 'U3', 'U4'] +      # every GND pad but the module's has its own via
+        preroute(b)
+        stitch(b, fanout=['U2', 'U3', 'U4', 'U6', 'U7'] +      # every GND pad but the module's has its own via
                sorted(f.GetReference() for f in b.GetFootprints() if re.match(r'(C|R|D|SW)\d', f.GetReference())))
         pcbnew.SaveBoard(PCB, b)
         for z in list(b.Zones()):
-            if not z.GetIsRuleArea() and z.GetLayer() != pcbnew.In1_Cu:
-                b.Remove(z)             # the In1 GND plane stays: Freerouting reaches it with vias
+            if not z.GetIsRuleArea():
+                b.Remove(z)             # the GND pours go back on after routing
         pcbnew.ExportSpecctraDSN(b, dsn)
-        if os.path.exists(ses):
-            os.remove(ses)
+        # GND is left out of the router's netlist: the F / B pours and the GND vias (each SMD GND pad has one) join it
+        t = open(dsn).read()
+        t = re.sub(r'\(net GND\s*\(pins[^)]*\)\s*\)', '', t)
+        t = re.sub(r'(\(class [^\n]*?) GND\b', r'\1', t)
+        open(dsn, 'w').write(t)
+        patch_dsn_classes(dsn)
         java = os.environ.get('JAVA', 'java')
-        subprocess.check_call([java, '-jar', jar, '-de', dsn, '-do', ses, '-mp', os.environ.get('FR_PASSES', '120'), '-mt', '1'], cwd=TMP,
+        if os.environ.get('SKIP_ROUTE') and os.path.exists(ses):
+            print('reusing', ses)
+        else:
+          if os.path.exists(ses):
+            os.remove(ses)
+          subprocess.check_call([java, '-jar', jar, '--gui.enabled=false', '-de', dsn, '-do', ses, '-mp', os.environ.get('FR_PASSES', '120'), '-mt', '1'], cwd=TMP,
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         b = pcbnew.LoadBoard(PCB)
         rules(b)
-        assert pcbnew.ImportSpecctraSES(b, ses)
+        import_ses(b, ses)
         finish(b)
+        join_unconnected(b)
         pcbnew.ZONE_FILLER(b).Fill(b.Zones())
         left = unrouted(b)
         pcbnew.SaveBoard(PCB, b)

@@ -89,6 +89,21 @@
   "group": "lte",
   "value": "100n"
  },
+ "C21": {
+  "fp": "Capacitor_SMD:C_0603_1608Metric",
+  "group": "lte",
+  "value": "100n"
+ },
+ "C22": {
+  "fp": "Capacitor_SMD:C_0603_1608Metric",
+  "group": "lte",
+  "value": "100n"
+ },
+ "C23": {
+  "fp": "Capacitor_SMD:C_0603_1608Metric",
+  "group": "lte",
+  "value": "100n"
+ },
  "C3": {
   "fp": "Capacitor_SMD:C_0805_2012Metric",
   "group": "esp",
@@ -150,14 +165,9 @@
   "value": "DigiDash slot"
  },
  "J2": {
-  "fp": "Connector_PinSocket_2.54mm:PinSocket_1x12_P2.54mm_Vertical",
+  "fp": "Connector_PinHeader_2.54mm:PinHeader_1x07_P2.54mm_Horizontal",
   "group": "lte",
-  "value": "LTE core row A"
- },
- "J3": {
-  "fp": "Connector_PinSocket_2.54mm:PinSocket_1x11_P2.54mm_Vertical",
-  "group": "lte",
-  "value": "LTE core row B"
+  "value": "LTE core TO MCU"
  },
  "J4": {
   "fp": "Connector_USB:USB_C_Receptacle_Amphenol_12401948E412A",
@@ -192,7 +202,7 @@
  "R12": {
   "fp": "Resistor_SMD:R_0603_1608Metric",
   "group": "buck",
-  "value": "53.6k"
+  "value": "38.3k"
  },
  "R13": {
   "fp": "Resistor_SMD:R_0603_1608Metric",
@@ -207,7 +217,7 @@
  "R15": {
   "fp": "Resistor_SMD:R_0603_1608Metric",
   "group": "lte",
-  "value": "1k"
+  "value": "100k"
  },
  "R16": {
   "fp": "Resistor_SMD:R_0603_1608Metric",
@@ -222,7 +232,7 @@
  "R18": {
   "fp": "Resistor_SMD:R_0603_1608Metric",
   "group": "lte",
-  "value": "1k"
+  "value": "100k"
  },
  "R19": {
   "fp": "Resistor_SMD:R_0603_1608Metric",
@@ -237,9 +247,19 @@
  "R20": {
   "fp": "Resistor_SMD:R_0603_1608Metric",
   "group": "lte",
-  "value": "22k"
+  "value": "100k"
  },
  "R21": {
+  "fp": "Resistor_SMD:R_0603_1608Metric",
+  "group": "lte",
+  "value": "10k"
+ },
+ "R22": {
+  "fp": "Resistor_SMD:R_0603_1608Metric",
+  "group": "lte",
+  "value": "22k"
+ },
+ "R23": {
   "fp": "Resistor_SMD:R_0603_1608Metric",
   "group": "lte",
   "value": "33k"
@@ -313,5 +333,15 @@
   "fp": "Package_SO:TI_SO-PowerPAD-8_ThermalVias",
   "group": "buck",
   "value": "TPS54560BDDA"
+ },
+ "U6": {
+  "fp": "Package_TO_SOT_SMD:SOT-23-6",
+  "group": "lte",
+  "value": "SN74LVC1T45DBV"
+ },
+ "U7": {
+  "fp": "Package_TO_SOT_SMD:SOT-23-6",
+  "group": "lte",
+  "value": "SN74LVC1T45DBV"
  }
 }

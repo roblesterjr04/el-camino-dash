@@ -32,9 +32,9 @@ binary = "piper"
 [manual]
 dir = ""                    # a folder of .txt / .md (the owner's or shop manual) for the on-board model to search
 
-[gpio]                      # ALIVE (header pin 29): the card's sequencer waits for it to go high. Use your module's GPIO number.
-alive_on_cmd = ""           # e.g. "gpioset -c gpiochip0 5=1" (libgpiod 2.x; the service keeps the line only if you use --toggle / a holder)
-alive_off_cmd = ""
+[gpio]                      # ALIVE (header pin 29). Normally the kernel drives it (deploy/README.md: gpio-poweroff): high from
+alive_on_cmd = ""           # boot, low only at the final power-off, and both of these stay empty. Only for a module without that
+alive_off_cmd = ""          # overlay: e.g. "gpioset -c gpiochip0 5=1". alive_off_cmd is not run on a shutdown (it would fall too early)
 
 [system]
 shutdown_cmd = "systemctl poweroff"

@@ -215,8 +215,16 @@ LED = stock('Device', 'LED')
 DS = stock('Device', 'D_Schottky')
 DZ = stock('Device', 'D_Zener')
 NTC = stock('Device', 'Thermistor_NTC')
-QP = stock('Device', 'Q_PMOS_GSD')
-QN = stock('Device', 'Q_NMOS_GSD')
+def fet(name):
+    """KiCad 7 has the G-S-D FETs in Device; from KiCad 9 they are in Transistor_FET only (Device's Q_PMOS numbers its pins D / G / S)."""
+    try:
+        return stock('Device', name)
+    except KeyError:
+        return stock('Transistor_FET', name, name)
+
+
+QP = fet('Q_PMOS_GSD')
+QN = fet('Q_NMOS_GSD')
 HDR2x15 = stock('Connector_Generic', 'Conn_02x15_Odd_Even')
 HDR2x20 = stock('Connector_Generic', 'Conn_02x20_Odd_Even')
 HDR3 = stock('Connector_Generic', 'Conn_01x03')
@@ -226,7 +234,8 @@ ESP = stock('RF_Module', 'ESP32-S3-WROOM-1')
 USBC = stock('Connector', 'USB_C_Receptacle_USB2.0_16P')
 ESD = stock('Power_Protection', 'USBLC6-2P6', 'USBLC6-2SC6', 'USBLC6-2SC6')
 BUCK = stock('Regulator_Switching', 'TPS54560BDDA')
-LDO = stock('Regulator_Linear', 'SPX2920M3-3.3_SOT223', 'AP7361C-33E', 'AP7361C-33E')
+REG = stock('Regulator_Switching', 'LMR16006YQ', 'LMR16006YQ3', 'LMR16006YQ3')
+DIODE = stock('Device', 'D')
 BUF = stock('74xx', '74LS125', '74LVC125', '74LVC125APW')
 HOLE = stock('Mechanical', 'MountingHole')
 for n in ('GND', '+5V', '+3V3', 'PWR_FLAG'):
@@ -263,20 +272,21 @@ def c_(v, a, b, x, y, fp=None, d=None):
 
 text(15, 12, 'AI VOICE CARD  -  ESP32-S3-WROOM-1U-N16R8 front end + compute module on a 2 x 20 header (Linux: speech, on-board model, online lookups) + MCP2562 CAN', 3)
 text(15, 20, 'Card for a DigiDash slot, 80 x 60 mm, standing on edge (docs/hardware/accessory_ports.md, docs/hardware/ai_card.md). '
-     'Any slot. CAN node 0x14 + slot - 1, product 0x0007. ESP32 and CAN from the slot 5 V; the compute module from AUX 12 V through its own '
+     'Any slot. CAN node 0x14 + slot - 1, product 0x0007. The ESP32 side from the slot\'s constant 12 V through a self-latching switch '
+     '(on with the key, held by the ESP32 until the module is down); CAN from the slot 5 V; the compute module from AUX 12 V through its own '
      'buck, switched by the ESP32. The microphone and the speaker are the audio card\'s, through the slot\'s I2S rail.', 1.6)
 
 # --- slot
 G('port')
 place(HDR2x15, 'J1', 'DigiDash slot', 'Connector_PinHeader_2.54mm:PinHeader_2x15_P2.54mm_Horizontal', 45, 60,
-      {'1': '+5V', '2': '+5V', '3': 'GND', '4': 'GND', '5': 'CANH', '6': 'CANL', '7': 'GND', '8': None,
-       '9': None, '10': None, '11': 'SLOT_ID', '12': None, '13': None, '14': None,
+      {'1': '+5V', '2': '+5V', '3': 'GND', '4': 'GND', '5': 'CANH', '6': 'CANL', '7': 'GND', '8': 'IGN12',
+       '9': None, '10': 'BAT12', '11': 'SLOT_ID', '12': None, '13': None, '14': None,
        '15': 'RAIL_BCK', '16': 'RAIL_WS', '17': 'RAIL_MIC', '18': 'RAIL_RET', '19': 'GND', '20': 'GND',
        '21': None, '22': None, '23': None, '24': None,
        '25': 'AUX12', '26': 'AUX12', '27': 'AUX12', '28': 'AUX_GND', '29': 'AUX_GND', '30': 'AUX_GND'},
       descr='Right-angle 2x15 header on the bottom edge (the slot pinout, docs/hardware/accessory_ports.md). Used: 5 V, GND, CAN, '
-            'slot ID, I2S rail BCK / WS / MIC (inputs) and RET (a 3-state output), AUX 12 V / AUX GND (25-30). Not used: switched / '
-            'constant 12 V, 3.3 V, WAKE, LAMP, REV, MCLK, audio bus')
+            'slot ID, I2S rail BCK / WS / MIC (inputs) and RET (a 3-state output), AUX 12 V / AUX GND (25-30), switched 12 V (8: key on) '
+            'and constant 12 V (10: the ESP32 side, through the latch). Not used: 3.3 V, WAKE, LAMP, REV, MCLK, audio bus')
 text(75, 40, 'Slot ID (pin 11): 10k to 3.3 V here, the slot\'s own resistor to GND on the main board, read on GPIO4 (ADC1).\n'
      'AUX GND (28-30) is NOT joined to GND on this card (the LTE card\'s rule): on the main board the two meet only at NT1. The buck, its 470 uF\n'
      'and the compute module\'s return are on AUX_GND, the ESP32 / CAN / rail side on GND, and only logic crosses, through 1k resistors.', 1.4)
@@ -288,12 +298,13 @@ place('power:PWR_FLAG', '#FLG04', 'PWR_FLAG', '', 70, 95, {'1': 'AUX_GND'}, show
 
 # --- 3.3 V
 G('power')
-text(15, 105, '3.3 V: AP7361C-33 (1 A) from the slot 5 V: the ESP32-S3 (about 150 mA with the radio unused), the MCP2562 I/O side, '
-     'the RET buffer.', 1.4)
-c_('10u', '+5V', 'GND', 25, 125, d='U3 in')
-place(LDO, 'U3', 'AP7361C-33E', 'Package_TO_SOT_SMD:SOT-223-3_TabPin2', 55, 120, {'1': '+5V', '2': 'GND', '3': '+3V3'},
-      descr='3.3 V 1 A LDO, from the slot 5 V')
-c_('22u', '+3V3', 'GND', 85, 125, d='U3 out')
+text(15, 105, '3.3 V: LMR16006 buck (fixed 3.3 V, 0.6 A, 60 V in) from the slot\'s constant 12 V through the latch (LATCH12, below): the ESP32-S3\n'
+     '(about 150 mA with the radio unused), the MCP2562 I/O side, the RET buffer, the thermistor. Off (no current) whenever the latch is off.', 1.4)
+c_('2.2u 100V', 'LATCH12', 'GND', 25, 125, d='U3 input')
+place(REG, 'U3', 'LMR16006YQ3', 'Package_TO_SOT_SMD:SOT-23-6', 55, 120,
+      {'1': 'REG_CB', '2': 'GND', '3': '+3V3', '4': 'LATCH12', '5': 'LATCH12', '6': 'REG_SW'},
+      descr='3.3 V buck, 4-60 V in, 0.6 A, fixed output (FB to the output), SHDN tied to VIN: on whenever the latch is')
+c_('22u', '+3V3', 'GND', 85, 125, d='U3 output')
 
 # --- ESP32-S3
 G('esp')
@@ -310,9 +321,11 @@ ESP_NETS = {
     'IO4': 'SLOT_ID',       # ADC1_CH3
     'IO5': 'AUX_SENSE',     # ADC1_CH4: AUX 12 V through 220k / 47k (2.1 V at 12 V)
     'IO8': 'NTC',           # ADC1_CH7: the card's thermistor
+    'IO2': 'IGN_SENSE',     # ADC1_CH1: switched 12 V (key on) through 220k / 47k
+    'IO18': 'HOLD',         # high holds the card's own power latch on after key-off
     'IO6': 'BCK', 'IO7': 'WS', 'IO15': 'MIC',   # the rail, I2S slave (inputs)
     'IO16': 'RET_D', 'IO17': 'RET_OE_N',        # RET data out, the buffer's enable (low = drive)
-    'IO1': 'LED_MOD', 'IO2': 'LED_MIC',
+    'IO1': 'LED_MOD', 'IO21': 'LED_MIC',
     'USB_D-': 'USB_DN', 'USB_D+': 'USB_DP',
     'IO0': 'BOOT', 'EN': 'EN', 'TXD0': 'TXD0', 'RXD0': 'RXD0', '3V3': '+3V3', 'GND': 'GND'}
 _names = {v[3] for v in lib_pins[ESP].values()}
@@ -328,7 +341,8 @@ c_('100n', '+3V3', 'GND', 210, 140, d='Module supply, at pin 2')
 text(190, 40, 'ESP32-S3: UART1 to the compute module TX GPIO41, RX GPIO42 (through 1k). Power: BUCK_ON GPIO11 (enable of the module\'s buck), '
      'SHUT GPIO12 (SHUTDOWN_REQ), ALIVE GPIO13, ATTN GPIO14.\n'
      'I2S rail (slave): BCK GPIO6, WS GPIO7, MIC data GPIO15 in; RET data GPIO16 out through the 74LVC125 (enable GPIO17, low = drive).\n'
-     'CAN (TWAI) TX GPIO9, RX GPIO10. Slot ID GPIO4 (ADC1), AUX 12 V present GPIO5 (ADC1), thermistor GPIO8 (ADC1). LEDs GPIO1 (module), GPIO2 (microphone open).\n'
+     'CAN (TWAI) TX GPIO9, RX GPIO10. Slot ID GPIO4 (ADC1), AUX 12 V present GPIO5 (ADC1), thermistor GPIO8 (ADC1), key on GPIO2 (ADC1). LEDs GPIO1 (module), GPIO21 (microphone open).\n'
+     'Power latch: HOLD GPIO18 (high keeps the card on after key-off).\n'
      'Native USB GPIO19 / 20 (USB-C), debug serial TXD0 / RXD0. Not used: straps GPIO3 / 45 / 46, flash and PSRAM GPIO26-37.', 1.4)
 
 G('boot')
@@ -347,7 +361,7 @@ G('usb')
 place(USBC, 'J4', 'USB-C', 'Connector_USB:USB_C_Receptacle_GCT_USB4105-xx-A_16P_TopMnt_Horizontal', 40, 260,
       {'A1': 'GND', 'A12': 'GND', 'B1': 'GND', 'B12': 'GND', 'A4': 'USB_VBUS', 'A9': None, 'B4': None,
        'B9': 'USB_VBUS', 'A5': 'USB_CC1', 'B5': 'USB_CC2', 'A6': 'USB_DP', 'B6': 'USB_DP', 'A7': 'USB_DN',
-       'B7': 'USB_DN', 'A8': None, 'B8': None, 'S1': 'GND'},
+       'B7': 'USB_DN', 'A8': None, 'B8': None, ('S1' if 'S1' in lib_pins[USBC] else 'SH'): 'GND'},   # the shield: S1 in KiCad 7, SH from 9
       descr='USB 2.0 Type-C receptacle, GCT USB4105-xx-A (16-pin, horizontal, top mount) on the left edge. Only the A4 / B9 VBUS '
             'contacts are wired (to the ESD clamp): VBUS powers nothing here, and A9 / B4 sit 4.8 mm away across the signal pads')
 r_('5.1k', 'USB_CC1', 'GND', 80, 250, 'CC1 pull-down: the card is a USB device (sink)')
@@ -410,11 +424,12 @@ r_('100k', 'ATTN', 'GND', 460, 100, 'ATTN low when the module is off')
 place(CP, nid('C'), '470u 10V', 'Capacitor_SMD:CP_Elec_8x10', 400, 135, {'1': 'MOD_5V', '2': 'AUX_GND'},
       descr='Bulk at the module\'s 5 V (CPU load steps): aluminium, 10 V or more, low ESR, 8 x 10 mm')
 c_('100n', 'MOD_5V', 'AUX_GND', 420, 135, d='Module 5 V, HF')
-text(400, 155, 'AUX PRESENT: AUX 12 V -> 220k / 47k -> GPIO5 (2.1 V at 12 V; the firmware starts the module above about 1 V = 6.4 V). It must read the buck\'s INPUT: the buck is off until the firmware sees AUX.', 1.4)
+text(400, 155, 'AUX PRESENT: AUX 12 V -> 1M / 220k -> GPIO5 (2.2 V at 12 V; the firmware starts the module above about 1 V = 5.5 V). It must read the buck\'s INPUT: the buck is off until the firmware sees AUX.\n'
+     'AUX is constant battery: 1M keeps this divider\'s key-off drain near 10 uA.', 1.4)
 G('buck')
-r_('220k', 'AUX12', 'AUX_SENSE', 400, 170, 'AUX present divider top (on the AUX 12 V side, in the buck area)')
+r_('1M', 'AUX12', 'AUX_SENSE', 400, 170, 'AUX present divider top (on the AUX 12 V side, in the buck area); 1M: AUX is constant battery')
 G('mod')
-r_('47k', 'AUX_SENSE', 'GND', 420, 170, 'AUX present divider bottom')
+r_('220k', 'AUX_SENSE', 'GND', 420, 170, 'AUX present divider bottom')
 c_('100n', 'AUX_SENSE', 'GND', 440, 170, d='AUX present filter')
 
 # --- thermistor
@@ -467,12 +482,47 @@ text(300, 350, 'MOUNTING: the compute module is held by two M2.5 standoffs (the 
 place(HOLE, 'H1', 'M2.5', 'MountingHole:MountingHole_2.7mm_M2.5', 300, 370, {})
 place(HOLE, 'H2', 'M2.5', 'MountingHole:MountingHole_2.7mm_M2.5', 320, 370, {})
 
+
+# --- power latch (appended after the original parts so their reference numbers stay put)
+G('latch')
+text(300, 390, 'POWER LATCH: the ESP32 side runs from the slot\'s CONSTANT 12 V (pin 10, 0.2 A PTC) through Q3. Q3 is on while Q4 is, and Q4 is on while the key is on\n'
+     '(switched 12 V, pin 8, through 150k and D6) OR the ESP32 holds HOLD (GPIO18, through D7). At key-off the ESP32 keeps HOLD high, shuts the compute module down,\n'
+     'cuts its buck, then drops HOLD: the card switches itself off and draws only leakage. Fail-safe: an ESP32 in reset (watchdog) floats HOLD, the 100k pulls it down,\n'
+     'and with the key off the card turns off. The key-on input is also read on GPIO2 (220k / 47k). Q3 gate: Vgs = 0.82 x the supply, clamped by a 12 V zener.\n'
+     'Q4 gate: about 4.6 V from the ignition at 12 V (18 V at a 45 V transient, under the 20 V rating), about 2.8 V from HOLD.', 1.4)
+place(QP, 'Q3', 'DMP6350S', FP_SOT23, 315, 425, {'1': 'Q3_G', '2': 'BAT12', '3': 'LATCH12'},
+      descr='P-FET (60 V, SOT-23): the ESP32 side\'s supply switch, from the slot constant 12 V')
+r_('100k', 'BAT12', 'Q3_G', 335, 425, 'Q3 gate pull-up: off by default')
+place(DZ, 'D5', 'BZT52C12', 'Diode_SMD:D_SOD-123', 355, 425, {'1': 'BAT12', '2': 'Q3_G'}, descr='Q3 gate clamp, 12 V (Vgs <= 12 V on a load dump)')
+r_('22k', 'Q3_G', 'Q4_D', 375, 425, 'Q3 gate pull-down through Q4')
+place(QN, 'Q4', 'BSS138', FP_SOT23, 395, 425, {'1': 'LATCH_G', '2': 'GND', '3': 'Q4_D'},
+      descr='N-FET, logic level (Vth <= 1.5 V): on while the key is on or HOLD is high')
+r_('100k', 'LATCH_G', 'GND', 415, 425, 'Q4 gate pull-down: off with no key and no HOLD')
+r_('150k', 'IGN12', 'IGN_OR', 315, 445, 'Key-on into the latch (switched 12 V)')
+place(DIODE, 'D6', '1N4148W', 'Diode_SMD:D_SOD-123', 335, 445, {'1': 'LATCH_G', '2': 'IGN_OR'}, descr='OR diode: the key turns the latch on')
+place(DIODE, 'D7', '1N4148W', 'Diode_SMD:D_SOD-123', 355, 445, {'1': 'LATCH_G', '2': 'HOLD'}, descr='OR diode: the ESP32 holds the latch on')
+r_('100k', 'HOLD', 'GND', 375, 445, 'HOLD low while the ESP32 resets: with the key off the card turns off')
+r_('220k', 'IGN12', 'IGN_SENSE', 395, 445, 'Key-on sense divider top (GPIO2)')
+r_('47k', 'IGN_SENSE', 'GND', 415, 445, 'Key-on sense divider bottom: 2.1 V at 12 V')
+c_('100n', 'IGN_SENSE', 'GND', 435, 445, d='Key-on sense filter')
+G('power')
+place(L, 'L2', '6.8u 0.6A', 'Inductor_SMD:L_Bourns-SRN4018', 315, 470, {'1': 'REG_SW', '2': '+3V3'},
+      descr='U3 inductor, 6.8 uH, Isat >= 1 A, 4 x 4 mm (Bourns SRN4018-6R8M or equal)')
+place(DS, 'D8', 'SS16', 'Diode_SMD:D_SMA', 335, 470, {'1': 'REG_SW', '2': 'GND'}, descr='U3 catch diode, 1 A 60 V Schottky, SMA')
+c_('100n', 'REG_CB', 'REG_SW', 355, 470, d='U3 bootstrap')
+c_('22u', '+3V3', 'GND', 375, 470, d='U3 output')
+c_('100n', 'LATCH12', 'GND', 395, 470, d='U3 input, HF')
+place('power:PWR_FLAG', '#FLG06', 'PWR_FLAG', '', 415, 470, {'1': 'BAT12'}, show_value=False)
+place('power:PWR_FLAG', '#FLG07', 'PWR_FLAG', '', 430, 470, {'1': 'IGN12'}, show_value=False)
+place('power:PWR_FLAG', '#FLG08', 'PWR_FLAG', '', 445, 470, {'1': 'LATCH12'}, show_value=False)   # through Q3
+place('power:PWR_FLAG', '#FLG09', 'PWR_FLAG', '', 460, 470, {'1': '+3V3'}, show_value=False)      # through L2
+
 # ----------------------------------------------------------------------------- write
 out = ['(kicad_sch (version 20230121) (generator eeschema)',
        '  (uuid "%s")' % SHEET,
        '  (paper "A2")',
-       '  (title_block (title "DigiDash AI voice card") (date "2026-10-04") (rev "A")',
-       '    (comment 1 "ESP32-S3-WROOM-1U-N16R8 front end + compute module on a 2x20 header + MCP2562, module 5 V buck from AUX 12 V")',
+       '  (title_block (title "DigiDash AI voice card") (date "2026-12-09") (rev "B")',
+       '    (comment 1 "ESP32-S3-WROOM-1U-N16R8 front end + compute module on a 2x20 header + MCP2562, module 5 V buck from AUX 12 V, self-latching ESP32 supply")',
        '    (comment 2 "Card for a DigiDash slot (2x15, on edge), any slot. Compute module outline and holes PROVISIONAL"))',
        '  (lib_symbols']
 for t in lib_text.values():

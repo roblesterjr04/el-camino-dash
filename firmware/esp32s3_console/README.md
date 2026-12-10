@@ -22,12 +22,13 @@ test/host/run_tests.sh                           # UI state machine tests on the
 
 ## Firmware updates
 
-**Menu → Service → Firmware update** (only while the car stands still) opens a Wi-Fi hotspot, `ElCamino-XXXX`, with a
+**Menu → Service → Firmware update** opens a Wi-Fi hotspot, `ElCamino-XXXX`, with a
 password made up each time and shown on the OLED. On a phone or laptop, join it, open http://192.168.4.1 and upload
 `.elcfw` files one at a time. The console writes its own file into its spare app slot and restarts. It sends a
 screen's file over CAN to every screen of that build, which shows its progress and restarts. The OLED shows the
 progress and then each screen's result. Back on the right ring, or a hold on either knob, closes the hotspot (not while
-a file is still going). It also closes after 10 minutes with nothing uploaded, or when the car moves. The console
+a file is still going or a phone or laptop is joined). It also closes after 10 minutes with nothing uploaded. With no CAN bus (the
+OLED says WAITING FOR CAN), a hold on the right knob opens the same hotspot. The console
 takes its own update over CAN too, from `tools/fw_update.py`. A new image is kept after 20 s; a reset before that brings
 the old one back. Steps and safeguards: [the top README](../../README.md#firmware-updates-without-usb).
 

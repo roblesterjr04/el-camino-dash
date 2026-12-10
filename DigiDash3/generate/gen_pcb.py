@@ -1515,7 +1515,7 @@ LABELS = {
     'J6': ('SERIAL', {1: '3V3', 2: 'TX', 3: 'RX', 4: 'GND'}, None),
     'J7': ('POWER IN', {1: '12V', 2: '12V', 3: 'GND', 4: 'GND', 5: 'IGN', 6: 'LAMP'}, None),
     'J9': ('CAMERA', {1: 'REV', 2: '12V', 3: '--', 4: 'GND'}, None),
-    'J8': ('VIDEO MODULE', None, 'VCC GND SCL SDA V H - - D7 D6 D5 D4 D3 D2 D1 D0 - FID INT ID'),
+    'J8': ('VIDEO MODULE', None, 'VCC GND SCL SDA V H PCLK - D7 D6 D5 D4 D3 D2 D1 D0 RST FID INT ID'),
     'JP1': ('VID VCC', {1: '5V', 2: 'VCC', 3: '3V3'}, None),
     'J10': ('VID AUX', {1: 'PCLK', 2: 'RST', 3: 'GND'}, None),
     'J13': ('AUX 12V IN', {1: '12V', 2: 'GND'}, None),

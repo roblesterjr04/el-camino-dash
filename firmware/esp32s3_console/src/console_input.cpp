@@ -183,7 +183,14 @@ static void knob_task(void *) {
   for (;;) {
     knob_sample(s_sel, 1);
     knob_sample(s_vol, 0);
-    vTaskDelayUntil(&last, period);
+    // Behind (the ADC reads run slower while Wi-Fi is on, the update hotspot): sleep a tick anyway instead of catching
+    // up, or this task never blocks, IDLE0 starves and the task watchdog resets the console.
+    if (xTaskGetTickCount() - last >= period) {
+      vTaskDelay(1);
+      last = xTaskGetTickCount();
+    } else {
+      vTaskDelayUntil(&last, period);
+    }
   }
 }
 

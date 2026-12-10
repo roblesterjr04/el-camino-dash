@@ -226,15 +226,27 @@ every parameter value, so a changed default only takes effect once the instance'
   X 4.5 ("Rear shell split"):
   - *Left (card pod):* a crowned hull over the back of the board, with a flared, bowed pod over the card slots. The
     card guides (top and bottom walls with rail pairs) and the webs to the skin are part of it.
-  - *Right (nacelle, port well):* the hull continues over the power section into a tapered nacelle over the 24.7 mm
-    inductors and the camera module, and a dished port well over the rear connector group. Each plug passes through
-    the well floor ("Port well floor", 15 mm off the board's back); the fuse stands up through it.
-  - *Card bay hatch:* a domed, hollow lid on the pod with four corner screws, a rib bearing on each card's back half,
-    and openings for each slot's top-edge connectors. Since v6.1 (2026-11-22) the audio openings follow the rev J card:
-    the RCA block's at y 27.5–62.5 (it was 26.5–55.4, from the block's old position at card x 52, so the hatch sat over
-    the block's outer 7 mm and partly over two of its barrels), the jack's at y 16.4–26.7 and wide enough for a 10 mm plug. Pick the card in each slot as before ("Slot 1 card" … "Slot 6
-    card"; as delivered 1 Audio, 2 Sensor, 3 GPS, 4 Radio, 5–6 empty).
-  - Shape settings: hull depth 12, hull crown 5, pod flare 12, pod corner radius 8, shell edge radius 6, hatch crown 7.
+  - *Right (nacelle):* the hull continues over the power section into a tapered nacelle over the 24.7 mm inductors and
+    the camera module. (The part keeps its old name, "Rear shell right (nacelle, port well)".)
+  - *Port access panel* (v6.3, 2026-12-01; replaces the dished port well, which hit board parts once lowered): the
+    shell's own skin over the rear connector group (the old well outline grown 7 mm), cut free with a 0.2 mm gap. It
+    sits on a 1.6 mm ledge under the opening and screws down with M3 self-tappers into bosses 6 mm deep, one on each
+    outer corner (3.4 mm clearance holes, 2.5 mm pilots). The plugs stay inside, about 13 mm clear of the panel and
+    12 mm of the bosses (measured from the JST PH headers' tops), and the wires leave through notches in the panel's
+    bottom edge, cut through the ledge as well ("Port panel wire notches" 3, width 8, depth 8 mm). The fuse is
+    swapped with the panel off.
+  - *Card panels* (v7, 2026-12-01; replace the card bay hatch): one flat 2.4 mm panel per slot, like an old PC
+    expansion bracket. Each panel runs from the previous card's back to 2.5 mm past its own card's back (slot 1's out to
+    the pod wall), with 0.2 mm between neighbours. It rests on the pod rim and clips onto its card's top edge with two
+    1.2 mm jaws reaching 3 mm down the card faces (0.05 mm clearance each side; the jaws stop 1 mm short of each
+    connector, on both faces, for the connector bodies and their solder tails). It carries the card's connector
+    openings (since v6.1 the audio ones follow the rev J card: RCA block y 27.5–62.5, jack y 16.4–26.7, wide enough for
+    a 10 mm plug) and screws down with one M3 into a boss on a new 8 mm shelf at the pod's top end. An empty slot
+    takes a **blank panel** with a stiffening rib down its middle. The strip past slot 6 is part of the shell. No card
+    PCB changes: the cards have no holes near their top edge. Pick the card in each slot as before ("Slot 1 card" …
+    "Slot 6 card"; as delivered 1 Audio, 2 Sensor, 3 GPS, 4 Radio, 5–6 empty). Check before printing: no card may
+    carry parts within about 3 mm of its top edge outside its connectors, or the jaws will hit them.
+  - Shape settings: hull depth 12, hull crown 5, pod flare 12, pod corner radius 8, shell edge radius 6.
 - **Card indexing.** Each card body sits 3.34 mm from its pin row on the parts side (toward slot 1), and the rails
   are offset to suit. Each slot also has an **index rib** on the top guide wall where a reversed card's body would have
   to sit (6.68 mm toward slot 1 from the guide), so a card turned around cannot reach its socket. A correctly fitted
@@ -245,6 +257,23 @@ every parameter value, so a changed default only takes effect once the instance'
   jack centred on the edge opposite the header. Settings: "Module parts face the board's bottom edge" (true), RCA axis
   7 mm off the module's PCB, RCA body 13.5 mm, nose 4 mm past the edge. All of these are guesses until the module is in
   hand.
+  v6.2 (2026-12-01): "Module and nacelle shift" (camZOff) = -6.68 mm puts the module's back face against J8's bottom
+  edge (it sat on the wrong side of the pin rows before). The module, its RCA hole and the nacelle tip move with it; the
+  nacelle base still spans the inductors. Clash check after the change: no interference.
+  Clash check after v6.3 (panel in place of the well): no interference between the six housing parts and the 129
+  board, card and camera bodies, or between housing parts. The 3.0 mm headers, aux input and fuse holder have no 3D
+  model, so they are not in it.
+  v7 (2026-12-01): the board standoffs are 12.69 mm from the screen module's back to the board front ("Standoff",
+  screen boss face to board front, 8.69 mm; was 10.26 / 14.26), so the board and everything behind it sit 1.57 mm
+  closer to the screens. Clash check with the card panels and the shorter standoffs: no interference between the 11
+  housing parts and the 129 reference bodies, or between housing parts.
+  v7.1 (2026-12-02): the 3.4C centre screen has the same four M4 bosses as the 4C (7.1 mm dia, 4 mm tall, 75 mm square),
+  but on its 115 mm module they reach r 56.6 mm, past the 3.5 mm back-stop ledge's inner edge (r ≈ 54.3 mm). The centre
+  ledge now has four round reliefs, 8.1 mm dia (0.5 mm clearance), through its full depth. The reference centre screen
+  carries its bosses so the clash check sees them (it was built without them before).
+  v7.2 (2026-12-04): the four board posts (H1–H4, Ø6 mm, solid from the front face to the board, 18.7 mm) had M3 pilots
+  only 9 mm deep, and the M3 screws bottomed out and split the posts. The pilots now run the full post length to a 2 mm
+  floor behind the front face (≈16.7 mm deep).
 
 Collision test (2026-11-17): every housing part against the board model, the reference cards and the camera module, plus
 boxes for the parts with no 3D model (Molex connectors, fuse, PTCs at an assumed 9.5 mm, F8 at 13.5 mm, the 16 mm and

@@ -251,9 +251,8 @@ void side_setup(uint8_t role) {
                 s_can.begin(ELC_CAN_TX_PIN, ELC_CAN_RX_PIN, display_role_can_node(role), ElcCanNodeType::Display) ? "up" : "off",
                 ELC_CAN_TX_PIN, ELC_CAN_RX_PIN, (unsigned)display_role_can_node(role));
   chan_screen_begin(s_can, role);  // the channel protocol: announce, accessory pages, SYSTEM
-  // Firmware updates over CAN (README, Firmware updates without USB): only while the car stands still.
+  // Firmware updates over CAN (README, Firmware updates without USB).
   elc_fw_esp32_begin(chan_screen(), ELC_PRODUCT_DISPLAY, ELC_CAN_FW_VERSION);
-  elc_fw_esp32_set_allowed([](void *) { return !s_link.fresh() || s_link.last().speed_rpm == 0; }, nullptr);
   if (s_right) {
     Serial.printf("right: theme=%d classic_%d (3 s hold when not the media screen)\n", (int)s_theme, s_classic2 ? 2 : 1);
   }

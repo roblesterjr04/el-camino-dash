@@ -29,7 +29,7 @@ screen headers, mounting and screen holes and rear connector group as rev 2, so 
 | CAN ESD clamps | NUP2105L SOT-23 ×2 | Two SA24CA bidirectional TVS (DO-15) per site: CANH and CANL to ground |
 | Clamps / wake diode | BAT54S ×3 | BAT85 (DO-35) ×4, 1N4148 ×1 |
 | PTCs | 1812 / 1206 SMD ×35 | Bourns MF-R radial ×29 (MF-R050, R110, R010, R020; same hold currents, 60 V except the 1.1 A at 30 V) |
-| Video | TVP5150AM1 on the board, crystal, RCA input chain | **J8: a 2×10 socket for a TVP5150 breakout module**, JP1 (its VCC: 5 V or 3.3 V), J10 (PCLK / RESET wires). The module carries its own video input, crystal and regulators, so J11 (RCA) and the input chain are gone |
+| Video | TVP5150AM1 on the board, crystal, RCA input chain | **J8: a 2×10 socket for a TVP5150 breakout module**, JP1 (its VCC: 5 V or 3.3 V), J10 (a PCLK / reset / GND probe header). The module carries its own video input, crystal and regulators, so J11 (RCA) and the input chain are gone |
 | Termination switch | KingTek SMD | Through-hole 2-way slide DIP (DSWB02LHGET) |
 | Passives | 0603 / 0805 / 1210 | 1/4 W axial resistors (7.62 mm), 5 mm disc 100 nF, radial electrolytics |
 | Layers | 4 (GND and +5 V planes) | **2**, ground pours on both sides; 0.25 mm tracks, 0.15 mm clearance, 0.6 / 0.3 vias (JLCPCB's 2-layer limit is 0.127 / 0.127); the 5 V feeds at 1.5 mm, 12 V at 1.0 mm. The slot sockets' pads are 1.5 mm on 1.0 mm holes (rev 2: 1.7), so two tracks pass between neighbours: at 0.3 / 0.2 and 1.7 mm pads the router left bus nets open |
@@ -48,17 +48,19 @@ J8's pin order is the module's own, odd pins in one row, even in the other, 1–
 | 1 | VID_VCC (JP1: 5 V or 3.3 V) | 2 | GND |
 | 3 | CL_SCL (cluster I2C) | 4 | CL_SDA |
 | 5 | V_VS → J1 pin 24 | 6 | V_HS → J1 pin 30 |
-| 7 | n.c. | 8 | n.c. |
+| 7 | V_PCLK → J1 pin 25 (and J10 pin 1) | 8 | n.c. |
 | 9 | V_D7 → J1 pin 16 | 10 | V_D6 → J1 pin 32 |
 | 11 | V_D5 → J1 pin 35 | 12 | V_D4 → J1 pin 39 |
 | 13 | V_D3 → J1 pin 8 | 14 | V_D2 → J1 pin 11 |
 | 15 | V_D1 → J1 pin 12 | 16 | V_D0 → J1 pin 14 |
-| 17 | n.c. | 18 | V_FID → J1 pin 37 |
+| 17 | V_P17, RESETB → J1 pin 36, GPIO52 (and J10 pin 2) | 18 | V_FID → J1 pin 37 |
 | 19 | INT (10k to ground, unused) | 20 | ID (10k to ground, **not fitted**: only if the module wants its address strap here) |
 
-**The module's header has no pixel-clock pin.** The center screen's camera interface needs PCLK (J1 pin 25), so J10
-pin 1 carries that net: run a wire from the module's PCLK point (a test pad or the decoder's SCLK pin) to J10 pin 1.
-J10 pin 2 is the center screen's reset line (GPIO52, J1 pin 36) for the module's RESET if it has one; pin 3 is GND.
+Pins 7 (PCLK) and 17 (RESETB) are unlabelled on the module but carry those signals: the bench wiring and rev 1's J13
+use them (`WIRING_PINOUT.md`). The first rev 3 design left them unconnected and expected wires to J10; **boards from that
+order need two wires on the solder side: J8 pin 7 to J10 pin 1, J8 pin 17 to J10 pin 2.** From 2026-11-25 both pins are
+tracked to J10, which stays as a probe header (1 PCLK, 2 reset, 3 GND). The video bus between J8's rows left no short
+path: PCLK runs about 17 mm with one via round the end of J8, reset about 32 mm with two.
 Check the module's supply before strapping JP1: most TVP5150 breakouts take 3.3 V. Fit a **female** 2×10 socket at
 J8 (the module carries the pins; the BOM says so).
 
@@ -87,7 +89,7 @@ NT2 pad 2 (91.75, 61.85), and AUX_GND on B.Cu, 1.0 mm, from (249.65, 64.0) down 
 expected warnings are the two library-mismatch notes and two silkscreen overlaps. Fab files exported. The inductors' leads are bent out to the 10 mm pads (the Abracon's own pitch is narrower); the body sits
 above the pads. Not yet checked: the LM2576 layout by eye (each buck's input cap,
 catch diode and inductor should sit tight round its pins), the housing against the heights above, and the module's
-PCLK / RESET / VCC against the actual breakout.
+VCC strap against the actual breakout.
 
 ## Regenerating
 

@@ -558,7 +558,9 @@ void ConsoleUi::draw_volume(OledGfx &g, uint32_t t) {
   g.box(0, y - 1, 256, 1, 4);
   g.icon("spk", 6, y + 6, 13);
   g.text(call ? "CALL VOLUME" : "VOLUME", 22, y + 11, TINY, 7);
-  for (int i = 0; i < 15; i++) g.box(22 + (int)(i * 13.6f), y + 15, 12, 7, i < v ? 14 : 2);  // the prototype's bar, 15 steps
+  const int n_steps = call ? 15 : kVolSteps;  // the prototype's bar, 204 px wide: 15 call steps, 30 media steps
+  const float pitch = 204.0f / n_steps;
+  for (int i = 0; i < n_steps; i++) g.box(22 + (int)(i * pitch), y + 15, (int)pitch - 1, 7, i < v ? 14 : 2);
   char n[4];
   snprintf(n, sizeof(n), "%d", v);
   g.text(n, 250, y + 11, TINY, 12, TextAlign::Right);
