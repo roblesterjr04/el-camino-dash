@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
 """Run KiCad's DRC (with the schematic parity check) on BenchBoardTH.kicad_pcb and print a summary.
 
-Uses kicad-cli (KiCad 8+). Expected result: no errors, 0 unconnected; warnings only: silkscreen (the wire links'
-lines cross the parts' outlines on purpose, J9 reaches past the bottom edge on purpose), footprints that differ from
-the library (gen_pcb.py enlarges the pads and rounds the drills for milling), and the wire links (W1..), which are on
-the board only: the parity check lists them as missing from the schematic, as it should.
+Uses kicad-cli (KiCad 8+). Expected result: no errors, 0 unconnected; warnings only: silkscreen (J9 reaches past the
+bottom edge on purpose) and footprints that differ from the library (gen_pcb.py enlarges the pads and rounds the
+drills for milling).
 """
 import collections
 import os

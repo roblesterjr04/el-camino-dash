@@ -1,21 +1,26 @@
 #!/usr/bin/env python3
 """Write the files to mill, drill and build BenchBoardTH at home into BenchBoardTH/mill:
 
-    gerbers/BenchBoardTH-B_Cu.gbl          bottom copper: isolation-mill it (FlatCAM, pcb2gcode, CopperCAM, ...)
+    gerbers/BenchBoardTH-F_Cu.gtl          top copper: isolation-mill it (FlatCAM, pcb2gcode, CopperCAM, ...)
+    gerbers/BenchBoardTH-B_Cu.gbl          bottom copper: the same, with the board flipped
     gerbers/BenchBoardTH-Edge_Cuts.gm1     outline: cut it out last
-    gerbers/BenchBoardTH.drl               every hole in one Excellon file (mm), parts, wire links, mounting holes
-    gerbers/BenchBoardTH-F_Silkscreen.gto  parts' outlines, legends and the wire links (optional: toner / UV ink)
-    BenchBoardTH_bottom_copper_1to1.pdf    the bottom copper at 1:1, seen from the top, for toner transfer or etching
-                                           (print it as is, lay it face down on the copper)
-    BenchBoardTH_top_assembly.pdf          where every part and every wire link goes, seen from the top
-    BenchBoardTH_wire_links.csv            every wire link: its net, its pads (mm from the bottom-left corner,
-                                           seen from the top) and the wire's length
+    gerbers/BenchBoardTH.drl               every hole in one Excellon file (mm): parts, vias, mounting holes
+    gerbers/BenchBoardTH-F_Silkscreen.gto  parts' outlines and legends (optional: toner / UV ink)
+    BenchBoardTH_top_copper_1to1.pdf       the top copper at 1:1, mirrored, for toner transfer (print it as is, lay it
+                                           face down on the top side)
+    BenchBoardTH_bottom_copper_1to1.pdf    the bottom copper at 1:1, seen from the top, i.e. already mirrored for the
+                                           bottom side (print it as is, lay it face down on the bottom)
+    BenchBoardTH_top_assembly.pdf          where every part goes, seen from the top
+    BenchBoardTH_vias.csv                  every via (a wire rivet): its net and position (mm from the bottom-left
+                                           corner, seen from the top)
 
 Coordinates in the Gerbers and the drill file are from the board's bottom-left corner (the aux origin
-gen_pcb.py sets), seen from the top. Mill the bottom with the board flipped: most CAM tools mirror the bottom layer
-for you (FlatCAM: Mirror, axis X, around the board's centre; pcb2gcode: --mirror-axis).
+gen_pcb.py sets), seen from the top. Line the two sides up on the four 3.2 mm mounting holes: drill them first, through
+the blank into the spoil board, and pin the blank on them for both sides. Mill the top, then flip the blank about the
+board's vertical centre line (its X mirror) onto the same pins and mill the bottom: most CAM tools mirror the bottom
+layer for you (FlatCAM: Mirror, axis Y, around the board's centre; pcb2gcode: --mirror-axis).
 
-    python3 generate/mill_export.py           (KiCad's python for the wire-link table: it reads the board)
+    python3 generate/mill_export.py           (KiCad's python for the via table: it reads the board)
 """
 import csv
 import glob
@@ -40,13 +45,15 @@ def main():
     os.makedirs(GBR, exist_ok=True)
     for f in glob.glob(os.path.join(GBR, '*')):
         os.remove(f)
-    run('pcb', 'export', 'gerbers', '--use-drill-file-origin', '-l', 'B.Cu,F.Silkscreen,Edge.Cuts', '-o', GBR, PCB)
+    run('pcb', 'export', 'gerbers', '--use-drill-file-origin', '-l', 'F.Cu,B.Cu,F.Silkscreen,Edge.Cuts', '-o', GBR, PCB)
     for f in glob.glob(os.path.join(GBR, '*.gbrjob')):
         os.remove(f)
     run('pcb', 'export', 'drill', '--drill-origin', 'plot', '--excellon-units', 'mm', '--generate-map', '--map-format', 'pdf',
         '-o', GBR + '/', PCB)
     run('pcb', 'export', 'pdf', '--mode-single', '-l', 'B.Cu,Edge.Cuts', '--black-and-white', '--drill-shape-opt', '2',
         '-o', os.path.join(OUT, 'BenchBoardTH_bottom_copper_1to1.pdf'), PCB)
+    run('pcb', 'export', 'pdf', '--mode-single', '-l', 'F.Cu,Edge.Cuts', '--black-and-white', '--drill-shape-opt', '2',
+        '--mirror', '-o', os.path.join(OUT, 'BenchBoardTH_top_copper_1to1.pdf'), PCB)
     run('pcb', 'export', 'pdf', '--mode-single', '-l', 'F.Silkscreen,F.Fab,Edge.Cuts', '--include-border-title',
         '-o', os.path.join(OUT, 'BenchBoardTH_top_assembly.pdf'), PCB)
     with zipfile.ZipFile(os.path.join(OUT, 'BenchBoardTH_mill.zip'), 'w', zipfile.ZIP_DEFLATED) as z:
@@ -55,27 +62,18 @@ def main():
     try:
         import pcbnew
     except ImportError:
-        print('no pcbnew module: wire-link table not written (run with KiCad\'s python)')
+        print('no pcbnew module: via table not written (run with KiCad\'s python)')
         return
     b = pcbnew.LoadBoard(PCB)
     o = b.GetDesignSettings().GetAuxOrigin()
-    rows = []
-    for fp in b.GetFootprints():
-        ref = fp.GetReference()
-        if not ref.startswith('W'):
-            continue
-        pads = [p.GetPosition() for p in fp.Pads()]
-        segs = [g for g in fp.GraphicalItems() if g.GetClass() == 'PCB_SHAPE']
-        length = sum(((g.GetEnd().x - g.GetStart().x) ** 2 + (g.GetEnd().y - g.GetStart().y) ** 2) ** 0.5 for g in segs) / 1e6
-        rows.append((int(ref[1:]), ref, fp.Pads()[0].GetNetname().lstrip('/'), len(pads),
-                     '  '.join('(%.2f, %.2f)' % ((p.x - o.x) / 1e6, (o.y - p.y) / 1e6) for p in pads), '%.0f' % length))
-    rows.sort()
-    with open(os.path.join(OUT, 'BenchBoardTH_wire_links.csv'), 'w', newline='') as f:
+    rows = sorted(((v.GetPosition().x - o.x) / 1e6, (o.y - v.GetPosition().y) / 1e6, v.GetNetname().lstrip('/'))
+                  for v in b.GetTracks() if v.GetClass() == 'PCB_VIA')
+    with open(os.path.join(OUT, 'BenchBoardTH_vias.csv'), 'w', newline='') as f:
         w = csv.writer(f)
-        w.writerow(['Link', 'Net', 'Pads', 'Pad positions (x, y mm from the bottom-left corner, seen from the top)', 'Wire length (mm)'])
-        for r in rows:
-            w.writerow(r[1:])
-    print('wrote %s: Gerbers, drill, PDFs, %d wire links (%.0f mm of wire)' % (OUT, len(rows), sum(float(r[5]) for r in rows)))
+        w.writerow(['Via', 'Net', 'x (mm from the bottom-left corner, seen from the top)', 'y (mm)'])
+        for k, (x, y, n) in enumerate(rows, 1):
+            w.writerow(['V%d' % k, n, '%.2f' % x, '%.2f' % y])
+    print('wrote %s: Gerbers, drill, PDFs, %d vias' % (OUT, len(rows)))
 
 
 if __name__ == '__main__':

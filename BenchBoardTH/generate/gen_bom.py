@@ -120,7 +120,7 @@ def main():
             q, refs, (maker, part) = r[2][:3]
             w.writerow([q, refs, '%s %s' % (maker, part)] + r[2][3:])
         w.writerow(['', '', '', SHUNTS, '', '', '', ''])
-        w.writerow(['', '', '', 'Plus insulated hook-up wire (0.5 mm / 24 AWG solid) for the wire links W1.. (see the README)', '', '', '', ''])
+        w.writerow(['', '', '', 'Plus bare tinned wire (0.6-0.8 mm) to rivet the vias (see the README)', '', '', '', ''])
     print('wrote %s: %d rows, %d parts' % (out, len(rows), sum(r[2][0] for r in rows)))
 
 
