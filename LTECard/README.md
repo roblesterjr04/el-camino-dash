@@ -6,7 +6,9 @@ It goes in **any slot**. On it:
 - an **ESP32-S3-WROOM-1-N16R8** module (16 MB flash, 8 MB octal PSRAM), antenna at the top-left corner
 - **J2**, a 1 × 12 pin header for the cable of a **SIMCom A7670G-LABE mini core board** (LTE Cat-1, US bands 2 / 4 / 5 /
   12 / 13 / 66), with a clear area beside it where the mini board can be taped down
-- a **TPS54560B buck** making the LTE board's 5 V from **AUX 12 V** (slot pins 25–30), with 470 µF bulk at J2's VIN
+- a **TPS54560B buck** making the LTE board's 5 V from **AUX 12 V** (slot pins 25–30), with 470 µF bulk at J2's VIN.
+  AUX is **constant** (on with the key off), so the **ESP32 switches the buck** (GPIO14, through Q1 / Q2, as on the AI
+  card): with the ESP32 off, the LTE board has no power
 - an **MCP2562** CAN transceiver and an **AP7361C-33** 3.3 V regulator, both from the slot's 5 V
 - **USB-C** (mid-mount, left edge) to the ESP32-S3's native USB, **BOOT** and **RESET** buttons, a **debug serial**
   header, two LEDs
@@ -25,8 +27,8 @@ CAN node from its slot (`0x14 + (slot − 1)`). Firmware: `docs/hardware/lte_car
 >
 > 1. **Which 7 signals its connector has.** J2 has VIN, GND, TXD, RXD, PWRKEY, RST, DTR, RI, STA, RTS, CTS, VREF. The
 >    minimum is VIN, GND, TXD, RXD and PWRKEY. Without RTS / CTS, PPP runs without flow control (fine at 115 200 baud).
->    A signal it has that J2 does not (NET, for one): edit `J2_PINS` / `J2_NETS` in `generate/gen_sch.py`, and GPIO14
->    is free for it.
+>    A signal it has that J2 does not (NET, for one): edit `J2_PINS` / `J2_NETS` in `generate/gen_sch.py` (GPIO14 is
+>    now the buck enable; GPIO15–18 are free).
 > 2. **Its supply.** VIN on J2 is 5.0 V from the card's buck. If the mini board's power pin is the module's own supply
 >    (VBAT, 3.4–4.2 V) instead of a 5 V input, change **R13** (buck feedback bottom) from 10.2k to **14.3k** for 3.8 V.
 > 3. **Its UART level.** The ESP32 is 3.3 V. A board with a level shifter is fine (wire its reference pin, VTTL / VIO, to
@@ -53,12 +55,14 @@ CAN node from its slot (`0x14 + (slot − 1)`). Firmware: `docs/hardware/lte_car
 ```
 AUX 12 V (pins 25-27) ─ 3 × 2.2 µF 100 V ─ TPS54560B (400 kHz) ─ 6.8 µH ─ LTE_5V ─┬─ 3 × 47 µF
 AUX GND  (pins 28-30) ─────── all of the buck's grounds, J2 GND ───────────────┘    └─ 470 µF ─ J2 VIN (pin 1)
-                                                                LTE_5V ─ 22k / 33k ─ GPIO5 (AUX present)
+AUX 12 V ─ Q1 DMP6350S (P-FET) ─ EN_SRC ─ 442k / 90.9k + 5.1 V zener ─ buck EN     Q1 gate: 47k to AUX 12 V, 47k to Q2
+GPIO14 BUCK_ON ─ 1k ─ Q2 2N7002 (100k gate pull-down) ─ pulls Q1's gate: GPIO14 high = LTE powered, anything else = off
+AUX 12 V ─ 220k / 47k ─ GPIO5 (AUX present: 2.5 V at 14.4 V; about 55 µA with the key off)
 +5 V (pins 1, 2) ─ AP7361C-33 ─ +3V3 ─ ESP32-S3, MCP2562 VIO, J2 VREF (a level-shifter reference, not a supply)
 ESP32-S3 UART1 TX GPIO41 ──► J2 RXD       RX GPIO42 ◄── J2 TXD       RTS GPIO40 ──► J2 RTS      CTS GPIO39 ◄── J2 CTS
          DTR GPIO38 ──► J2 DTR            RI GPIO21 ◄── J2 RI        (no pull-ups on the UART lines)
          PWRKEY GPIO11 ─ 1k ─► J2 PWRKEY (100k pull-down)   RST GPIO12 ─ 1k ─► J2 RST
-         STA GPIO13 ◄─ 1k ─ J2 STA                          GPIO14 free
+         STA GPIO13 ◄─ 1k ─ J2 STA                          BUCK_ON GPIO14 ──► Q2 (LTE power)
 CAN: GPIO9 TX / GPIO10 RX ── MCP2562 (VDD 5 V, VIO 3.3 V, STBY low, no termination) ── pins 5 / 6
 Slot ID (pin 11): 10k to 3.3 V here, the slot's resistor to GND on the main board ──► GPIO4 (ADC1)
 USB-C D+ / D- ── USBLC6-2SC6 ── GPIO20 / GPIO19 (native USB); CC1 / CC2 5.1k to GND; VBUS only to the clamp
@@ -71,13 +75,13 @@ USB-C D+ / D- ── USBLC6-2SC6 ── GPIO20 / GPIO19 (native USB); CC1 / CC2 
 | 41 | UART1 TX → J2 RXD | 9 | CAN TX (TWAI) |
 | 42 | UART1 RX ← J2 TXD | 10 | CAN RX (through 1k) |
 | 40 | UART1 RTS → J2 RTS | 4 | Slot ID (ADC1_CH3) |
-| 39 | UART1 CTS ← J2 CTS | 5 | AUX present (ADC1_CH4): 3.0 V with the buck running |
+| 39 | UART1 CTS ← J2 CTS | 5 | AUX present (ADC1_CH4): AUX 12 V through 220k / 47k |
 | 38 | DTR out (hold low) | 1 | LED D1, LTE |
 | 21 | RI in | 2 | LED D2, Wi-Fi |
 | 11 | PWRKEY out (1k, 100k pull-down) | 19 / 20 | USB D− / D+ |
 | 12 | RST out (1k) | 43 / 44 | TXD0 / RXD0, debug serial J5 |
 | 13 | STA in (1k) | 0 | BOOT button (strap) |
-| 14 | free (was NET in rev A) | EN | RESET button, 10k / 1 µF |
+| 14 | BUCK_ON out: LTE power (high = on) | EN | RESET button, 10k / 1 µF |
 
 Not used: the strapping pins GPIO3, 45, 46 (and GPIO0 except for BOOT), the octal-PSRAM pins GPIO35–37, GPIO47 / 48.
 UART1 runs through the GPIO matrix (its default pins are the USB pins).
@@ -144,8 +148,9 @@ the main board's logic ground. So **the card does not join them**: there is no n
 
 ## Status
 
-**Rev B, 2026-12-06: schematic regenerated, PCB NOT yet.** `gen_sch.py` writes the rev B schematic (61 parts: J3, the
-NET resistor and the rev A core board's unused pins gone; J2 is the mini board's header). `gen_pcb.py` is updated for it
+**Rev B, 2026-12-06: schematic regenerated, PCB NOT yet.** `gen_sch.py` writes the rev B schematic (67 parts: J3, the
+NET resistor and the rev A core board's unused pins gone; J2 is the mini board's header; Q1 / Q2 and four resistors
+switch the buck from GPIO14, because AUX is constant; the AUX-present divider now reads AUX 12 V). `gen_pcb.py` is updated for it
 (J2 in rev A's row A position, its pin labels, the mini board's area) but has not been run: it needs KiCad 10 and
 Freerouting, which the session that made rev B did not have. Run it (see [Regenerating](#regenerating)), then
 `drc.py`, then the fab export; until then **`LTECard.kicad_pcb` and `fab/` are rev A** and must not be ordered. The

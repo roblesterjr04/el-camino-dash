@@ -220,6 +220,8 @@ ESP = stock('RF_Module', 'ESP32-S3-WROOM-1')
 USBC = stock('Connector', 'USB_C_Receptacle_USB2.0_16P')
 ESD = stock('Power_Protection', 'USBLC6-2P6', 'USBLC6-2SC6', 'USBLC6-2SC6')
 BUCK = stock('Regulator_Switching', 'TPS54560BDDA')
+QP = stock('Device', 'Q_PMOS_GSD')
+QN = stock('Device', 'Q_NMOS_GSD')
 LDO = stock('Regulator_Linear', 'SPX2920M3-3.3_SOT223', 'AP7361C-33E', 'AP7361C-33E')
 for n in ('GND', '+5V', '+3V3', 'PWR_FLAG'):
     stock('power', n)
@@ -229,6 +231,7 @@ FP_C = 'Capacitor_SMD:C_0603_1608Metric'
 FP_C0805 = 'Capacitor_SMD:C_0805_2012Metric'
 FP_C1210 = 'Capacitor_SMD:C_1210_3225Metric'
 FP_LED = 'LED_SMD:LED_0603_1608Metric'
+FP_SOT23 = 'Package_TO_SOT_SMD:SOT-23'
 
 cnt = {}
 
@@ -299,9 +302,10 @@ ESP_NETS = {
     'IO11': 'PWRKEY_IO',    # PWRKEY out (through 1k), 100k pull-down (low while the ESP32 is in reset)
     'IO12': 'RST_IO',       # RST out (through 1k)
     'IO13': 'STA_IO',       # STA in (through 1k)
+    'IO14': 'BUCK_ON',      # high enables the LTE 5 V buck (fail-safe: low or high-Z = off)
     'IO9': 'CAN_TXD', 'IO10': 'CAN_RX',
     'IO4': 'SLOT_ID',       # ADC1_CH3
-    'IO5': 'AUX_SENSE',     # ADC1_CH4: LTE 5 V through 22k / 33k (3.0 V when the buck runs)
+    'IO5': 'AUX_SENSE',     # ADC1_CH4: AUX 12 V through 220k / 47k (2.5 V at 14.4 V)
     'IO1': 'LED_LTE', 'IO2': 'LED_WIFI',
     'USB_D-': 'USB_DN', 'USB_D+': 'USB_DP',
     'IO0': 'BOOT', 'EN': 'EN', 'TXD0': 'TXD0', 'RXD0': 'RXD0', '3V3': '+3V3', 'GND': 'GND'}
@@ -314,7 +318,7 @@ place(ESP, 'U1', 'ESP32-S3-WROOM-1-N16R8', 'RF_Module:ESP32-S3-WROOM-1', 230, 90
 c_('22u', '+3V3', 'GND', 195, 140, d='Module supply, at pin 2')
 c_('100n', '+3V3', 'GND', 210, 140, d='Module supply, at pin 2')
 text(190, 40, 'ESP32-S3: UART1 to the LTE board TX GPIO41, RX GPIO42, RTS GPIO40, CTS GPIO39 (GPIO matrix); DTR GPIO38 (out), RI GPIO21 (in).\n'
-     'LTE control through 1k: PWRKEY GPIO11 (out, 100k pull-down), RST GPIO12 (out), STA GPIO13 (in). GPIO14 free.\n'
+     'LTE control through 1k: PWRKEY GPIO11 (out, 100k pull-down), RST GPIO12 (out), STA GPIO13 (in). LTE power: BUCK_ON GPIO14.\n'
      'CAN (TWAI) TX GPIO9, RX GPIO10. Slot ID GPIO4 (ADC1), AUX present GPIO5 (ADC1). LEDs GPIO1 (LTE), GPIO2 (Wi-Fi).\n'
      'Native USB GPIO19 / 20 (USB-C), debug serial TXD0 / RXD0. Not used: straps GPIO3 / 45 / 46, PSRAM GPIO35-37.', 1.4)
 
@@ -365,7 +369,9 @@ text(300, 220, 'LTE 5 V: TPS54560B from AUX 12 V (slot pins 25-27), the main boa
      '400 kHz, 5.0 V) with a smaller inductor (6.8 uH, 7 x 7 mm). Load: the LTE board, about 2 A in LTE transmit bursts.\n'
      'If the mini board\'s power pin is the module\'s own supply (VBAT, 3.4-4.2 V) and not a 5 V input: R13 (feedback bottom) 14.3k gives 3.8 V.\n'
      'All of its grounds are AUX_GND (slot pins 28-30), the AUX return: the LTE current never flows in the logic ground.\n'
-     'EN from AUX through 442k / 90.9k: starts above about 6.5 V, clamped by a 5.1 V zener (EN abs. max 8.4 V).', 1.4)
+     'AUX 12 V IS CONSTANT (on with the key off), so the ESP32 switches the buck: the EN divider (442k / 90.9k, starts above about 6.5 V,\n'
+     '5.1 V zener, EN abs. max 8.4 V) is fed from AUX 12 V through a P-FET (Q1) that GPIO14 (BUCK_ON) turns on through Q2. Fail-safe: with the\n'
+     'ESP32 off (key off: the slot 5 V is off), in reset or unpowered, the buck is disabled and the LTE board has no power. As on the AI card.', 1.4)
 for k in range(3):
     c_('2.2u 100V', 'AUX12', 'AUX_GND', 300 + 15 * k, 255, d='Buck input, at VIN (C1-C3 in the TI example)')
 c_('100n', 'AUX12', 'AUX_GND', 345, 255, fp=FP_C0805, d='Buck input, HF (100 V)')
@@ -374,7 +380,7 @@ place(BUCK, 'U5', 'TPS54560BDDA', 'Package_SO:TI_SO-PowerPAD-8_ThermalVias', 390
        '7': 'AUX_GND', '8': 'BUCK_SW', '9': 'AUX_GND'}, descr='5 V step-down, 4.5-60 V in, 5 A switch')
 c_('100n', 'BUCK_BOOT', 'BUCK_SW', 430, 250, d='Bootstrap (C4)')
 r_('243k', 'BUCK_RT', 'AUX_GND', 360, 290, 'RT: 400 kHz (R3)')
-r_('442k', 'AUX12', 'BUCK_EN', 300, 280, 'EN divider top (R1): starts above about 6.5 V')
+r_('442k', 'EN_SRC', 'BUCK_EN', 300, 280, 'EN divider top (R1): starts above about 6.5 V; fed through Q1')
 r_('90.9k', 'BUCK_EN', 'AUX_GND', 315, 280, 'EN divider bottom (R2)')
 place(DZ, 'D4', 'BZT52C5V1', 'Diode_SMD:D_SOD-123', 330, 290, {'1': 'BUCK_EN', '2': 'AUX_GND'}, descr='EN clamp, 5.1 V')
 place(L, 'L1', '6.8u', 'Inductor_SMD:L_Bourns_SRP7028A_7.3x6.6mm', 450, 265, {'1': 'BUCK_SW', '2': 'LTE_5V'},
@@ -407,17 +413,29 @@ r_('1k', 'PWRKEY_IO', 'LTE_PWRKEY', 420, 150, 'PWRKEY series (polarity and pull-
 r_('100k', 'PWRKEY_IO', 'GND', 420, 170, 'PWRKEY held low while the ESP32 is in reset')
 r_('1k', 'RST_IO', 'LTE_RST', 440, 150, 'RST series')
 r_('1k', 'LTE_STA', 'STA_IO', 460, 150, 'STA series (input)')
-text(410, 185, 'AUX PRESENT: LTE_5V -> 22k / 33k -> GPIO5 (3.0 V while the buck runs). Tells "no AUX power" from "no LTE signal".', 1.4)
-r_('22k', 'LTE_5V', 'AUX_SENSE', 420, 200, 'AUX present divider top')
-r_('33k', 'AUX_SENSE', 'GND', 440, 200, 'AUX present divider bottom')
+text(410, 185, 'AUX PRESENT: AUX 12 V -> 220k / 47k -> GPIO5 (2.5 V at 14.4 V), the buck\'s input, so the ESP32 sees AUX before it turns the buck on.\n'
+     'About 55 uA from AUX with the key off.', 1.4)
+r_('220k', 'AUX12', 'AUX_SENSE', 420, 200, 'AUX present divider top (reads AUX 12 V, the buck input)')
+r_('47k', 'AUX_SENSE', 'GND', 440, 200, 'AUX present divider bottom')
 c_('100n', 'AUX_SENSE', 'GND', 460, 200, d='AUX present filter')
+
+# --- LTE power switch (the AI card's circuit): placed with the buck. Added last so the other references keep their numbers.
+G('buck')
+place(QP, 'Q1', 'DMP6350S', FP_SOT23, 300, 330, {'1': 'Q1_G', '2': 'AUX12', '3': 'EN_SRC'},
+      descr='P-FET (60 V, SOT-23): connects AUX 12 V to the buck EN divider when its gate is pulled down by Q2. Vgs is limited by the 47k / 47k divider')
+r_('47k', 'AUX12', 'Q1_G', 320, 330, 'Q1 gate pull-up (off by default)')
+r_('47k', 'Q1_G', 'Q2_D', 340, 330, 'Q1 gate pull-down through Q2: Vgs = half of AUX 12 V (7 V at 14.4 V)')
+place(QN, 'Q2', '2N7002', FP_SOT23, 360, 330, {'1': 'BUCK_ON_G', '2': 'AUX_GND', '3': 'Q2_D'},
+      descr='N-FET: GPIO14 high turns the LTE buck on')
+r_('1k', 'BUCK_ON', 'BUCK_ON_G', 380, 330, 'GPIO14 to Q2 gate')
+r_('100k', 'BUCK_ON_G', 'AUX_GND', 400, 330, 'Q2 gate low while the ESP32 is off or resetting')
 
 # ----------------------------------------------------------------------------- write
 out = ['(kicad_sch (version 20230121) (generator eeschema)',
        '  (uuid "%s")' % SHEET,
        '  (paper "A2")',
        '  (title_block (title "DigiDash LTE gateway card") (date "2026-12-06") (rev "B")',
-       '    (comment 1 "ESP32-S3-WROOM-1-N16R8 + SIMCom A7670G mini core board on a cable (J2) + MCP2562, LTE 5 V buck from AUX 12 V")',
+       '    (comment 1 "ESP32-S3-WROOM-1-N16R8 + SIMCom A7670G mini core board on a cable (J2) + MCP2562, LTE 5 V buck from constant AUX 12 V, switched by the ESP32")',
        '    (comment 2 "Card for a DigiDash slot (2x15, on edge), any slot. Which LTE board signals are on its cable: NOT CHECKED YET"))',
        '  (lib_symbols']
 for t in lib_text.values():

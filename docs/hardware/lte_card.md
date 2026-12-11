@@ -65,7 +65,7 @@ whatever the mini board's own order:
   area beside J2, and which IPEX socket is the main LTE antenna.
 
 The header's pin list is `J2_PINS` / `J2_NETS` in `LTECard/generate/gen_sch.py`; a signal J2 lacks is a small edit
-(GPIO14 is free).
+(GPIO15–18 are free).
 
 ## Parts
 
@@ -88,11 +88,12 @@ unconnected.
 | Function | Signals |
 | --- | --- |
 | LTE UART (UART1) | TX, RX, RTS, CTS |
-| LTE control | PWRKEY, RST, DTR (outputs); STA, RI (inputs). GPIO14 free (NET in rev A) |
+| LTE control | PWRKEY, RST, DTR (outputs); STA, RI (inputs) |
+| LTE power | BUCK_ON (GPIO14): high turns the LTE buck on |
 | CAN (TWAI) | TX, RX |
 | Slot ID | an ADC1 input with 10k to 3.3 V |
 | LEDs | 2 outputs |
-| AUX present | an input through a divider from the buck's output (tells "no AUX power" from "no signal") |
+| AUX present | an input through a divider from AUX 12 V, the buck's input (tells "no AUX power" from "no signal", before the buck is on) |
 
 No pull-ups on the LTE UART lines on this card (level shifters on LTE boards, the TXS0108E for one, do not like them).
 
@@ -100,9 +101,13 @@ No pull-ups on the LTE UART lines on this card (level shifters on LTE boards, th
 
 - **ESP32 and CAN:** from the slot's 5 V, so the card always reports on CAN, even without AUX.
 - **LTE:** from AUX 12 V through the card's own buck to 5 V on J2's VIN (never raw AUX 12 V on the mini board).
-- **With the key off:** AUX is whatever feeds J13. On an ignition-switched fuse the gateway is off with the key (version
-  1). Uploads with the key off would need J13 on a constant fuse, the LTE board powered down while idle, and a WAKE / timer scheme. That is
-  for later.
+- **AUX is constant** (J13 on an unswitched fuse: decided 2026-12-11), so the card switches the LTE side itself, with
+  the AI card's circuit: GPIO14 (BUCK_ON) turns on a P-FET (Q1, through an N-FET, Q2) that feeds the buck's EN
+  divider. With the key off the slot's 5 V is off, so the ESP32 is off, Q1 is off, the buck is disabled and the LTE
+  board has no power. That also keeps a powered LTE board from feeding current into the unpowered ESP32's pins.
+  Key-off draw from AUX: the AUX-present divider (about 55 µA) and the buck's shutdown current (a few µA).
+- **With the key off, later:** uploads would need the ESP32 awake (it holds WAKE, which keeps the dash's 5 V on) and
+  BUCK_ON high for the upload, then both released. Version 1 does nothing with the key off.
 
 ## Board
 
@@ -118,7 +123,9 @@ No pull-ups on the LTE UART lines on this card (level shifters on LTE boards, th
 
 ESP-IDF (or Arduino-ESP32 3.x, which wraps the same parts):
 
-1. **LTE up:** pulse PWRKEY (its polarity from the mini board), wait for STA or an answer to AT, then AT commands.
+1. **LTE up:** check AUX present (GPIO5), raise BUCK_ON (GPIO14) and wait about 100 ms for the 5 V, pulse PWRKEY
+   (its polarity from the mini board), wait for STA or an answer to AT, then AT commands. To recover a hung module, or
+   before the ESP32 sleeps: power it down with AT+CPOF, then drop BUCK_ON.
    Raise the baud rate (with RTS / CTS on, if the mini board brings them out), check the SIM and
    registration, set the APN (a setting, kept in NVS).
 2. **Data:** PPP over the UART (the `esp_modem` component) with **CMUX**, so AT status queries keep working while data

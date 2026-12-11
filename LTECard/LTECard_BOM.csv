@@ -24,19 +24,24 @@ Qty,Designators,Manufacturer part,Description,Package,Type,Side,Notes
 1,R6,1k 0603 1%,CAN RX series,0603,SMD,Top,
 2,R7 R8,1k 0603 1%,LED series,0603,SMD,Top,
 1,R9,243k 0603 1%,Buck RT (400 kHz),0603,SMD,Top,
-1,R10,442k 0603 1%,Buck EN divider top,0603,SMD,Top,
+1,R10,442k 0603 1%,Buck EN divider top (fed through Q1),0603,SMD,Top,
 1,R11,90.9k 0603 1%,Buck EN divider bottom,0603,SMD,Top,
 1,R12,53.6k 0603 1%,Buck feedback top (5.0 V),0603,SMD,Top,
 1,R13,10.2k 0603 1%,Buck feedback bottom,0603,SMD,Top,"14.3k for 3.8 V if the LTE board takes the module's own supply (VBAT), not 5 V"
 1,R14,16.9k 0603 1%,Buck compensation,0603,SMD,Top,
 3,R15 R17 R18,1k 0603 1%,"PWRKEY, RST, STA series",0603,SMD,Top,
 1,R16,100k 0603 1%,PWRKEY pull-down,0603,SMD,Top,
-1,R19,22k 0603 1%,AUX present divider top,0603,SMD,Top,
-1,R20,33k 0603 1%,AUX present divider bottom,0603,SMD,Top,
+1,R19,220k 0603 1%,AUX present divider top (from AUX 12 V),0603,SMD,Top,
+1,R20,47k 0603 1%,AUX present divider bottom,0603,SMD,Top,
 2,SW1 SW2,C&K PTS810 SJM 250 SMTR LFS,RESET / BOOT tact switches,SMD,SMD,Top,
 1,U1,Espressif ESP32-S3-WROOM-1-N16R8,"ESP32-S3 module, 16 MB flash, 8 MB octal PSRAM, PCB antenna",Module,SMD,Top,Antenna at the top-left corner with the keep-out as placed
 1,U2,Microchip MCP2562-E/SN,"CAN FD transceiver, VDD 5 V, VIO 3.3 V",SOIC-8,SMD,Top,
 1,U3,Diodes Inc AP7361C-33E-13,LDO 3.3 V 1 A,SOT-223,SMD,Top,
 1,U4,ST USBLC6-2SC6,USB ESD clamp,SOT-23-6,SMD,Top,
 1,U5,Texas Instruments TPS54560BDDAR,"Buck 4.5-60 V in, 5 A: LTE 5 V from AUX 12 V",SO-8 PowerPAD,SMD,Top,
+1,Q1,Diodes DMP6350S,"P-FET 60 V, SOT-23: AUX 12 V to the buck EN divider (LTE power switch)",SOT-23,SMD,Top,As on the AI card
+1,Q2,onsemi 2N7002,"N-FET 60 V, SOT-23: GPIO14 high turns Q1 (the LTE buck) on",SOT-23,SMD,Top,
+2,R21 R22,47k 0603 1%,"Q1 gate pull-up / pull-down (Vgs = half of AUX)",0603,SMD,Top,
+1,R23,1k 0603 1%,GPIO14 to Q2 gate,0603,SMD,Top,
+1,R24,100k 0603 1%,Q2 gate pull-down (LTE off while the ESP32 is off),0603,SMD,Top,
 1,(not on the card),SIMCom A7670G-LABE mini core board kit (with its 7-wire cable),"LTE Cat-1 board, US bands 2 / 4 / 5 / 12 / 13 / 66, on its cable to J2",Cable,,Top,"G suffix for the US (not SA or E). Plus an IPEX-to-SMA bulkhead pigtail and an external LTE antenna"
