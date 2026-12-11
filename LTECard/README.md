@@ -1,5 +1,14 @@
 # LTE gateway card (rev B)
 
+<!-- board renders -->
+<table><tr>
+<td width="50%"><img src="images/render_iso.jpg" alt="LTECard, parts side (KiCad 3D render)"></td>
+<td width="50%"><img src="images/render_top.jpg" alt="LTECard, top (KiCad 3D render)"></td>
+</tr></table>
+
+<sub>KiCad 3D renders of the generated board (parts side, top), made with <code>kicad-cli pcb render</code>. Parts without a 3D model in KiCad's library (plug-in modules, the screens) are not shown.</sub>
+<!-- board renders -->
+
 A **slot card** for the DigiDash rev 2 board: **80 × 60 mm, 2 layers**, standing on edge in a 2×15 slot, its right-angle
 header on the bottom edge (`docs/hardware/accessory_ports.md`, rev 2 section). Spec: [`docs/hardware/lte_card.md`](../docs/hardware/lte_card.md).
 It goes in **any slot**. On it:
@@ -19,6 +28,9 @@ CAN node from its slot (`0x14 + (slot − 1)`). Firmware: `docs/hardware/lte_car
 
 **Rev B (2026-12-09)** replaces rev A's guessed core board (23 pins on two 2.54 mm rows, on sockets) with the real
 A7670G-LABE board, which has no pin headers, and goes from 4 layers to 2.
+
+**Other LTE boards:** [`LTECard2`](../LTECard2/README.md) (rev C) takes a SIM7600 breakout or another board with a
+UART as well as this one, with jumpers for the supply and the I/O level (4 layers). Fit one card or the other.
 
 > ## Check the core board before ordering
 >

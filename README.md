@@ -2,6 +2,11 @@
 
 A modular, open hardware and firmware digital instrument cluster, built on a CAN bus and plug-in cards.
 
+![The three round screens with the Classic theme: speedometer, tach and clock, and the fuel, oil, temperature and charge gauges](assets/readme/cluster_classic.jpg)
+
+<sub>The Classic faces as drawn by the firmware's own gauge code (rendered on a PC with
+[`tools/gauge_preview`](tools/gauge_preview/)).</sub>
+
 The reference build is the dash of a **1964 Chevrolet El Camino**: three round touch screens sit where the original
 gauges were, a main board behind them is shaped to that dash, and a small console works like the car's radio. But
 only the main board knows which car it is in. Everything else (the screens, the sensor card, the audio card, the
@@ -76,17 +81,26 @@ A suggested path, easiest first:
 
 ## A modular platform
 
+```mermaid
+flowchart TB
+  subgraph MB["Your main board, shaped for your dash"]
+    direction LR
+    PWR["Power, fuses,<br/>WAKE"]
+    SCR["1 to 3<br/>screen headers"]
+    BUS(["CAN bus,<br/>terminated at the ends"])
+    SLOTS["1 to 6 card slots<br/>2x15"]
+    PORT["Cable ports"]
+  end
+  subgraph CARDS["The cards, unchanged, from any project"]
+    direction LR
+    C1["Sensor"] ~~~ C2["Audio"] ~~~ C3["Radio"] ~~~ C4["GPS"] ~~~ C5["LTE"] ~~~ C6["Yours"]
+  end
+  MB ==>|"each slot: CAN, power, slot ID"| CARDS
+  MB -->|cable port| CON["Console/radio"]
 ```
-          your main board                              the cards (unchanged, from any project)
-  ┌───────────────────────────────┐
-  │ shaped for your dash          │      ┌────────┐ ┌────────┐ ┌────────┐ ┌────────┐ ┌────────┐
-  │ 1–3 screen headers            │◄─────┤ sensor │ │ audio  │ │ radio  │ │  GPS   │ │ yours  │
-  │ 1–6 card slots (2×15)         │ slot │ card   │ │ card   │ │ card   │ │ card   │ │        │
-  │ power, fuses, WAKE            │      └────────┘ └────────┘ └────────┘ └────────┘ └────────┘
-  │ CAN bus, terminated at ends   │
-  │ cable ports ──► console       │      every card: CAN + power on the slot, node number from the slot,
-  └───────────────────────────────┘      services found by discovery, no configuration
-```
+
+Every card gets CAN and power from its slot, takes its node number from the slot, and is found by discovery. None
+needs configuration.
 
 The platform is three agreements, each documented in full:
 
@@ -123,6 +137,8 @@ Ideas for cards nobody has built yet: transmission or oil temperature, wideband 
   fall to rest and the face shows **NO DATA** rather than a false zero.
 - **Themes.** Classic (black glass, chrome, cream numerals), Modern (flat, orange arcs) and Fallout (green phosphor).
   A long press on the center screen changes all three screens at once.
+
+  ![The Modern and Fallout themes on all three screens](assets/readme/cluster_themes.jpg)
 - **Sensors on CAN.** The sensor card reads the original senders, the speed sensor, the tach signal, ignition, battery
   and the alternator lamp, keeps the odometer in FRAM, and sends the readings on CAN. Calibration is done from the
   menu ([`docs/protocols/sensor_calibration.md`](docs/protocols/sensor_calibration.md)).
@@ -142,25 +158,34 @@ Ideas for cards nobody has built yet: transmission or oil temperature, wideband 
 
 ## System overview: the El Camino reference build
 
-```
-                         ┌──────────────── DigiDash main board (behind the screens) ────────────────┐
-  vehicle 12 V ─────────►│ power, ignition / WAKE, reverse and dash-light sense, video decoder     │
-  senders, speed, tach ─►│                                                                          │
-  camera ───────────────►│  [J5] LEFT screen        [J1] CENTER screen        [J4] RIGHT screen     │
-                         │  speedometer             tach / clock / media /    fuel / oil / temp /   │
-                         │  ESP32-P4, node 0x02     efficiency, camera, GPS   charge                │
-                         │                          ESP32-P4, node 0x01       ESP32-P4, node 0x03   │
-                         │                                                                          │
-                         │  six card slots (2×15): CAN, 5 V, 3.3 V, AUX 12 V, slot ID, I2S rail     │
-                         │   ├ Sensor card   (node 0x04)   senders, speed, tach, odometer (FRAM)    │
-                         │   ├ Audio card    (node 0x14+)  Bluetooth, DACs, mic, EQ; I2S clock master│
-                         │   ├ Radio card                  Si4735 AM/FM with RDS                    │
-                         │   ├ GPS card                    remote GPS puck                          │
-                         │   └ LTE card                    SIMCom A7670 gateway                     │
-                         │                                                                          │
-                         │  cable ports ── ConsoleBoardRS (node 0x13): OLED, 2 knobs, IR            │
-                         │  USB-CAN tap                                                             │
-                         └──────────────────────────── CAN 500 kbit/s ──────────────────────────────┘
+```mermaid
+flowchart TB
+  IN["Vehicle 12 V, senders, speed,<br/>tach, reversing camera"] --> MB
+  subgraph MB["DigiDash main board, behind the screens"]
+    direction LR
+    PWR["Power, ignition / WAKE,<br/>reverse and dash-light sense"]
+    VID["Video decoder<br/>TVP5150"]
+    I2S(["I2S audio rail<br/>to every slot"])
+  end
+  MB --- BUS(["CAN bus, 500 kbit/s"])
+  BUS --- SCREENS
+  BUS --- SLOTS
+  BUS ---|cable port| CON["Console/radio, node 0x13<br/>OLED, 2 knobs, IR"]
+  BUS --- TAP["USB-CAN tap"]
+  subgraph SCREENS["Three screens: ESP32-P4, one firmware image"]
+    direction LR
+    L["LEFT, J5, node 0x02<br/>speedometer"]
+    C["CENTER, J1, node 0x01<br/>tach, clock, media,<br/>camera, GPS time"]
+    R["RIGHT, J4, node 0x03<br/>fuel, oil, temp, charge"]
+  end
+  subgraph SLOTS["Six card slots, 2x15"]
+    direction LR
+    SC["Sensor card, node 0x04<br/>senders, speed, tach,<br/>odometer in FRAM"]
+    AC["Audio card<br/>Bluetooth, DACs, mic, EQ,<br/>I2S clock master"]
+    RC["Radio card<br/>Si4735 AM/FM, RDS"]
+    GC["GPS card<br/>remote GPS puck"]
+    LC["LTE card<br/>A7670G, or SIM7600 on rev C"]
+  end
 ```
 
 - **One CAN bus** (500 kbit/s, 11-bit IDs, terminated at the left and right screens) links everything. The cluster's
@@ -194,13 +219,26 @@ history and status, is in [`HARDWARE.md`](HARDWARE.md).
 | [`AudioCarrier/`](AudioCarrier/) | Audio card: ESP32-DevKitC-VE in sockets, 2× PCM5102A DAC, PCM1808 ADC + mic preamp, RCA outputs |
 | [`RadioCard/`](RadioCard/), [`RadioCard2/`](RadioCard2/) | AM/FM radio card: Si4735 + STM32G0B1 (rev A, SMD) or a plug-in Si4737 module + PIC18F26Q83 (rev B, through-hole) |
 | [`GPSCard/`](GPSCard/), [`GPSCard2/`](GPSCard2/) | GPS card: STM32G0B1 (rev A, SMD) or PIC18F26Q83 (rev B, through-hole) |
-| [`LTECard/`](LTECard/) | LTE gateway card: ESP32-S3 + SIMCom A7670G core board on a cable |
+| [`LTECard/`](LTECard/), [`LTECard2/`](LTECard2/) | LTE gateway card: ESP32-S3 + SIMCom A7670G core board on a cable (rev B), or an A7670G / SIM7600 / other LTE board on a 12-pin header, 3.3 / 3.8 / 5 V and its I/O level set by jumpers (rev C) |
 | [`AICard/`](AICard/) | AI voice card: ESP32-S3 front end + a Pi-header Linux compute module (speech, local and online models). Not ordered; the module's fit is provisional |
-| [`ConsoleBoardRS/`](ConsoleBoardRS/) | Console: ESP32-S3, SSD1322 OLED, RetroSound knobs on RJ9, IR receiver |
-| [`ConsoleBoard/`](ConsoleBoard/) | Console, earlier variant with keys and encoders on the board |
+| [`ConsoleBoardRS/`](ConsoleBoardRS/) | Console/radio: ESP32-S3, SSD1322 OLED, RetroSound knobs on RJ9, IR receiver |
+| [`ConsoleBoard/`](ConsoleBoard/) | Console/radio, earlier variant with keys and encoders on the board |
 | [`BenchBoard/`](BenchBoard/) | Bench stand-in for the main board: two slots, one screen, a USB-CAN header |
 | [`Panel/`](Panel/) | All current boards on one fab panel |
 | [`Housing/`](Housing/) | Onshape FeatureScript for the cluster housing; a turn-signal indicator puck |
+
+<table>
+<tr>
+<td width="50%"><img src="assets/readme/board_lte.png" alt="LTE card, 3D render"><br><sub><b>LTE card, rev C (LTECard2)</b>: ESP32-S3, AUX buck, level translators, the LTE board's cable header (J2)</sub></td>
+<td width="50%"><img src="assets/readme/board_gps.png" alt="GPS card rev B, 3D render"><br><sub><b>GPS card rev B</b>: PIC18F26Q83, all through-hole</sub></td>
+</tr>
+<tr>
+<td><img src="assets/readme/board_audio.png" alt="Audio card, 3D render"><br><sub><b>Audio card</b>: sockets for an ESP32-DevKitC, two DACs, ADC and mic preamp</sub></td>
+<td><img src="assets/readme/board_main_slots.png" alt="DigiDash rev 2 main board, slot side"><br><sub><b>DigiDash rev 2 main board</b>, slot side: six card slots and the screen headers</sub></td>
+</tr>
+</table>
+
+<sub>KiCad 3D renders of the generated boards (<code>kicad-cli pcb render</code>); build status per board is in <a href="HARDWARE.md">HARDWARE.md</a>.</sub>
 
 Off-the-shelf parts: the screens are **Waveshare ESP32-P4-WIFI6-Touch-LCD-4C** (4", 720×720) on the left and right and
 **-3.4C** (3.4", 800×800) in the center; they plug into the main board on 2×20 headers. Links are in
@@ -218,7 +256,7 @@ ships (there are no separate bench builds). Details, gestures, console commands 
 | [`firmware/esp32_p4_ui`](firmware/esp32_p4_ui/) | library | LVGL screen layer, gauge faces, menu, media / phone / accessory pages, touch |
 | [`firmware/esp32_p4_common`](firmware/esp32_p4_common/) | library | Sensor link, panel setup, cluster I2C, watchdog, boot splash |
 | [`firmware/elc_can`](firmware/elc_can/) | library | CAN IDs, frame codecs, TWAI driver with heartbeat and bus-off recovery |
-| [`firmware/esp32s3_console`](firmware/esp32s3_console/) | Console (ESP32-S3) | Radio head unit UI on the OLED |
+| [`firmware/esp32s3_console`](firmware/esp32s3_console/) | Console/radio (ESP32-S3) | Radio head unit UI on the OLED |
 | [`firmware/esp32_classic_bt_audio`](firmware/esp32_classic_bt_audio/) | Audio card (classic ESP32) | Audio sink and Bluetooth bridge; builds [`arduino/sketches/esp32_audio_bridge`](arduino/sketches/) |
 | [`firmware/sensor_card`](firmware/sensor_card/) | Sensor card rev A (ATmega2560) | Senders, speed, tach, odometer, calibration |
 | [`firmware/sensor_card_stm32`](firmware/sensor_card_stm32/) | Sensor card rev B (STM32G0B1) | Port of rev A; same logic, new hardware layer |
@@ -348,13 +386,32 @@ Once the cluster is in the dash, the boards' USB ports cannot be reached. The sc
 firmware over the CAN bus instead, and nothing has to come out. Flash each board over USB once with firmware that has
 this feature; after that, every update can go in this way.
 
+```mermaid
+sequenceDiagram
+  actor You as Phone or laptop
+  participant Con as Console/radio (Wi-Fi hotspot)
+  participant Scr as Screen(s)
+  You->>Con: Menu > Service > Firmware update, join ElCamino-XXXX
+  You->>Con: upload a .elcfw file to http://192.168.4.1
+  Con->>Scr: send the image over CAN
+  Scr->>Scr: check product, build and CRC-32, write the spare app slot, check the image
+  Scr->>Con: result: written, or refused and why
+  Scr->>Scr: restart into the new firmware, on trial
+  alt runs 20 s without a reset
+    Scr->>Scr: keep the new firmware
+  else crash, watchdog or ignition off first
+    Scr->>Scr: boot the old firmware again
+  end
+  Con->>You: the page lists each screen's result
+```
+
 **1. Build.** Every build writes an update file next to `firmware.bin`:
 
 | Board | Build | Update file |
 | --- | --- | --- |
 | Left and right screens (4") | `cd firmware/esp32_p4_display && pio run -e display-waveshare4c` | `.pio/build/display-waveshare4c/display-waveshare4c.elcfw` |
 | Center screen (3.4") | `cd firmware/esp32_p4_display && pio run -e display-waveshare3c4` | `.pio/build/display-waveshare3c4/display-waveshare3c4.elcfw` |
-| Console | `cd firmware/esp32s3_console && pio run` | `.pio/build/console/console.elcfw` |
+| Console/radio | `cd firmware/esp32s3_console && pio run` | `.pio/build/console/console.elcfw` |
 
 `python3 firmware/scripts/elc_fw.py show <file>` prints what a file is for.
 
@@ -442,12 +499,12 @@ Bench testing only; nothing is in the car. In short:
 
 - **Screens:** run on Waveshare P4 boards on the bench: all three positions, themes, menu, media, phone, call card,
   accessory pages, the camera (capture still stalls about once a second on the bench).
-- **Console:** firmware runs on bench hardware; UI state machine host-tested.
+- **Console/radio:** firmware runs on bench hardware; UI state machine host-tested.
 - **Audio card:** Bluetooth bridge runs on a DevKitC; the I2S rail is untested on hardware.
 - **Sensor card:** rev A and rev B firmware build and are host-tested; neither has run on a card.
 - **GPS and radio cards:** rev A (STM32) and rev B (PIC, through-hole) designed. Rev B firmware is written and
   host-tested, not yet run on a card; rev A has none (simulated in `tools/`).
-- **LTE card:** rev B designed (2 layers, A7670G core board on a cable); no firmware yet.
+- **LTE card:** rev B designed (`LTECard`: 2 layers, A7670G core board on a cable) and rev C designed (`LTECard2`: 4 layers, other LTE boards by jumpers, routed, DRC clean); no firmware yet.
 - **AI voice card:** 2 layers, routed; firmware host-tested; not ordered.
 - **Main board:** rev 2 is routed and DRC clean; rev 3 (through-hole) is in progress.
 

@@ -17,7 +17,7 @@ own connectors out on its top edge, where the case puts them. The cable ports an
 | Back side | Up to **2.5 mm** including solder tails (it faces the next card's parts) |
 | Under the cards | The main board keeps parts under about 7 mm in each card's envelope (the card's bottom edge sits about 8.5 mm up). `gen_pcb.py` keeps the tall parts out |
 | Links | **Neighbour pairs**: slots 1–2 share link set A, 3–4 set B, 5–6 set C. Nothing else on the main board touches them |
-| AUX 12 V | From J13 (own fuse at the fuse box) and the board's 5 A fuse, on pins 25–30 of every slot. Sized for about 3 A, all slots together (the LTE card's buck is the only user). The old bay power plugs (J14 / J15) are gone |
+| AUX 12 V | From J13 (own fuse at the fuse box) and the board's 5 A fuse, on pins 25–30 of every slot. **Constant**: on with the key off, so a card switches its own AUX load (the LTE and AI cards switch their buck from their ESP32). Sized for about 3 A, all slots together. The old bay power plugs (J14 / J15) are gone |
 | Cable ports | **Four**: J17, J22, J23, J24 (JST PH 4-pin, pinout below), vertical on the back in the rear connector group |
 | Trunk port | **J25**, a 4-pin Micro-Fit 3.0, vertical in the rear connector group, that extends the bus itself to the rear of the car: 1 CANH, 2 CANL (twisted pair), 3 switched 12 V (1.1 A PTC), 4 GND, with its own ESD clamp. The right-end 120 Ω is switched by SW1-1: turn it off when a trunk cable is fitted, and fit 120 Ω at the far end of that cable |
 | Switched 12 V | Pin 8 of every slot, the trunk port and the camera come from a P-FET switched by the ignition |

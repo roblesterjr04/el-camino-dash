@@ -1,5 +1,14 @@
 # GPS card
 
+<!-- board renders -->
+<table><tr>
+<td width="50%"><img src="images/render_iso.jpg" alt="GPSCard, parts side (KiCad 3D render)"></td>
+<td width="50%"><img src="images/render_top.jpg" alt="GPSCard, top (KiCad 3D render)"></td>
+</tr></table>
+
+<sub>KiCad 3D renders of the generated board (parts side, top), made with <code>kicad-cli pcb render</code>. Parts without a 3D model in KiCad's library (plug-in modules, the screens) are not shown.</sub>
+<!-- board renders -->
+
 A **slot card** for the DigiDash rev 2 board: **80 × 60 mm**, standing on edge in a 2×15 slot, its right-angle header
 on the bottom edge and the GPS connector on the top edge (`docs/hardware/accessory_ports.md`, rev 2 section). It reads
 a **remote GPS puck** (receiver and antenna in one housing, on the dash under the windshield) over a 4-pin cable and

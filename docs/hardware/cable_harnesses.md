@@ -11,7 +11,7 @@ Wire: **18 AWG** for vehicle power and AUX, **20–22 AWG** for the other Micro-
 | # | Board connector | Goes to | Mating housing | Terminals | Notes |
 | --- | --- | --- | --- | --- | --- |
 | 1 | DigiDash2 **J7** POWER IN, Micro-Fit 3.0, 6 pin | Fuse box (battery), ground, ignition, dash-light feed | Molex **43645-0600** | **43030-0038** (18 AWG) on 1–4; 43030-0007 (20–24 AWG) on 5–6 | 1 12V, 2 12V, 3 GND, 4 GND, 5 IGN, 6 LAMP. About 10 A: two pins each for battery and ground. Fuse the battery feed at the fuse box |
-| 2 | DigiDash2 **J13** AUX 12V IN, Mini-Fit Jr, 2 pin | Its own fused feed from the battery / fuse box | Molex **39-01-2020** (5557-02R) | **39-00-0038** (18–24 AWG) × 2 | 1 12V, 2 GND. Sized for 3 A. In-line fuse at the source, plus F1 on the board |
+| 2 | DigiDash2 **J13** AUX 12V IN, Mini-Fit Jr, 2 pin | Its own fused feed from the battery / fuse box, **constant** (unswitched): the cards switch their own AUX loads | Molex **39-01-2020** (5557-02R) | **39-00-0038** (18–24 AWG) × 2 | 1 12V, 2 GND. Sized for 3 A. In-line fuse at the source, plus F1 on the board |
 | 3 | DigiDash2 **J17** CABLE 1, JST PH 4 | Console board **J3** (JST PH 4) | JST **PHR-4** both ends | **SPH-002T-P0.5S** × 8 | Straight through, pin 1 to pin 1: 1 5V, 2 CANH, 3 CANL, 4 GND. Twist 2 / 3 |
 | 4 | Console **J4 / J5**, RJ9 4P4C | The two RetroSound knobs | — | — | The knobs' own 4P4C leads. For extensions: 4P4C handset cords, either kind (straight or reversed both work, by design) |
 | 5 | Sensor card **J2** senders, JST PH 12 (side entry) | Fuel, water temp, oil pressure, ambient, alternator L | JST **PHR-12** | **SPH-002T-P0.5S** × 12 | 1 FUEL, 2 FUEL ret, 3 ETEMP, 4 ETEMP V, 5 ETEMP ret, 6 OILP, 7 OILP V, 8 OILP ret, 9 AMB, 10 AMB ret, 11 ALT L, 12 GND |

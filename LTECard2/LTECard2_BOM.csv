@@ -1,0 +1,55 @@
+Qty,Designators,Manufacturer part,Description,Package,Type,Side,Notes
+1,C1,10u 0805 ceramic X5R 10 V,10u: U3 input,0805,SMD,Top,
+2,C2 C3,22u 0805 ceramic X5R 10 V,22u: U3 output / module supply,0805,SMD,Top/Bottom,C3 on the back behind the module's 3V3 pin
+11,C4 C6 C7 C12 C19 C20 C21 C22 C23 C24 C25,100n 0603 ceramic X7R 50 V,"100n: decoupling (C21-C24: U6 / U7), buck bootstrap (C12), AUX and LTE_V sense filters (C20, C25)",0603,SMD,Top/Bottom,C4 on the back
+1,C11,100n 0805 ceramic X7R 100 V,100n 100 V: buck input HF (AUX 12 V),0805,SMD,Top,
+1,C5,1u 0603 ceramic X7R 16 V,1u: EN delay,0603,SMD,Top,
+3,C8 C9 C10,2.2u 1210 ceramic X7R 100 V,2.2u 100 V: buck input (TI typical application),1210,SMD,Top,
+3,C13 C14 C15,47u 1210 ceramic X5R 10 V,47u: buck output,1210,SMD,Top,
+1,C16,4.7n 0603 ceramic X7R 50 V,4.7n: buck compensation,0603,SMD,Top,
+1,C17,47p 0603 ceramic C0G 50 V,47p: buck compensation,0603,SMD,Top,
+1,C18,"470 uF 10 V (or more) aluminium electrolytic, low ESR, 8 x 10 mm SMD",470u: bulk at J2 VIN (LTE board supply),CP_Elec_8x10,SMD,Top,Polarised: + to LTE_V
+1,D1,"LED 0603 green",LTE status LED,0603,SMD,Top,
+1,D2,"LED 0603 blue",Wi-Fi LED,0603,SMD,Top,
+1,D3,Diodes Inc B360B-13-F,"Schottky 3 A 60 V, buck catch diode",SMB,SMD,Top,
+1,D4,BZT52C5V1,"Zener 5.1 V, buck EN clamp",SOD-123,SMD,Top,
+1,J1,"Sullins PRPC015DBAN-M71RC (or any 2 x 15, 2.54 mm right-angle male header)","DigiDash slot: pin header 2 x 15, 2.54 mm, right angle (bottom edge)",THT,THT,Top,Pin 1 against the main board slot socket in the 3D viewer before ordering
+1,J2,"2.54 mm pin header 1 x 12, vertical (male)",LTE board cable (VIN GND TXD RXD PWRKEY RST DTR RI STA RTS CTS VREF),THT,THT,Top,"For female Dupont ends; a 1 x 12 female socket instead if the cable's ends are male (see README)"
+1,J4,Amphenol 12401948E412A,"USB 2.0 Type-C receptacle, mid-mount (in a notch of the left edge)",SMD + THT shell,SMD,Top,
+1,J5,"2.54 mm pin header 1 x 3, right angle",Debug serial (GND TX0 RX0),THT,THT,Top,Left edge
+1,L1,Bourns SRP7028A-6R8M (or equal),"6.8 uH shielded, Isat >= 5 A, Irms >= 3 A",7.3 x 6.6 mm,SMD,Top,Check the ratings of the part bought
+1,R1,10k 0603 1%,Slot ID pull-up,0603,SMD,Top,
+2,R2 R3,10k 0603 1%,EN / BOOT pull-ups,0603,SMD,Top,
+2,R4 R5,5.1k 0603 1%,USB-C CC pull-downs,0603,SMD,Top,
+1,R6,1k 0603 1%,CAN RX series,0603,SMD,Top,
+2,R7 R8,1k 0603 1%,LED series,0603,SMD,Top,
+1,R9,243k 0603 1%,Buck RT (400 kHz),0603,SMD,Top,
+1,R10,442k 0603 1%,Buck EN divider top (fed through Q1),0603,SMD,Top,
+1,R11,90.9k 0603 1%,Buck EN divider bottom,0603,SMD,Top,
+1,R12,53.6k 0603 1%,Buck feedback top,0603,SMD,Top,
+1,R13,16.9k 0603 1%,"Buck feedback bottom: 3.34 V with JP1 open",0603,SMD,Top,
+1,R25,93.1k 0603 1%,"Buck feedback, in parallel through JP1 1-2: 3.80 V",0603,SMD,Top,
+1,R26,25.5k 0603 1%,"Buck feedback, in parallel through JP1 2-3: 5.02 V",0603,SMD,Top,
+1,R14,16.9k 0603 1%,Buck compensation,0603,SMD,Top,
+2,R15 R17,1k 0603 1%,"GPIO11 / GPIO12 to Q3 / Q4 gates (PWRKEY, RST)",0603,SMD,Top,
+10,R16 R18 R27 R28 R29 R32 R33 R34 R35 R30,100k 0603 1%,"Q3 / Q4 gate pull-downs (R16, R35); STA, CTS pull-downs (R18, R34); TXD, RI pull-ups to LTE_VIO (R32, R33); LTE_OE pull-up (R27); LTE_VIO sense (R28, R29); LTE_V sense top (R30)",0603,SMD,Top,
+1,R31,47k 0603 1%,LTE_V sense bottom,0603,SMD,Top,
+1,R19,220k 0603 1%,AUX present divider top (from AUX 12 V),0603,SMD,Top,
+1,R20,47k 0603 1%,AUX present divider bottom,0603,SMD,Top,
+2,SW1 SW2,C&K PTS810 SJM 250 SMTR LFS,RESET / BOOT tact switches,SMD,SMD,Top,
+1,U1,Espressif ESP32-S3-WROOM-1-N16R8,"ESP32-S3 module, 16 MB flash, 8 MB octal PSRAM, PCB antenna",Module,SMD,Top,Antenna at the top-left corner with the keep-out as placed
+1,U2,Microchip MCP2562-E/SN,"CAN FD transceiver, VDD 5 V, VIO 3.3 V",SOIC-8,SMD,Top,
+1,U3,Diodes Inc AP7361C-33E-13,LDO 3.3 V 1 A,SOT-223,SMD,Top,
+1,U4,ST USBLC6-2SC6,USB ESD clamp,SOT-23-6,SMD,Top,
+1,U5,Texas Instruments TPS54560BDDAR,"Buck 4.5-60 V in, 5 A: LTE_V (3.3 / 3.8 / 5.0 V by JP1) from AUX 12 V",SO-8 PowerPAD,SMD,Top,
+1,Q1,Diodes DMP6350S,"P-FET 60 V, SOT-23: AUX 12 V to the buck EN divider (LTE power switch)",SOT-23,SMD,Top,As on the AI card
+1,Q2,onsemi 2N7002,"N-FET 60 V, SOT-23: GPIO14 high turns Q1 (the LTE buck) on",SOT-23,SMD,Top,
+2,R21 R22,47k 0603 1%,"Q1 gate pull-up / pull-down (Vgs = half of AUX)",0603,SMD,Top,
+1,R23,1k 0603 1%,GPIO14 to Q2 gate,0603,SMD,Top,
+1,R24,100k 0603 1%,Q2 gate pull-down (LTE off while the ESP32 is off),0603,SMD,Top,
+2,U6 U7,Texas Instruments SN74AVC4T245PWR,"Level translator 4-bit, 1.2-3.6 V each side: card (3.3 V) to the LTE board's I/O voltage",TSSOP-16,SMD,Top,U6 card to board; U7 board to card
+2,Q3 Q4,onsemi 2N7002,"N-FET 60 V, SOT-23: PWRKEY / RST open-drain to AUX GND",SOT-23,SMD,Top,
+1,JP1,(PCB solder jumper),"LTE_V: open 3.34 V, 1-2 3.80 V, 2-3 5.02 V",3 pads,PCB,Top,Open as made. Never bridge both sides
+1,JP2,(PCB solder jumper),LTE_VIO = 3.3 V (for a board without an I/O reference on its cable),2 pads,PCB,Top,Open as made
+1,JP3,(PCB solder jumper),"PWRKEY: 1-2 open-drain (Q3), 2-3 push-pull (U6)",3 pads,PCB,Top,1-2 bridged by a copper trace as made
+1,(not on the card),"An LTE board on a cable to J2: SIMCom A7670G-LABE mini core board kit (with its 7-wire cable), or a SIM7600G-H breakout","LTE Cat-1 (A7670G: bands 2 / 4 / 5 / 12 / 13 / 66) or Cat-4 (SIM7600G-H: also band 71)",Cable,,Top,"G suffix for the US (not SA or E). Set JP1 / JP2 / JP3 for it (README). Plus an IPEX-to-SMA bulkhead pigtail and an external LTE antenna"

@@ -1,5 +1,14 @@
 # DigiDash bench board
 
+<!-- board renders -->
+<table><tr>
+<td width="50%"><img src="images/render_iso.jpg" alt="BenchBoard, top (KiCad 3D render)"></td>
+<td width="50%"><img src="images/render_bottom.jpg" alt="BenchBoard, back (KiCad 3D render)"></td>
+</tr></table>
+
+<sub>KiCad 3D renders of the generated board (top, back), made with <code>kicad-cli pcb render</code>. Parts without a 3D model in KiCad's library (plug-in modules, the screens) are not shown.</sub>
+<!-- board renders -->
+
 A small board that stands in for DigiDash2 on the bench: **two card slots and one round screen on one CAN bus**,
 powered from a 12 V bench adapter, with a header for a USB-CAN adapter. A card, a screen, or both talk to each other
 exactly as they would in the dash, without ordering the 309 × 104 mm 4-layer main board.

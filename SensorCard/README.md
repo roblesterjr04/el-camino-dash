@@ -1,5 +1,14 @@
 # Sensor card
 
+<!-- board renders -->
+<table><tr>
+<td width="50%"><img src="images/render_iso.jpg" alt="SensorCard, parts side (KiCad 3D render)"></td>
+<td width="50%"><img src="images/render_top.jpg" alt="SensorCard, top (KiCad 3D render)"></td>
+</tr></table>
+
+<sub>KiCad 3D renders of the generated board (parts side, top), made with <code>kicad-cli pcb render</code>. Parts without a 3D model in KiCad's library (plug-in modules, the screens) are not shown.</sub>
+<!-- board renders -->
+
 The dash's **sensor pack on a slot card** for the DigiDash rev 2 board: **80 × 60 mm**, standing on edge in a 2×15
 slot, its right-angle header on the bottom edge (`docs/hardware/accessory_ports.md`, rev 2 section). It reads the
 senders, the speed sensor, the tach, ignition, battery and the alternator lamp terminal, keeps the odometer in FRAM,
