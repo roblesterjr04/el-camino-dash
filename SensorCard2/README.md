@@ -1,5 +1,14 @@
 # Sensor card, rev B: STM32G0B1
 
+<!-- board renders -->
+<table><tr>
+<td width="50%"><img src="images/render_iso.jpg" alt="SensorCard2, parts side (KiCad 3D render)"></td>
+<td width="50%"><img src="images/render_top.jpg" alt="SensorCard2, top (KiCad 3D render)"></td>
+</tr></table>
+
+<sub>KiCad 3D renders of the generated board (parts side, top), made with <code>kicad-cli pcb render</code>. Parts without a 3D model in KiCad's library (plug-in modules, the screens) are not shown.</sub>
+<!-- board renders -->
+
 The DigiDash sensor pack on a slot card, rev A ([`SensorCard/`](../SensorCard/)) with the ATmega2560 + MCP2515 replaced
 by the GPS and radio cards' **STM32G0B1KBU6** (Cortex-M0+, built-in FDCAN), on **two layers**. Same 80 × 60 mm card,
 same connectors in the same places, same CAN node (`0x04`, fixed), same frames, same FRAM odometer. Started 2026-10-26

@@ -5,6 +5,10 @@ made by generator scripts. Rev B uses the real core board, the **SIMCom A7670G-L
 guessed one. It rests on assumptions about that board (VDD is its supply, logic at VDD level, pin 1 at VDD) listed in
 `LTECard/README.md`: check them on the bench before ordering.
 
+**Rev C, [`LTECard2/`](../../LTECard2/README.md)** (2026-12-11), is the alternative for other LTE boards: a 12-pin header
+for an A7670G mini board, a SIM7600 breakout or another board with a UART, with solder jumpers for the supply
+(3.3 / 3.8 / 5.0 V) and the I/O level, and level translators; 4 layers. Its spec: [`lte_card2.md`](lte_card2.md).
+
 A slot card that gives the dash internet. An **ESP32-S3** talks to an **LTE Cat-1 core board** (a ready-made
 breakout, plugged in on pin headers) and **does the dash's online work itself**: street name, weather, time zone,
 incoming SMS. It broadcasts only the results on CAN (the ONLINE channel, `docs/protocols/can_channels.md`), so the
