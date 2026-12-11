@@ -62,7 +62,7 @@ EDGE = 0.6                  # copper to the board edge
 DRILLS = (0.8, 1.0, 1.2, 1.5, 2.0)
 PAD_MAX = 2.4
 LINK_PAD, LINK_DRILL = 2.0, 1.0     # wire-link pads (the vias Freerouting places)
-TOP_COST = 6.0              # Freerouting's price of a top-layer (wire) track against a bottom one
+TOP_COST = 40.0             # Freerouting's price of a top-layer (wire) track against a bottom one
 
 
 def P(x, y):
@@ -608,7 +608,7 @@ def strip_top_pads(dsn):
       (autoroute on)
       (postroute on)
       (vias on)
-      (via_costs 120)
+      (via_costs 30)
       (plane_via_costs 5)
       (start_ripup_costs 100)
       (start_pass_no 1)
@@ -662,56 +662,236 @@ def wire_links(b):
         if len(vs) < 2:
             continue            # a stub: its via (if any) goes with the spares below
         n += 1
-        fp = pcbnew.FOOTPRINT(b)
-        fp.SetReference('W%d' % n)
-        fp.SetValue('wire')
-        fp.SetFPID(pcbnew.LIB_ID('BenchBoardTH', 'WireLink'))
-        fp.SetAttributes(pcbnew.FP_BOARD_ONLY | pcbnew.FP_EXCLUDE_FROM_BOM | pcbnew.FP_EXCLUDE_FROM_POS_FILES | pcbnew.FP_THROUGH_HOLE)
-        fp.SetDuplicatePadNumbersAreJumpers(True)
-        c = vs[0].GetPosition()
-        fp.SetPosition(c)
-        b.Add(fp)
-        for v in vs:
-            pad = pcbnew.PAD(fp)
-            pad.SetNumber('1')
-            pad.SetAttribute(pcbnew.PAD_ATTRIB_PTH)
-            pad.SetShape(pcbnew.F_Cu, pcbnew.PAD_SHAPE_CIRCLE)
-            pad.SetSize(pcbnew.F_Cu, VECTOR2I(mm(LINK_PAD), mm(LINK_PAD)))
-            pad.SetDrillSize(VECTOR2I(mm(LINK_DRILL), mm(LINK_DRILL)))
-            pad.SetLayerSet(pad.PTHMask())
-            pad.SetPosition(v.GetPosition())
-            pad.SetNet(net)
-            fp.Add(pad)
-            used.add(key(v.GetPosition()))
-        # the wire: straight from pad to pad along the shortest tree (what you solder is a straight wire anyway)
-        pts_ = [(v.GetPosition().x, v.GetPosition().y) for v in vs]
-        inside, rest = [pts_[0]], pts_[1:]
-        segs = []
-        while rest:
-            d, a_, e_ = min((np.hypot(p[0] - q[0], p[1] - q[1]), p, q) for p in inside for q in rest)
-            segs.append((a_, e_))
-            inside.append(e_)
-            rest.remove(e_)
-        for a_, e_ in segs:
-            s = pcbnew.PCB_SHAPE(fp)
-            s.SetShape(pcbnew.SHAPE_T_SEGMENT)
-            s.SetLayer(pcbnew.F_SilkS)
-            s.SetWidth(mm(0.4))
-            s.SetStart(VECTOR2I(int(a_[0]), int(a_[1])))
-            s.SetEnd(VECTOR2I(int(e_[0]), int(e_[1])))
-            fp.Add(s)
-        mx = sum(p[0] for p in pts_) / len(pts_)
-        my = sum(p[1] for p in pts_) / len(pts_)
-        r = fp.Reference()
-        r.SetLayer(pcbnew.F_SilkS)
-        r.SetTextSize(VECTOR2I(mm(1.0), mm(1.0)))
-        r.SetTextThickness(mm(0.15))
-        r.SetPosition(VECTOR2I(int(mx), int(my) - mm(1.0)))
-        fp.Value().SetVisible(False)
-        fp.Value().SetLayer(pcbnew.F_Fab)
+        add_link(b, n, net, [v.GetPosition() for v in vs])
     for k, v in via_at.items():
         b.Delete(v)
     return n
+
+
+def add_link(b, n, net, where):
+    """Wire link W<n>: a board-only footprint whose pads (at `where`) KiCad treats as joined, the wire on the
+    silkscreen as the shortest tree through them."""
+    fp = pcbnew.FOOTPRINT(b)
+    fp.SetReference('W%d' % n)
+    fp.SetValue('wire')
+    fp.SetFPID(pcbnew.LIB_ID('BenchBoardTH', 'WireLink'))
+    fp.SetAttributes(pcbnew.FP_BOARD_ONLY | pcbnew.FP_EXCLUDE_FROM_BOM | pcbnew.FP_EXCLUDE_FROM_POS_FILES | pcbnew.FP_THROUGH_HOLE)
+    fp.SetDuplicatePadNumbersAreJumpers(True)
+    fp.SetPosition(where[0])
+    b.Add(fp)
+    for w_ in where:
+        pad = pcbnew.PAD(fp)
+        pad.SetNumber('1')
+        pad.SetAttribute(pcbnew.PAD_ATTRIB_PTH)
+        pad.SetShape(pcbnew.F_Cu, pcbnew.PAD_SHAPE_CIRCLE)
+        pad.SetSize(pcbnew.F_Cu, VECTOR2I(mm(LINK_PAD), mm(LINK_PAD)))
+        pad.SetDrillSize(VECTOR2I(mm(LINK_DRILL), mm(LINK_DRILL)))
+        pad.SetLayerSet(pad.PTHMask())
+        pad.SetPosition(w_)
+        pad.SetNet(net)
+        fp.Add(pad)
+    pts_ = [(w_.x, w_.y) for w_ in where]
+    inside, rest = [pts_[0]], pts_[1:]
+    while rest:
+        d, a_, e_ = min((np.hypot(p[0] - q[0], p[1] - q[1]), p, q) for p in inside for q in rest)
+        s = pcbnew.PCB_SHAPE(fp)
+        s.SetShape(pcbnew.SHAPE_T_SEGMENT)
+        s.SetLayer(pcbnew.F_SilkS)
+        s.SetWidth(mm(0.4))
+        s.SetStart(VECTOR2I(int(a_[0]), int(a_[1])))
+        s.SetEnd(VECTOR2I(int(e_[0]), int(e_[1])))
+        fp.Add(s)
+        inside.append(e_)
+        rest.remove(e_)
+    mx = sum(p[0] for p in pts_) / len(pts_)
+    my = sum(p[1] for p in pts_) / len(pts_)
+    r = fp.Reference()
+    r.SetLayer(pcbnew.F_SilkS)
+    r.SetTextSize(VECTOR2I(mm(1.0), mm(1.0)))
+    r.SetTextThickness(mm(0.15))
+    r.SetPosition(VECTOR2I(int(mx), int(my) - mm(1.0)))
+    fp.Value().SetVisible(False)
+    fp.Value().SetLayer(pcbnew.F_Fab)
+    return fp
+
+
+def _geo(b):
+    """Bottom copper and drills as (kind, geometry, net): 'c' circle (x, y, r), 's' segment (x1, y1, x2, y2, half width),
+    'r' rectangle; all in mm on the sheet."""
+    out = []
+    for t in b.GetTracks():
+        if t.GetClass() == 'PCB_VIA':
+            p = t.GetPosition()
+            out.append(('c', (p.x / 1e6, p.y / 1e6, t.GetWidth(pcbnew.B_Cu) / 2e6), t.GetNetname()))
+        elif t.GetLayer() == pcbnew.B_Cu:
+            a, e = t.GetStart(), t.GetEnd()
+            out.append(('s', (a.x / 1e6, a.y / 1e6, e.x / 1e6, e.y / 1e6, t.GetWidth() / 2e6), t.GetNetname()))
+    for fp in b.GetFootprints():
+        for pad in fp.Pads():
+            if not pad.IsOnLayer(pcbnew.B_Cu) and pad.GetDrillSize().x == 0:
+                continue
+            bb = pad.GetBoundingBox()
+            out.append(('r', (bb.GetLeft() / 1e6, bb.GetTop() / 1e6, bb.GetRight() / 1e6, bb.GetBottom() / 1e6), pad.GetNetname()))
+        for g in fp.GraphicalItems():           # the net ties' bridges
+            if g.GetLayer() == pcbnew.B_Cu:
+                bb = g.GetBoundingBox()
+                out.append(('r', (bb.GetLeft() / 1e6, bb.GetTop() / 1e6, bb.GetRight() / 1e6, bb.GetBottom() / 1e6),
+                            fp.Pads()[0].GetNetname()))
+    return out
+
+
+def _clear(items, net, x, y, r, gap=CLEAR):
+    if not (OX + EDGE + 1.0 + r < x < OX + W - EDGE - 1.0 - r and OY + EDGE + 1.0 + r < y < OY + H - EDGE - 1.0 - r):
+        return False
+    if any(np.hypot(x - OX - hx, y - OY - hy) < 3.8 + r for hx, hy in HOLES):
+        return False
+    for kind, g, n in items:
+        if n == net:
+            continue
+        if kind == 'c':
+            if np.hypot(x - g[0], y - g[1]) < r + g[2] + gap:
+                return False
+        elif kind == 's':
+            ax, ay, ex, ey, hw = g
+            dx, dy = ex - ax, ey - ay
+            L = dx * dx + dy * dy
+            u = 0 if L == 0 else max(0, min(1, ((x - ax) * dx + (y - ay) * dy) / L))
+            if np.hypot(x - ax - u * dx, y - ay - u * dy) < r + hw + gap:
+                return False
+        elif g[0] - r - gap < x < g[2] + r + gap and g[1] - r - gap < y < g[3] + r + gap:
+            return False
+    return True
+
+
+def _seg_clear(items, net, ax, ay, ex, ey, hw):
+    n = max(2, int(np.hypot(ex - ax, ey - ay) / 0.1))
+    return all(_clear(items, net, ax + (ex - ax) * k / n, ay + (ey - ay) * k / n, hw) for k in range(n + 1))
+
+
+def close_with_links(b, start):
+    """What the router left open: join each stray piece of a net to the rest with a wire link. Each end gets a link
+    pad (LINK_PAD) on free bottom copper outside every part's outline, tied to the nearest point of its piece by a short
+    straight bottom track; the wire goes across the top."""
+    b.BuildConnectivity()
+    c = b.GetConnectivity()
+    crt = []
+    for fp in b.GetFootprints():
+        fp.BuildCourtyardCaches()
+        o = fp.GetCourtyard(pcbnew.F_CrtYd)
+        for k in range(o.OutlineCount()):
+            bb = o.Outline(k).BBox()
+            crt.append((bb.GetLeft() / 1e6, bb.GetTop() / 1e6, bb.GetRight() / 1e6, bb.GetBottom() / 1e6))
+    n_links = start
+    failed = []
+    for ni in list(b.GetNetInfo().NetsByName().values()):
+        net = ni.GetNetname()
+        if not net or net.startswith('unconnected') or net == 'GND':      # the bottom pour joins GND
+            continue
+        for _ in range(20):
+            b.BuildConnectivity()
+            c = b.GetConnectivity()
+            members = [t for t in b.GetTracks() if t.GetNetname() == net and (t.GetClass() == 'PCB_VIA' or t.GetLayer() == pcbnew.B_Cu)] + \
+                      [p for fp in b.GetFootprints() for p in fp.Pads() if p.GetNetname() == net]
+            clusters, seen = [], set()
+            for m in members:
+                k = m.m_Uuid.AsString()
+                if k in seen:
+                    continue
+                cl = {k: m}
+                for o in c.GetConnectedItems(m):
+                    cl[o.m_Uuid.AsString()] = o
+                seen |= set(cl)
+                clusters.append(list(cl.values()))
+            # pads of one wire link (jumpers) join their clusters
+            if len(clusters) < 2:
+                break
+
+            def pts(cl):
+                out = []
+                for it in cl:
+                    if it.GetClass() in ('PAD', 'PCB_VIA'):
+                        p = it.GetPosition()
+                        out.append((p.x / 1e6, p.y / 1e6))
+                    elif it.GetClass() == 'PCB_TRACK' and it.GetLayer() == pcbnew.B_Cu:
+                        a_, e_ = it.GetStart(), it.GetEnd()
+                        k_ = max(1, int(it.GetLength() / 1e6 / 0.5))
+                        out += [((a_.x + (e_.x - a_.x) * i / k_) / 1e6, (a_.y + (e_.y - a_.y) * i / k_) / 1e6) for i in range(k_ + 1)]
+                return out
+            # merge clusters joined through a wire link's pads (duplicate pad numbers are jumpers)
+            refs = {}
+            for i, cl in enumerate(clusters):
+                for it in cl:
+                    if it.GetClass() == 'PAD' and it.GetParentFootprint().GetReference().startswith('W'):
+                        refs.setdefault(it.GetParentFootprint().GetReference(), set()).add(i)
+            parent = list(range(len(clusters)))
+
+            def find(i):
+                while parent[i] != i:
+                    i = parent[i]
+                return i
+            for s_ in refs.values():
+                s_ = list(s_)
+                for j in s_[1:]:
+                    parent[find(j)] = find(s_[0])
+            groups = {}
+            for i, cl in enumerate(clusters):
+                groups.setdefault(find(i), []).extend(cl)
+            groups = list(groups.values())
+            if len(groups) < 2:
+                break
+            A = pts(groups[0])
+            best = None
+            for g_ in groups[1:]:
+                Bp = pts(g_)
+                d, a_, e_ = min((np.hypot(p[0] - q[0], p[1] - q[1]), p, q) for p in A for q in Bp)
+                if best is None or d < best[0]:
+                    best = (d, a_, e_, Bp)
+            d, a_, e_, Bp = best
+            items = _geo(b)
+            hw = 0.3
+
+            def link_spot(p, toward, others):
+                """A free spot for a link pad near point p (of the net), its track to p clear; nearest to `toward`."""
+                cands = []
+                for r in np.arange(0.0, 12.0, 0.25):
+                    for ang in np.arange(0, 2 * np.pi, np.pi / 16) if r else [0]:
+                        x, y = float(p[0] + r * np.cos(ang)), float(p[1] + r * np.sin(ang))
+                        if any(x1 - 0.2 < x < x2 + 0.2 and y1 - 0.2 < y < y2 + 0.2 for x1, y1, x2, y2 in crt):
+                            continue
+                        if any(np.hypot(x - q[0], y - q[1]) < LINK_PAD + CLEAR for q in others):
+                            continue
+                        if _clear(items, net, x, y, LINK_PAD / 2) and (r == 0 or _seg_clear(items, net, p[0], p[1], x, y, hw)):
+                            cands.append((r + 0.3 * np.hypot(x - toward[0], y - toward[1]), x, y))
+                    if len(cands) > 40:
+                        break
+                return min(cands)[1:] if cands else None
+            ends = None
+            for _, pa, pb in sorted(((np.hypot(p[0] - q[0], p[1] - q[1]), p, q) for p in A for q in Bp))[:400:8]:
+                s1 = link_spot(pa, pb, [])
+                if not s1:
+                    continue
+                s2 = link_spot(pb, s1, [s1])
+                if s2:
+                    ends = (pa, s1, pb, s2)
+                    break
+            if not ends:
+                failed.append(net)
+                break
+            pa, s1, pb, s2 = ends
+            for p0, p1 in ((pa, s1), (pb, s2)):
+                if np.hypot(p0[0] - p1[0], p0[1] - p1[1]) > 0.01:
+                    t = pcbnew.PCB_TRACK(b)
+                    t.SetStart(VECTOR2I(mm(p0[0]), mm(p0[1])))
+                    t.SetEnd(VECTOR2I(mm(p1[0]), mm(p1[1])))
+                    t.SetWidth(mm(hw * 2))
+                    t.SetLayer(pcbnew.B_Cu)
+                    t.SetNet(ni)
+                    b.Add(t)
+            n_links += 1
+            add_link(b, n_links, ni, [VECTOR2I(mm(s1[0]), mm(s1[1])), VECTOR2I(mm(s2[0]), mm(s2[1]))])
+    if failed:
+        print('  no room for a link on', ', '.join(failed))
+    return n_links - start
 
 
 def bottom_pour(b):
@@ -762,6 +942,7 @@ def import_ses(ses):
     rules(b)
     assert pcbnew.ImportSpecctraSES(b, ses)
     n = wire_links(b)
+    n += close_with_links(b, n)
     bottom_pour(b)
     pcbnew.ZONE_FILLER(b).Fill(b.Zones())
     left = unrouted(b)
