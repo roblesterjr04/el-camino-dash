@@ -54,7 +54,7 @@ CAN node from its slot (`0x14 + (slot − 1)`). Firmware: `docs/hardware/lte_car
 
 | Files | |
 | --- | --- |
-| `LTECard.kicad_sch` / `.kicad_pcb` / `.kicad_pro` | The card: 80 × 60 mm, 4 layers, parts on the front (two capacitors on the back). KiCad 10 |
+| `LTECard.kicad_sch` / `.kicad_pcb` / `.kicad_pro` | The card: 80 × 60 mm, 4 layers, parts on the front (two capacitors and the solder jumpers on the back). KiCad 10 |
 | `LTECard_BOM.csv` | Bill of materials |
 | `generate/` | Scripts that produced the files (`gen_sch.py`, `gen_pcb.py`, `drc.py`, `sexp.py`; `refs.json` is written by `gen_sch.py`). Copied from `AudioCarrier/generate/` and adapted. Every footprint is stock KiCad 10, so there is no `gen_footprints.py` or `.pretty` library |
 
@@ -155,8 +155,11 @@ the main board's logic ground. So **the card does not join them**: there is no n
 - **Left edge:** LEDs (under the module), USB-C, RESET / BOOT, the debug header.
 - **Bottom:** the buck by the AUX pins (25–30), the 470 µF under J2's VIN pin, the CAN transceiver and
   the 3.3 V regulator by pins 1–6.
-- **Back:** only the module's 22 µF / 100 nF (C3 / C4), behind its 3V3 pin: there is no room between the module's pads
-  and the edge.
+- **Between the module and J2:** the two level translators (U6 above U7), their A side toward the module's UART pins
+  and their B side toward J2.
+- **Back:** the module's 22 µF / 100 nF (C3 / C4), behind its 3V3 pin (there is no room between the module's pads and
+  the edge), and the three solder jumpers with their legends: JP1 behind the buck, JP2 and JP3 behind the LTE board's
+  area. They are bare pads, so the back still has no parts to assemble. Set them before the card goes in its slot.
 - **Layers:** F signal, In1 solid GND, In2 signal / pours, B signal. 0.2 mm tracks, 0.13 mm clearance, 0.6 / 0.3 mm
   vias (as the audio card). Net classes as on the main board: Power 0.3 mm (GND, +5V, +3V3); Aux 1.0 mm / 0.2 mm
   (AUX12, LTE_V); AuxGnd 0.8 mm / 0.2 mm (AUX_GND); Switch 1.0 mm / 0.2 mm (BUCK_SW).

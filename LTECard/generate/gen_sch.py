@@ -251,7 +251,7 @@ FP_SOT23 = 'Package_TO_SOT_SMD:SOT-23'
 FP_TSSOP16 = 'Package_SO:TSSOP-16_4.4x5mm_P0.65mm'
 FP_JP2_OPEN = 'Jumper:SolderJumper-2_P1.3mm_Open_Pad1.0x1.5mm'
 FP_JP3_OPEN = 'Jumper:SolderJumper-3_P1.3mm_Open_Pad1.0x1.5mm_NumberLabels'
-FP_JP3_B12 = 'Jumper:SolderJumper-3_P1.3mm_Bridged12_Pad1.0x1.5mm'
+FP_JP3_B12 = 'Jumper:SolderJumper-3_P1.3mm_Bridged12_Pad1.0x1.5mm_NumberLabels'
 
 cnt = {}
 

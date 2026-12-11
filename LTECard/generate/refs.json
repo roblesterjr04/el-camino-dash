@@ -205,7 +205,7 @@
   "value": "VIO = 3V3"
  },
  "JP3": {
-  "fp": "Jumper:SolderJumper-3_P1.3mm_Bridged12_Pad1.0x1.5mm",
+  "fp": "Jumper:SolderJumper-3_P1.3mm_Bridged12_Pad1.0x1.5mm_NumberLabels",
   "group": "iface",
   "value": "PWRKEY drive"
  },

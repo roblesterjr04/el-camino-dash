@@ -109,18 +109,24 @@ FIXED = {
     'BULK': (42.8, 37.6, 0, 'F'),        # 470 uF, right under J2's VIN pin (pin 1, bottom)
     'U2': (54.0, 46.5, 0, 'F'),          # CAN transceiver above the header's CAN pins (5 / 6)
     'U3': (66.0, 46.0, 0, 'F'),          # 3.3 V regulator beside the 5 V pins (1 / 2)
+    'U6': (28.0, 11.6, 0, 'F'),          # level translators in the strip between the module's right-hand pins and J2,
+    'U7': (28.0, 20.4, 0, 'F'),          # below the antenna keep-out: A side (3.3 V) toward the module, B side toward J2
+    # the solder jumpers on the back, which has no parts (bare pads, set once on the bench), each with its legend below
+    'JP1': (27.0, 35.6, 0, 'B'),         # LTE_V, by the buck's feedback divider
+    'JP2': (47.0, 11.0, 0, 'B'),         # LTE_VIO = 3.3 V, behind the LTE board's area
+    'JP3': (47.0, 22.0, 0, 'B'),         # PWRKEY drive
     'C3': (4.3, 12.2, 90, 'B'),          # module supply 22 uF + 100 nF on the back, behind its 3V3 pin (2): there is no room
     'C4': (4.3, 8.9, 90, 'B'),           # between the module's left pads and the board edge
 }
 SIDE = {g: 'F' for g in ('port', 'power', 'esp', 'boot', 'usb', 'can', 'led', 'buck', 'lte', 'iface', 'misc')}
 ANCHOR = {'power': ['U3'], 'esp': ['U1'], 'boot': ['U1', 'SW1', 'SW2', 'J5'], 'usb': ['J4', 'U4'], 'can': ['U2'],
-          'led': ['D1', 'D2', 'U1'], 'buck': ['U5', 'L1', 'D3', 'BULK'], 'lte': ['J2', 'BULK', 'U1'], 'iface': ['J2', 'U1'],
+          'led': ['D1', 'D2', 'U1'], 'buck': ['U5', 'L1', 'D3', 'BULK'], 'lte': ['J2', 'BULK', 'U1'], 'iface': ['U6', 'U7', 'J2'],
           'port': ['J1', 'U1']}
 GROUP_ORDER = ['buck', 'esp', 'usb', 'can', 'power', 'boot', 'iface', 'lte', 'led', 'port', 'misc']
 POWER_NETS = {'+5V', '+3V3', '/AUX12', '/LTE_V'}
 GND_NETS = {'GND', '/AUX_GND'}
 BUCK_SMALL = {'/BUCK_BOOT', '/BUCK_RT', '/BUCK_COMP', '/BUCK_CZ', '/BUCK_FB', '/BUCK_EN', '/EN_SRC', '/Q1_G', '/Q2_D', '/BUCK_ON_G', '/FB_38', '/FB_50'}
-KEEP_SILK = {'J1', 'J2', 'J5', 'SW1', 'SW2', 'U1', 'JP1', 'JP2', 'JP3'}
+KEEP_SILK = {'J1', 'J2', 'J5', 'SW1', 'SW2', 'U1'}     # the jumpers' names are in their legends
 HOLES = []                                # a slot card has no mounting holes: the slot and the case hold it
 HOLE_KEEP = 3.3                          # radius kept free of parts around them
 
@@ -257,7 +263,8 @@ def main():
                 pad.SetDrillSize(VECTOR2I(mm(0.3), mm(0.3)))    # the module's ground-pad vias: 0.6 / 0.3 like the rest
         fps[ref] = fp
         g = groups.get(ref, {}).get('group', 'misc')
-        side_of[ref] = FIXED[ref][3] if ref in FIXED else SIDE[g]
+        # the solder jumpers on the back (bare pads, set once on the bench; B has room for their legends)
+        side_of[ref] = FIXED[ref][3] if ref in FIXED else 'B' if ref.startswith('JP') else SIDE[g]
 
     occ = {'F': Occ(), 'B': Occ()}
     for hx, hy in HOLES:
@@ -459,12 +466,14 @@ def main():
         silk(s, tx + 2.3, ty - 2.54 * k, 0.7)
     silk('LTE GATEWAY', 66.0, 38.0, 1.0)
     # the jumpers' settings, beside each (gen_sch.py: JP1 pads 1 A 3.8 V / 3 B 5.0 V, JP3 pads 1 Q3 / 3 U6)
-    for ref, lines_ in (('JP1', ['LTE V: OPEN 3.3', '1-2 3.8  2-3 5.0']), ('JP2', ['VIO=3V3']),
-                        ('JP3', ['PWRKEY 1-2 LOW', '2-3 HIGH'])):
+    # on the back, under each jumper (they are on B: see side_of)
+    for ref, lines_ in (('JP1', ['JP1 LTE V: OPEN 3.3 V', '1-2 3.8 V   2-3 5.0 V', 'NEVER BOTH']),
+                        ('JP2', ['JP2 VIO = 3.3 V']),
+                        ('JP3', ['JP3 PWRKEY', '1-2 PULL LOW (AS MADE)', '2-3 DRIVE HIGH'])):
         bb = fps[ref].GetBoundingBox(False)
-        cx, top = (bb.GetCenter().x / 1e6 - OX), bb.GetTop() / 1e6 - OY
-        for k, ln in enumerate(reversed(lines_)):
-            silk(ln, cx, top - 0.7 - 1.0 * k, 0.7)
+        cx, bot = (bb.GetCenter().x / 1e6 - OX), bb.GetBottom() / 1e6 - OY
+        for k, ln in enumerate(lines_):
+            silk(ln, cx, bot + 0.9 + 1.0 * k, 0.7, pcbnew.B_SilkS)
     silk('AUX GND', (AUX_REGION[0] + AUX_REGION[2]) / 2 - 6, 50.4, 0.7, pcbnew.B_SilkS)
 
     # ------------------------------------------------------------------ outline (the USB-C notch is in its footprint), zones
