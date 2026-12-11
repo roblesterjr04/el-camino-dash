@@ -38,6 +38,7 @@
 #include "BluetoothA2DPSink.h"
 #include "art_variants.h"
 #include "audio_engine.h"
+#include "boot_log.h"
 #include "chimes.h"
 #include "esp_avrc_api.h"
 #include "esp_bt.h"
@@ -840,6 +841,21 @@ static void can_send_chimes_done() {
   }
 }
 
+/** The boot line (boot_log.h) as a LOG line, so the center's console shows why the card last restarted. Once when
+ *  the center is first heard (it may boot after this card), and only when the TX queue holds the whole transfer. */
+static void can_send_boot_log() {
+  static bool s_sent = false;
+  if (s_sent || !s_can.nodeAlive(ELC_CAN_NODE_CENTER, 3000)) return;
+  ElcLogLine l;
+  l.level = boot_log_unplanned() ? ELC_LOG_WARN : ELC_LOG_INFO;
+  boot_log_line(l.text, sizeof(l.text));
+  ElcChWriter w;
+  elc_log_encode(l, w);
+  if (s_can.txFree() < (w.size() + 2 + 6) / 7 + 1) return;  // frames of the transfer, and one place to spare
+  s_sent = s_chan.send(ELC_CH_LOG, w);
+  if (s_sent) Serial.println("boot line sent to the center's log");
+}
+
 /** Now-playing text (on change and every second, so a late listener fills in) and transport (every call). */
 static void can_publish() {
   char text[kMaxTrackLen + 1];
@@ -981,6 +997,11 @@ static void serial_poll() {
     if (!strcmp(word, "phone")) {
       phone_print_status();
       continue;
+    } else if (!strcmp(word, "boot")) {
+      char b[128];
+      boot_log_line(b, sizeof(b));
+      Serial.println(b);
+      continue;
     } else if (!strcmp(word, "audio")) {
       char a[320];
       engine_status(a, sizeof(a));
@@ -1051,7 +1072,7 @@ static void serial_poll() {
     } else {
       Serial.println("Commands: phone | pair [on|off] | confirm yes|no | answer | end | mute [on|off] | vol 0-15 |");
       Serial.println("  connect <n> | disconnect | forget <n> | redial | voice [on|off] | waiting 0|1|2 | route car|phone |");
-      Serial.println("  play | next | prev | chime 2|3|4 [repeat] | chime stop | audio | source bt|radio|off|next");
+      Serial.println("  play | next | prev | chime 2|3|4 [repeat] | chime stop | audio | boot | source bt|radio|off|next");
       Serial.println("  (<n> = the index in `phone`)");
       continue;
     }
@@ -1060,9 +1081,15 @@ static void serial_poll() {
 }
 
 void setup() {
+  boot_log_begin();  // the reset reason and the previous run's record, before anything can change them
   elc_usb_begin();  // Serial at 115200, with the USB CAN link (docs/protocols/usb_link.md)
   delay(200);
   Serial.println(F("esp32_audio_bridge: A2DP sink + AVRCP + hands-free (HFP) + CAN"));
+  {
+    char b[128];
+    boot_log_line(b, sizeof(b));
+    Serial.println(b);
+  }
   Serial.printf("Audio: I2S -> external DAC (BCK=%d WS=%d DOUT=%d), mic ADC DIN=%d MCLK=%d\n", I2S_PIN_BCK, I2S_PIN_WS,
                 I2S_PIN_DATA, I2S_PIN_DIN, I2S_PIN_MCLK);
 
@@ -1162,6 +1189,7 @@ static void volume_loop() {
 }
 
 void loop() {
+  boot_log_tick(millis());
   volume_loop();
 #if AUDIO_BRIDGE_CAN
   // Drain CAN often (the bus carries ~100 sensor frames/s) and keep album art flowing; the rest runs
@@ -1170,6 +1198,7 @@ void loop() {
   s_sink.tick(millis());
   can_publish_phone();
   can_send_chimes_done();
+  can_send_boot_log();
   can_serve_art();
   static uint32_t s_phone_ms = 0;
   if (millis() - s_phone_ms >= 50u) {

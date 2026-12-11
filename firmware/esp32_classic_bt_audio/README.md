@@ -72,6 +72,7 @@ The sources are in [`arduino/sketches/esp32_audio_bridge`](../../arduino/sketche
 | `audio_dsp.{h,cpp}` | `Eq10`, `Resampler`, `Decimator`, `FrameRing`. No Arduino code; host-tested |
 | `chimes.{h,cpp}` | The alert chimes (sounds 2, 3, 4), synthesised. No Arduino code; host-tested |
 | `phone.{h,cpp}` | HFP client, pairing (numeric comparison, pairing window), the paired list in NVS |
+| `boot_log.{h,cpp}` | Why the card last restarted (reset reason, boot and unplanned-restart counts in NVS namespace `boots`, the previous run's uptime and lowest free internal heap in RTC memory): on Serial at boot, on `boot`, and once to the center as a LOG line |
 | `art_variants.{h,cpp}` | Smaller copies of the cover for CAN: a small JPEG and a 48×48 4-bit grey image (JPEGDEC + JPEGENC) |
 
 Here:
@@ -116,7 +117,13 @@ existed), namespace `phones` (the paired list, beside Bluedroid's own bond store
 Serial console (115200; `help`): `phone`, `pair [on|off]`, `confirm yes|no`, `answer`, `end`, `mute [on|off]`,
 `vol 0-15`, `connect <n>`, `disconnect`, `forget <n>`, `redial`, `voice [on|off]`, `waiting 0|1|2`,
 `route car|phone`, `play`, `next`, `prev`, `chime 2|3|4 [repeat]`, `chime stop`, `audio` (the engine and the sink),
-`source bt|radio|off|next`.
+`boot` (why the card last restarted), `source bt|radio|off|next`.
+
+**Restarts.** At boot the card prints a line such as `boot 12: brownout (supply dipped); unplanned 3 of 12; last run
+0:41:07, min heap 18432 B`, and sends it once to the center screen as a LOG line (a warning when the restart was
+unplanned: a brownout, a crash or a watchdog). The center prints it on its serial console as `[log 0x14 Audio card]
+...`. A drop of the phone with no such line was a Bluetooth link loss, not a restart. The previous run's uptime and
+heap come from RTC memory, which a power-up (and possibly a brownout) clears: then the line says `last run not kept`.
 
 ## How it talks to the rest of the system
 
