@@ -32,6 +32,7 @@ assert len(J2_PINS) == 12 and set(J2_PINS) == set(J2_NETS)
 
 SYMDIR = os.environ.get('KICAD_SYMBOLS', next((d for d in ('/Applications/KiCad/KiCad.app/Contents/SharedSupport/symbols',
                                                                '/usr/share/kicad/symbols') if os.path.isdir(d)), ''))
+LEGACY_SYMDIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'tools', 'kicad_symbols')
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'LTECard.kicad_sch')
 NS = uuid.UUID('3f1c2d64-8a7e-4c55-b0e2-6c1a7d2e4b10')
 SHEET = str(uuid.uuid5(NS, 'sheet'))
@@ -88,7 +89,11 @@ def register(lib_id, text):
 
 def stock(lib, name, as_name=None, value=None):
     """A stock symbol; with as_name, a stock symbol (or the parent of one that extends another) under a new id."""
-    txt = grab_symbol(os.path.join(SYMDIR, lib + '.kicad_sym'), name).strip()
+    try:
+        txt = grab_symbol(os.path.join(SYMDIR, lib + '.kicad_sym'), name).strip()
+    except KeyError:
+        # KiCad 10.0.8's library dropped the pin-ordered FETs (Q_PMOS_GSD, ...): use the repo's copy of them
+        txt = grab_symbol(os.path.join(LEGACY_SYMDIR, lib + '_legacy.kicad_sym'), name).strip()
     if as_name is None:
         lib_id = '%s:%s' % (lib, name)
         txt = re.sub(r'^\(symbol "%s"' % re.escape(name), '(symbol "%s"' % lib_id, txt, count=1)
