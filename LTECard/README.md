@@ -148,14 +148,18 @@ the main board's logic ground. So **the card does not join them**: there is no n
 
 ## Status
 
-**Rev B, 2026-12-06: schematic regenerated, PCB NOT yet.** `gen_sch.py` writes the rev B schematic (67 parts: J3, the
+**Rev B, 2026-12-11: schematic and PCB regenerated.** `gen_sch.py` writes the rev B schematic (67 parts: J3, the
 NET resistor and the rev A core board's unused pins gone; J2 is the mini board's header; Q1 / Q2 and four resistors
-switch the buck from GPIO14, because AUX is constant; the AUX-present divider now reads AUX 12 V). `gen_pcb.py` is updated for it
-(J2 in rev A's row A position, its pin labels, the mini board's area) but has not been run: it needs KiCad 10 and
-Freerouting, which the session that made rev B did not have. Run it (see [Regenerating](#regenerating)), then
-`drc.py`, then the fab export; until then **`LTECard.kicad_pcb` and `fab/` are rev A** and must not be ordered. The
-schematic was checked with a netlist script (every label used at least twice, the no-connects as expected), not with
-KiCad's ERC: run ERC in KiCad 10 too. The BOM is rev B.
+switch the buck from GPIO14, because AUX is constant; the AUX-present divider now reads AUX 12 V). ERC in KiCad 10.0.8:
+**no errors**; the warnings are off-grid pins, library-table notices and the generated symbol library. `gen_pcb.py`
+placed and routed it with Freerouting 1.9.0 (659 tracks and vias, no hand edits); DRC with the schematic parity
+check: **0 errors, 0 unconnected**, warnings only (21 silkscreen-past-the-edge, 3 silkscreen overlaps, and 62
+footprint-library notices). `fab/` holds the rev B Gerbers. The BOM is rev B. **Not ordered:** check the mini board
+first (above).
+
+![LTE card rev B, 3D render of the routed PCB](../assets/readme/board_lte.png)
+
+The mini board is not modelled: it sits on foam tape in the labelled area on the right, and its cable lands on J2.
 
 Rev A (below) for the record.
 

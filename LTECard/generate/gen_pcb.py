@@ -871,7 +871,7 @@ def finish(b):
     fixed = 0
     for ni in list(b.GetNetInfo().NetsByName().values()):
         net = ni.GetNetname()
-        if not net or net == 'GND' or net.startswith('unconnected'):
+        if not net or net in GND_NETS or net.startswith('unconnected'):
             continue
         members = [t for t in b.GetTracks() if t.GetNetname() == net] + \
                   [p for fp in b.GetFootprints() for p in fp.Pads() if p.GetNetname() == net]

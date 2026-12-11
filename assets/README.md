@@ -7,6 +7,7 @@ code by `firmware/esp32_p4_ui/src/gauges/`.
 | --- | --- | --- |
 | [`bootscreen/boot3.png`](bootscreen/) | Yes, through generated headers | The boot splash on the round displays |
 | [`bootscreen/boot.png`, `boot2.png`, `boot2.webp`](bootscreen/) | No | Earlier boot splash images |
+| [`readme/`](readme/) | No | Pictures for the top-level README: the gauge faces rendered on a PC by `tools/gauge_preview`, and KiCad 3D renders of the boards |
 | [`gauges/`](gauges/) | No | The original Classic dial art, kept as the design reference for the vector faces. See [`gauges/README.md`](gauges/README.md) |
 
 ## bootscreen/
