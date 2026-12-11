@@ -52,6 +52,7 @@ test/host/run_tests.sh      # codec, channel and alert-manager tests on the Mac 
 | `include/elc_alerts.h`, `src/elc_alerts.cpp` | `ElcAlertManager`: the dash's one alert list (every node's DEFINE + STATE, its own alerts as node `0x01`), chimes on the audio sink (PLAY / STOP), acknowledgement (ACK), "source lost" after 3 s of silence, SUMMARY. Runs on the center |
 | `include/accessory_can.h`, `src/accessory_can.cpp` | Every accessory's UI page (items, values, texts) kept on each screen and on the console; SET and VIEW back to the node. The Accessories page of each menu reads it. `accessory_can_tank_gal()` gives the sensor card's tank size |
 | `include/elc_usb_link.h`, `src/elc_usb_link.cpp` | CAN over the USB serial port: COBS records with CRC between the console text, peer and gateway modes, keepalive timeout 3 s. `elc_usb_begin()` replaces `Serial.begin()`, `elc_usb_available()` / `elc_usb_read()` replace `Serial.available()` / `Serial.read()` |
+| `src/esp32_twai_hal_v1_fix.c` | Classic ESP32 only (the audio card): ESP-IDF v5.5.5's `hal/twai_hal_v1.c` with one change, linked in place of the framework's prebuilt copy. Espressif's lost-TX-interrupt workaround could count one frame as sent twice, and the driver then crashed the card (`assert failed: twai_handle_tx_buffer_frame twai.c:199 (p_twai_obj->tx_msg_count >= 0)`; esp-idf issue #9697). Now only a frame the HAL put in the buffer finishes, once; a late TX interrupt is ignored and counted (`ElcCanStats::stray_tx_intr`). The build stops with `#error` on any other IDF version, so a framework update has to redo the copy. Empty on other chips |
 | `include/elc_sensor_units.h` | Sensor ADC counts to the units the gauges show (fuel %, oil psi, coolant °F from a 100k NTC, charge -100..100) and the sensor flag bits. Header only, shared by `esp32_p4_common` and the console |
 | `test/host/` | `run_tests.sh` builds four test programs with `-fsanitize=address,undefined`: `test_elc_can_codec.cpp`, `test_elc_chan.cpp`, `test_elc_alerts.cpp`, `test_elc_bulk.cpp` (a simulated bus: multicast, loss, refusals, a streaming source, a slow flash, abort). `fw_target_pipe.cpp` is the firmware target on a pipe, for `tools/fw_update.py --test` |
 
@@ -139,6 +140,8 @@ version adds must be ignored by the decoders.
 
 ## Known issues and open items
 
+- `src/esp32_twai_hal_v1_fix.c` is pinned to ESP-IDF v5.5.5 (pioarduino 55.03.312-1). Moving the platform needs a fresh
+  copy of `components/hal/twai_hal_v1.c` with the same change, or proof that Espressif has fixed the late TX interrupt.
 - `can_bus.md` says the audio bridge sends heartbeat flag bit0 = 0. The bridge attaches the channels
   (`arduino/sketches/esp32_audio_bridge/esp32_audio_bridge.ino`), so `ElcCan::heartbeat()` sends bit0 = 1.
 - Some comments are left over from the I2C audio link and the planned console (`elc_can_codec.h`: "same limit as the
