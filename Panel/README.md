@@ -1,5 +1,14 @@
 # Panel
 
+<!-- board renders -->
+<table><tr>
+<td width="50%"><img src="images/render_top.jpg" alt="Panel, top (KiCad 3D render)"></td>
+<td width="50%"><img src="images/render_bottom.jpg" alt="Panel, back (KiCad 3D render)"></td>
+</tr></table>
+
+<sub>KiCad 3D renders of the generated board (top, back), made with <code>kicad-cli pcb render</code>. Parts without a 3D model in KiCad's library (plug-in modules, the screens) are not shown.</sub>
+<!-- board renders -->
+
 All the current boards on **one 4-layer, 1.6 mm panel, 329 × 255.5 mm**, broken apart along mouse-bite tabs
 (0.5 mm holes at 0.8 mm pitch, 5 mm tabs, 2.5 mm mill gaps), with 5 mm rails top and bottom that hold four
 1.152 mm tooling holes, three fiducials on each side, and the panel name.

@@ -1,5 +1,14 @@
 # Audio card
 
+<!-- board renders -->
+<table><tr>
+<td width="50%"><img src="images/render_iso.jpg" alt="AudioCarrier, parts side (KiCad 3D render)"></td>
+<td width="50%"><img src="images/render_top.jpg" alt="AudioCarrier, top (KiCad 3D render)"></td>
+</tr></table>
+
+<sub>KiCad 3D renders of the generated board (parts side, top), made with <code>kicad-cli pcb render</code>. Parts without a 3D model in KiCad's library (plug-in modules, the screens) are not shown.</sub>
+<!-- board renders -->
+
 A **slot card** for the DigiDash rev 2 board: **80 × 60 mm**, standing on edge in a 2×15 slot, its right-angle header
 on the bottom edge and its jacks on the top edge (`docs/hardware/accessory_ports.md`, rev 2 section). It goes in
 **slot 1**: the RCA block is 26.5 mm tall, and slot 1 is the one whose parts side faces off the end of the row. It is

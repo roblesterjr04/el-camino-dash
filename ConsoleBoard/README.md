@@ -1,5 +1,14 @@
 # Console board
 
+<!-- board renders -->
+<table><tr>
+<td width="50%"><img src="images/render_bottom.jpg" alt="ConsoleBoard, parts side (the back) (KiCad 3D render)"></td>
+<td width="50%"><img src="images/render_top.jpg" alt="ConsoleBoard, front: OLED socket and keys (KiCad 3D render)"></td>
+</tr></table>
+
+<sub>KiCad 3D renders of the generated board (parts side (the back), front: OLED socket and keys), made with <code>kicad-cli pcb render</code>. Parts without a 3D model in KiCad's library (plug-in modules, the screens) are not shown.</sub>
+<!-- board renders -->
+
 The console's own board (CAN node `0x13`): a bare **ESP32-S3-WROOM-1-N8** (no dev board) with the parts it needs, a
 female 2 × 8 socket the 100 × 33.5 mm **SSD1322 256 × 64 OLED** module plugs into, **Back** and **View** keys, four yellow LEDs (to match the yellow OLED), and top-entry
 connectors for the **Select** and **Volume** encoders. One 4-wire cable goes to a DigiDash cable port.

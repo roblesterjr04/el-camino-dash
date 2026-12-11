@@ -1,5 +1,13 @@
 # DigiDash main board, rev 1 (superseded)
 
+<!-- board renders -->
+![DigiDash, top (KiCad 3D render)](images/render_top.jpg)
+
+![DigiDash, back (KiCad 3D render)](images/render_bottom.jpg)
+
+<sub>KiCad 3D renders of the generated board (top, back), made with <code>kicad-cli pcb render</code>. Parts without a 3D model in KiCad's library (plug-in modules, the screens) are not shown.</sub>
+<!-- board renders -->
+
 **Status: superseded by [`DigiDash2/`](../DigiDash2/README.md).** Kept as the reference that rev 2 was planned from
 ([`docs/hardware/digidash_rev2_plan.md`](../docs/hardware/digidash_rev2_plan.md), "What rev 1 does badly"). Not on the
 panel. Whether it was ever ordered or built: not stated.

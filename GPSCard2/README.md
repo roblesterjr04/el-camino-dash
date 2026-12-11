@@ -1,5 +1,14 @@
 # GPS card, rev B (through-hole)
 
+<!-- board renders -->
+<table><tr>
+<td width="50%"><img src="images/render_iso.jpg" alt="GPSCard2, parts side (KiCad 3D render)"></td>
+<td width="50%"><img src="images/render_top.jpg" alt="GPSCard2, top (KiCad 3D render)"></td>
+</tr></table>
+
+<sub>KiCad 3D renders of the generated board (parts side, top), made with <code>kicad-cli pcb render</code>. Parts without a 3D model in KiCad's library (plug-in modules, the screens) are not shown.</sub>
+<!-- board renders -->
+
 The hand-assembled version of the [GPS card](../GPSCard/README.md). Same job, same **80 × 60 mm slot card**, same slot
 header (J1, bottom edge), puck connector (J2, top edge) and CAN IDs (`docs/hardware/gps_card.md`). The difference is that
 **every part is through-hole**, so you can solder the whole board yourself:

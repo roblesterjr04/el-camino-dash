@@ -1,5 +1,13 @@
 # Console board, RetroSound knobs
 
+<!-- board renders -->
+![ConsoleBoardRS, parts side (the back) (KiCad 3D render)](images/render_bottom.jpg)
+
+![ConsoleBoardRS, front: OLED socket (KiCad 3D render)](images/render_top.jpg)
+
+<sub>KiCad 3D renders of the generated board (parts side (the back), front: OLED socket), made with <code>kicad-cli pcb render</code>. Parts without a 3D model in KiCad's library (plug-in modules, the screens) are not shown.</sub>
+<!-- board renders -->
+
 A variant of the [console board](../ConsoleBoard/) (CAN node `0x13`) for a housing **111.5 × 38.5 mm outside**, with
 the controls on two **RetroSound 258A-style knobs** (each an encoder with push, inside a ring that pushes left or
 right) on RJ9 (4P4C) cables instead of keys on the board. Same ESP32-S3, the same **SSD1322 256 × 64 OLED** module

@@ -1,5 +1,13 @@
 # DigiDash main board, rev 2
 
+<!-- board renders -->
+![DigiDash2, back: every SMD part and the six card slots (KiCad 3D render)](images/render_bottom.jpg)
+
+![DigiDash2, front: the screen headers (KiCad 3D render)](images/render_top.jpg)
+
+<sub>KiCad 3D renders of the generated board (back: every SMD part and the six card slots, front: the screen headers), made with <code>kicad-cli pcb render</code>. Parts without a 3D model in KiCad's library (plug-in modules, the screens) are not shown.</sub>
+<!-- board renders -->
+
 The dash's main board, redrawn per [`docs/hardware/digidash_rev2_plan.md`](../docs/hardware/digidash_rev2_plan.md):
 
 - all SMD except connectors, every SMD part on the back (single-sided assembly); only the three screen headers are on

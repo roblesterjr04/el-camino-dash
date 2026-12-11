@@ -1,5 +1,13 @@
 # DigiDash main board, rev 3: all through-hole
 
+<!-- board renders -->
+![DigiDash3, back: every part and the six card slots (KiCad 3D render)](images/render_bottom.jpg)
+
+![DigiDash3, front: the screen headers (KiCad 3D render)](images/render_top.jpg)
+
+<sub>KiCad 3D renders of the generated board (back: every part and the six card slots, front: the screen headers), made with <code>kicad-cli pcb render</code>. Parts without a 3D model in KiCad's library (plug-in modules, the screens) are not shown.</sub>
+<!-- board renders -->
+
 Rev 2 ([`DigiDash2/`](../DigiDash2/)) with every SMD part swapped for a through-hole one, so the board needs **no
 assembly service**: order the bare PCB and solder it by hand (about 170 parts, all leaded). Same outline, slot row,
 screen headers, mounting and screen holes and rear connector group as rev 2, so the housing fits both. Started
