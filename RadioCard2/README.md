@@ -1,5 +1,14 @@
 # Radio card, rev B (through-hole)
 
+<!-- board renders -->
+<table><tr>
+<td width="50%"><img src="images/render_iso.jpg" alt="RadioCard2, parts side (KiCad 3D render)"></td>
+<td width="50%"><img src="images/render_top.jpg" alt="RadioCard2, top (KiCad 3D render)"></td>
+</tr></table>
+
+<sub>KiCad 3D renders of the generated board (parts side, top), made with <code>kicad-cli pcb render</code>. Parts without a 3D model in KiCad's library (plug-in modules, the screens) are not shown.</sub>
+<!-- board renders -->
+
 The hand-assembled version of the [radio card](../RadioCard/README.md). Same job, same **80 × 60 mm slot card**, same
 slot use (CAN, the I2S rail's BCK / WS in and RET out) and CAN IDs (`docs/hardware/radio_card.md`). The difference is
 that **every part is through-hole**, so you can solder the whole board yourself, and the tuner is a plug-in module:
