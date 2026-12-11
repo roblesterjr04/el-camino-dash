@@ -1,0 +1,4 @@
+(fp_lib_table
+  (version 7)
+  (lib (name "BenchBoardTH")(type "KiCad")(uri "${KIPRJMOD}/BenchBoardTH.pretty")(options "")(descr "Through-hole bench board footprints"))
+)

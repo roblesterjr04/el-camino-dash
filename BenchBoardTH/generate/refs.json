@@ -1,0 +1,741 @@
+{
+ "#FLG01": {
+  "fp": "",
+  "group": "power",
+  "nets": {
+   "1": "VIN_RAW"
+  },
+  "value": "PWR_FLAG"
+ },
+ "#FLG02": {
+  "fp": "",
+  "group": "power",
+  "nets": {
+   "1": "VIN"
+  },
+  "value": "PWR_FLAG"
+ },
+ "#FLG03": {
+  "fp": "",
+  "group": "power",
+  "nets": {
+   "1": "GND"
+  },
+  "value": "PWR_FLAG"
+ },
+ "C1": {
+  "fp": "Capacitor_THT:CP_Radial_D6.3mm_P2.50mm",
+  "group": "power",
+  "nets": {
+   "1": "VIN",
+   "2": "GND"
+  },
+  "value": "47u"
+ },
+ "C10": {
+  "fp": "Capacitor_THT:C_Disc_D5.0mm_W2.5mm_P5.00mm",
+  "group": "can",
+  "nets": {
+   "1": "+5V",
+   "2": "GND"
+  },
+  "value": "100n"
+ },
+ "C11": {
+  "fp": "Capacitor_THT:C_Disc_D5.0mm_W2.5mm_P5.00mm",
+  "group": "can",
+  "nets": {
+   "1": "+3V3",
+   "2": "GND"
+  },
+  "value": "100n"
+ },
+ "C2": {
+  "fp": "Capacitor_THT:C_Disc_D5.0mm_W2.5mm_P5.00mm",
+  "group": "power",
+  "nets": {
+   "1": "VIN",
+   "2": "GND"
+  },
+  "value": "100n"
+ },
+ "C3": {
+  "fp": "Capacitor_THT:CP_Radial_D6.3mm_P2.50mm",
+  "group": "power",
+  "nets": {
+   "1": "+5V",
+   "2": "GND"
+  },
+  "value": "47u"
+ },
+ "C4": {
+  "fp": "Capacitor_THT:C_Disc_D5.0mm_W2.5mm_P5.00mm",
+  "group": "power",
+  "nets": {
+   "1": "+5V",
+   "2": "GND"
+  },
+  "value": "100n"
+ },
+ "C5": {
+  "fp": "Capacitor_THT:C_Disc_D5.0mm_W2.5mm_P5.00mm",
+  "group": "power",
+  "nets": {
+   "1": "+5V",
+   "2": "GND"
+  },
+  "value": "100n"
+ },
+ "C6": {
+  "fp": "Capacitor_THT:CP_Radial_D6.3mm_P2.50mm",
+  "group": "power",
+  "nets": {
+   "1": "+3V3",
+   "2": "GND"
+  },
+  "value": "47u"
+ },
+ "C7": {
+  "fp": "Capacitor_THT:C_Disc_D5.0mm_W2.5mm_P5.00mm",
+  "group": "power",
+  "nets": {
+   "1": "+3V3",
+   "2": "GND"
+  },
+  "value": "100n"
+ },
+ "C8": {
+  "fp": "Capacitor_THT:CP_Radial_D6.3mm_P2.50mm",
+  "group": "slot",
+  "nets": {
+   "1": "+5V",
+   "2": "GND"
+  },
+  "value": "47u"
+ },
+ "C9": {
+  "fp": "Capacitor_THT:C_Disc_D5.0mm_W2.5mm_P5.00mm",
+  "group": "slot",
+  "nets": {
+   "1": "+3V3",
+   "2": "GND"
+  },
+  "value": "100n"
+ },
+ "D1": {
+  "fp": "Diode_THT:D_DO-201AD_P15.24mm_Horizontal",
+  "group": "power",
+  "nets": {
+   "1": "VIN",
+   "2": "VIN_RAW"
+  },
+  "value": "1N5822"
+ },
+ "D2": {
+  "fp": "LED_THT:LED_D3.0mm",
+  "group": "power",
+  "nets": {
+   "1": "GND",
+   "2": "PWR_LED_A"
+  },
+  "value": "PWR"
+ },
+ "D3": {
+  "fp": "LED_THT:LED_D3.0mm",
+  "group": "ctrl",
+  "nets": {
+   "1": "WAKE_K",
+   "2": "WAKE_A"
+  },
+  "value": "WAKE"
+ },
+ "F1": {
+  "fp": "BenchBoardTH:PTC_Radial_P5.08mm",
+  "group": "slot",
+  "nets": {
+   "1": "+5V",
+   "2": "S1_5V"
+  },
+  "value": "0.5A"
+ },
+ "F2": {
+  "fp": "BenchBoardTH:PTC_Radial_P5.08mm",
+  "group": "slot",
+  "nets": {
+   "1": "SW12V",
+   "2": "S1_12V"
+  },
+  "value": "0.5A"
+ },
+ "F3": {
+  "fp": "BenchBoardTH:PTC_Radial_P5.08mm",
+  "group": "slot",
+  "nets": {
+   "1": "+3V3",
+   "2": "S1_3V3"
+  },
+  "value": "0.1A"
+ },
+ "F4": {
+  "fp": "BenchBoardTH:PTC_Radial_P5.08mm",
+  "group": "slot",
+  "nets": {
+   "1": "VIN",
+   "2": "S1_BATT"
+  },
+  "value": "0.2A"
+ },
+ "F5": {
+  "fp": "BenchBoardTH:PTC_Radial_P5.08mm",
+  "group": "slot",
+  "nets": {
+   "1": "+5V",
+   "2": "S2_5V"
+  },
+  "value": "0.5A"
+ },
+ "F6": {
+  "fp": "BenchBoardTH:PTC_Radial_P5.08mm",
+  "group": "slot",
+  "nets": {
+   "1": "SW12V",
+   "2": "S2_12V"
+  },
+  "value": "0.5A"
+ },
+ "F7": {
+  "fp": "BenchBoardTH:PTC_Radial_P5.08mm",
+  "group": "slot",
+  "nets": {
+   "1": "+3V3",
+   "2": "S2_3V3"
+  },
+  "value": "0.1A"
+ },
+ "F8": {
+  "fp": "BenchBoardTH:PTC_Radial_P5.08mm",
+  "group": "slot",
+  "nets": {
+   "1": "VIN",
+   "2": "S2_BATT"
+  },
+  "value": "0.2A"
+ },
+ "F9": {
+  "fp": "BenchBoardTH:PTC_Radial_P5.08mm",
+  "group": "slot",
+  "nets": {
+   "1": "VIN",
+   "2": "AUX_12V"
+  },
+  "value": "1.5A"
+ },
+ "H1": {
+  "fp": "MountingHole:MountingHole_3.2mm_M3",
+  "group": "misc",
+  "nets": {},
+  "value": "M3"
+ },
+ "H2": {
+  "fp": "MountingHole:MountingHole_3.2mm_M3",
+  "group": "misc",
+  "nets": {},
+  "value": "M3"
+ },
+ "H3": {
+  "fp": "MountingHole:MountingHole_3.2mm_M3",
+  "group": "misc",
+  "nets": {},
+  "value": "M3"
+ },
+ "H4": {
+  "fp": "MountingHole:MountingHole_3.2mm_M3",
+  "group": "misc",
+  "nets": {},
+  "value": "M3"
+ },
+ "J1": {
+  "fp": "TerminalBlock_Phoenix:TerminalBlock_Phoenix_MKDS-1,5-2-5.08_1x02_P5.08mm_Horizontal",
+  "group": "power",
+  "nets": {
+   "1": "VIN_RAW",
+   "2": "GND"
+  },
+  "value": "12V IN"
+ },
+ "J10": {
+  "fp": "Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical",
+  "group": "screen",
+  "nets": {
+   "1": "ROLE_L",
+   "2": "SCR_ROLE",
+   "3": "ROLE_R"
+  },
+  "value": "ROLE"
+ },
+ "J11": {
+  "fp": "Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical",
+  "group": "screen",
+  "nets": {
+   "1": "SENS_IN",
+   "2": "GND"
+  },
+  "value": "SENS"
+ },
+ "J12": {
+  "fp": "Connector_JST:JST_PH_S4B-PH-K_1x04_P2.00mm_Horizontal",
+  "group": "screen",
+  "nets": {
+   "1": "+3V3",
+   "2": "SCR_SER_TX",
+   "3": "SCR_SER_RX",
+   "4": "GND"
+  },
+  "value": "SERIAL"
+ },
+ "J13": {
+  "fp": "Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical",
+  "group": "screen",
+  "nets": {
+   "1": "CL_SCL",
+   "2": "CL_SDA",
+   "3": "GND"
+  },
+  "value": "I2C"
+ },
+ "J14": {
+  "fp": "Connector_PinHeader_2.54mm:PinHeader_1x06_P2.54mm_Vertical",
+  "group": "audio",
+  "nets": {
+   "1": "I2S_BCK",
+   "2": "I2S_WS",
+   "3": "I2S_MIC",
+   "4": "I2S_RET",
+   "5": "I2S_MCLK",
+   "6": "GND"
+  },
+  "value": "I2S"
+ },
+ "J15": {
+  "fp": "Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical",
+  "group": "audio",
+  "nets": {
+   "1": "AUDIO_L",
+   "2": "AUDIO_R",
+   "3": "AUDIO_GND"
+  },
+  "value": "AUDIO"
+ },
+ "J2": {
+  "fp": "Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical",
+  "group": "power",
+  "nets": {
+   "1": "VIN",
+   "2": "SW12V"
+  },
+  "value": "IGN"
+ },
+ "J3": {
+  "fp": "Connector_PinSocket_2.54mm:PinSocket_2x15_P2.54mm_Vertical",
+  "group": "slot",
+  "nets": {
+   "1": "S1_5V",
+   "10": "S1_BATT",
+   "11": "S1_ID",
+   "12": "WAKE",
+   "13": "LAMP_LVL",
+   "14": "REV_LVL",
+   "15": "I2S_BCK",
+   "16": "I2S_WS",
+   "17": "I2S_MIC",
+   "18": "I2S_RET",
+   "19": "GND",
+   "2": "S1_5V",
+   "20": "GND",
+   "21": "AUDIO_L",
+   "22": "AUDIO_R",
+   "23": "AUDIO_GND",
+   "24": "I2S_MCLK",
+   "25": "AUX_12V",
+   "26": "AUX_12V",
+   "27": "AUX_12V",
+   "28": "AUX_GND",
+   "29": "AUX_GND",
+   "3": "GND",
+   "30": "AUX_GND",
+   "4": "GND",
+   "5": "CANH",
+   "6": "CANL",
+   "7": "GND",
+   "8": "S1_12V",
+   "9": "S1_3V3"
+  },
+  "value": "Slot 1"
+ },
+ "J4": {
+  "fp": "Connector_PinSocket_2.54mm:PinSocket_2x15_P2.54mm_Vertical",
+  "group": "slot",
+  "nets": {
+   "1": "S2_5V",
+   "10": "S2_BATT",
+   "11": "S2_ID",
+   "12": "WAKE",
+   "13": "LAMP_LVL",
+   "14": "REV_LVL",
+   "15": "I2S_BCK",
+   "16": "I2S_WS",
+   "17": "I2S_MIC",
+   "18": "I2S_RET",
+   "19": "GND",
+   "2": "S2_5V",
+   "20": "GND",
+   "21": "AUDIO_L",
+   "22": "AUDIO_R",
+   "23": "AUDIO_GND",
+   "24": "I2S_MCLK",
+   "25": "AUX_12V",
+   "26": "AUX_12V",
+   "27": "AUX_12V",
+   "28": "AUX_GND",
+   "29": "AUX_GND",
+   "3": "GND",
+   "30": "AUX_GND",
+   "4": "GND",
+   "5": "CANH",
+   "6": "CANL",
+   "7": "GND",
+   "8": "S2_12V",
+   "9": "S2_3V3"
+  },
+  "value": "Slot 2"
+ },
+ "J5": {
+  "fp": "Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical",
+  "group": "ctrl",
+  "nets": {
+   "1": "+3V3",
+   "2": "LAMP_SW"
+  },
+  "value": "LAMP"
+ },
+ "J6": {
+  "fp": "Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical",
+  "group": "ctrl",
+  "nets": {
+   "1": "+3V3",
+   "2": "REV_SW"
+  },
+  "value": "REV"
+ },
+ "J7": {
+  "fp": "Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical",
+  "group": "can",
+  "nets": {
+   "1": "CANH",
+   "2": "CANL",
+   "3": "GND"
+  },
+  "value": "CAN"
+ },
+ "J8": {
+  "fp": "Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical",
+  "group": "can",
+  "nets": {
+   "1": "CAN_TERM",
+   "2": "CANL"
+  },
+  "value": "TERM"
+ },
+ "J9": {
+  "fp": "Connector_PinHeader_2.54mm:PinHeader_2x20_P2.54mm_Horizontal",
+  "group": "screen",
+  "nets": {
+   "1": "GND",
+   "10": "SCR_CAN_TX",
+   "11": null,
+   "12": "GND",
+   "13": "SCR_ILLUM",
+   "14": "SCR_REV",
+   "15": "GND",
+   "16": null,
+   "17": null,
+   "18": "SCR_CAN_RX",
+   "19": "SCR_SER_RX",
+   "2": null,
+   "20": null,
+   "21": "SCR_SER_TX",
+   "22": "GND",
+   "23": "SCR_3V3",
+   "24": "SCR_ROLE",
+   "25": null,
+   "26": "SCR_SENS_RX",
+   "27": null,
+   "28": "GND",
+   "29": null,
+   "3": "CL_SDA",
+   "30": null,
+   "31": "GND",
+   "32": null,
+   "33": null,
+   "34": null,
+   "35": null,
+   "36": "GND",
+   "37": null,
+   "38": "+5V",
+   "39": null,
+   "4": null,
+   "40": "+5V",
+   "5": null,
+   "6": null,
+   "7": "CL_SCL",
+   "8": "GND",
+   "9": null
+  },
+  "value": "Screen"
+ },
+ "NT1": {
+  "fp": "BenchBoardTH:NetTie-2_THT_P2.54mm_BottomBridge",
+  "group": "slot",
+  "nets": {
+   "1": "GND",
+   "2": "AUX_GND"
+  },
+  "value": "NetTie"
+ },
+ "NT2": {
+  "fp": "BenchBoardTH:NetTie-2_THT_P2.54mm_BottomBridge",
+  "group": "slot",
+  "nets": {
+   "1": "GND",
+   "2": "AUDIO_GND"
+  },
+  "value": "NetTie"
+ },
+ "Q1": {
+  "fp": "Package_TO_SOT_THT:TO-92_Inline_Wide",
+  "group": "ctrl",
+  "nets": {
+   "1": "GND",
+   "2": "WAKE",
+   "3": "WAKE_K"
+  },
+  "value": "2N7000"
+ },
+ "Q2": {
+  "fp": "Package_TO_SOT_THT:TO-92_Inline_Wide",
+  "group": "ctrl",
+  "nets": {
+   "1": "GND",
+   "2": "LAMP_SW",
+   "3": "SCR_ILLUM"
+  },
+  "value": "2N7000"
+ },
+ "Q3": {
+  "fp": "Package_TO_SOT_THT:TO-92_Inline_Wide",
+  "group": "ctrl",
+  "nets": {
+   "1": "GND",
+   "2": "REV_SW",
+   "3": "SCR_REV"
+  },
+  "value": "2N7000"
+ },
+ "R1": {
+  "fp": "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal",
+  "group": "power",
+  "nets": {
+   "1": "+5V",
+   "2": "PWR_LED_A"
+  },
+  "value": "1k"
+ },
+ "R10": {
+  "fp": "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal",
+  "group": "ctrl",
+  "nets": {
+   "1": "REV_SW",
+   "2": "REV_LVL"
+  },
+  "value": "1k"
+ },
+ "R11": {
+  "fp": "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal",
+  "group": "can",
+  "nets": {
+   "1": "CANH",
+   "2": "CAN_TERM"
+  },
+  "value": "120"
+ },
+ "R12": {
+  "fp": "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal",
+  "group": "can",
+  "nets": {
+   "1": "+3V3",
+   "2": "SCR_CAN_TX"
+  },
+  "value": "10k"
+ },
+ "R13": {
+  "fp": "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal",
+  "group": "screen",
+  "nets": {
+   "1": "ROLE_L",
+   "2": "GND"
+  },
+  "value": "1k"
+ },
+ "R14": {
+  "fp": "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal",
+  "group": "screen",
+  "nets": {
+   "1": "ROLE_R",
+   "2": "SCR_3V3"
+  },
+  "value": "1k"
+ },
+ "R15": {
+  "fp": "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal",
+  "group": "screen",
+  "nets": {
+   "1": "SENS_IN",
+   "2": "SCR_SENS_RX"
+  },
+  "value": "10k"
+ },
+ "R16": {
+  "fp": "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal",
+  "group": "screen",
+  "nets": {
+   "1": "SCR_SENS_RX",
+   "2": "GND"
+  },
+  "value": "20k"
+ },
+ "R17": {
+  "fp": "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal",
+  "group": "screen",
+  "nets": {
+   "1": "+3V3",
+   "2": "CL_SCL"
+  },
+  "value": "4.7k"
+ },
+ "R18": {
+  "fp": "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal",
+  "group": "screen",
+  "nets": {
+   "1": "+3V3",
+   "2": "CL_SDA"
+  },
+  "value": "4.7k"
+ },
+ "R2": {
+  "fp": "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal",
+  "group": "power",
+  "nets": {
+   "1": "SW12V",
+   "2": "GND"
+  },
+  "value": "10k"
+ },
+ "R3": {
+  "fp": "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal",
+  "group": "slot",
+  "nets": {
+   "1": "S1_ID",
+   "2": "GND"
+  },
+  "value": "1k"
+ },
+ "R4": {
+  "fp": "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal",
+  "group": "slot",
+  "nets": {
+   "1": "S2_ID",
+   "2": "GND"
+  },
+  "value": "3.3k"
+ },
+ "R5": {
+  "fp": "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal",
+  "group": "ctrl",
+  "nets": {
+   "1": "WAKE",
+   "2": "GND"
+  },
+  "value": "100k"
+ },
+ "R6": {
+  "fp": "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal",
+  "group": "ctrl",
+  "nets": {
+   "1": "+5V",
+   "2": "WAKE_A"
+  },
+  "value": "1k"
+ },
+ "R7": {
+  "fp": "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal",
+  "group": "ctrl",
+  "nets": {
+   "1": "LAMP_SW",
+   "2": "GND"
+  },
+  "value": "100k"
+ },
+ "R8": {
+  "fp": "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal",
+  "group": "ctrl",
+  "nets": {
+   "1": "LAMP_SW",
+   "2": "LAMP_LVL"
+  },
+  "value": "1k"
+ },
+ "R9": {
+  "fp": "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal",
+  "group": "ctrl",
+  "nets": {
+   "1": "REV_SW",
+   "2": "GND"
+  },
+  "value": "100k"
+ },
+ "U1": {
+  "fp": "Converter_DCDC:Converter_DCDC_TRACO_TSR2-xxxx_THT",
+  "group": "power",
+  "nets": {
+   "1": "VIN",
+   "2": "GND",
+   "3": "+5V"
+  },
+  "value": "TSR2-2450"
+ },
+ "U2": {
+  "fp": "Package_TO_SOT_THT:TO-220-3_Vertical",
+  "group": "power",
+  "nets": {
+   "1": "GND",
+   "2": "+3V3",
+   "3": "+5V"
+  },
+  "value": "LD1117V33"
+ },
+ "U3": {
+  "fp": "Package_DIP:DIP-8_W7.62mm",
+  "group": "can",
+  "nets": {
+   "1": "SCR_CAN_TX",
+   "2": "GND",
+   "3": "+5V",
+   "4": "SCR_CAN_RX",
+   "5": "+3V3",
+   "6": "CANL",
+   "7": "CANH",
+   "8": "GND"
+  },
+  "value": "MCP2562-E/P"
+ }
+}
