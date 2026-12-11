@@ -924,6 +924,9 @@ def finish(b):
         items = geo(b)
         main_ = ends(clusters[0])
         for cl in clusters[1:]:
+            # a piece that is only resistor pads (a divider on a power net) carries no current: a thin track will do
+            pads_ = [it for it in cl if it.GetClass() == 'PAD']
+            hw_ = 0.125 if pads_ and all(it.GetParentFootprint().GetReference().startswith('R') for it in pads_) else hw
             pairs = sorted(((np.hypot(a[0] - e[0], a[1] - e[1]), a, e) for a in main_ for e in ends(cl)), key=lambda t: t[0])
             done = False
             for d, a, e in pairs[:60]:
@@ -933,14 +936,14 @@ def finish(b):
                     if lay not in a[2] or lay not in e[2]:
                         continue
                     for path in shapes(a, e):
-                        if all(seg_ok(items, lay, net, *p0, *p1, hw, 0.21) for p0, p1 in zip(path, path[1:])):
+                        if all(seg_ok(items, lay, net, *p0, *p1, hw_, 0.21) for p0, p1 in zip(path, path[1:])):
                             for p0, p1 in zip(path, path[1:]):
                                 if p0 == p1:
                                     continue
                                 t = pcbnew.PCB_TRACK(b)
                                 t.SetStart(VECTOR2I(mm(float(p0[0])), mm(float(p0[1]))))
                                 t.SetEnd(VECTOR2I(mm(float(p1[0])), mm(float(p1[1]))))
-                                t.SetWidth(mm(hw * 2))
+                                t.SetWidth(mm(hw_ * 2))
                                 t.SetLayer(lay)
                                 t.SetNet(ni)
                                 b.Add(t)
@@ -958,21 +961,21 @@ def finish(b):
                                 vx, vy = float(s0[0] + r * np.cos(ang)), float(s0[1] + r * np.sin(ang))
                                 if not all(seg_ok(items, l, net, vx, vy, vx, vy, 0.3, 0.21) for l in CU):
                                     continue
-                                l0 = next((l for l in CU if l in s0[2] and seg_ok(items, l, net, s0[0], s0[1], vx, vy, hw, 0.21)), None)
+                                l0 = next((l for l in CU if l in s0[2] and seg_ok(items, l, net, s0[0], s0[1], vx, vy, hw_, 0.21)), None)
                                 if l0 is None:
                                     continue
                                 for l1 in CU:
                                     if l1 not in s1[2]:
                                         continue
                                     for path in shapes((vx, vy), s1):
-                                        if all(seg_ok(items, l1, net, *p0, *p1, hw, 0.21) for p0, p1 in zip(path, path[1:])):
+                                        if all(seg_ok(items, l1, net, *p0, *p1, hw_, 0.21) for p0, p1 in zip(path, path[1:])):
                                             for lay, (p0, p1) in [(l0, (s0[:2], (vx, vy)))] + [(l1, q) for q in zip(path, path[1:])]:
                                                 if p0 == p1:
                                                     continue
                                                 t = pcbnew.PCB_TRACK(b)
                                                 t.SetStart(VECTOR2I(mm(float(p0[0])), mm(float(p0[1]))))
                                                 t.SetEnd(VECTOR2I(mm(float(p1[0])), mm(float(p1[1]))))
-                                                t.SetWidth(mm(hw * 2))
+                                                t.SetWidth(mm(hw_ * 2))
                                                 t.SetLayer(lay)
                                                 t.SetNet(ni)
                                                 b.Add(t)
