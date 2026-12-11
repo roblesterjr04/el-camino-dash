@@ -1060,6 +1060,13 @@ static void serial_poll() {
                     (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
                     (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024));
 #if AUDIO_BRIDGE_CAN
+      {
+        const ElcCanStats &cs = s_can.stats();
+        Serial.printf("CAN: %s, tx %lu ok, %lu failed, rx %lu, bus-off %lu, TEC %lu, REC %lu, stray TX interrupts %lu\n",
+                      cs.running ? "running" : "not running", (unsigned long)cs.tx_ok, (unsigned long)cs.tx_fail,
+                      (unsigned long)cs.rx, (unsigned long)cs.bus_off, (unsigned long)cs.tec, (unsigned long)cs.rec,
+                      (unsigned long)cs.stray_tx_intr);
+      }
       s_sink.describe(a, sizeof(a));
       Serial.println(a);
 #endif

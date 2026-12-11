@@ -33,6 +33,7 @@ struct ElcCanStats {
   uint32_t bus_off = 0;   // times the controller went bus-off (and was recovered)
   uint32_t tec = 0;       // transmit / receive error counters at the last poll
   uint32_t rec = 0;
+  uint32_t stray_tx_intr = 0;  // classic ESP32: TX interrupts the patched HAL ignored (src/esp32_twai_hal_v1_fix.c)
   bool running = false;    // the CAN controller
 };
 
