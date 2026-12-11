@@ -22,6 +22,7 @@
 #include "ai_pins.h"
 #include "ai_policy.h"
 #include "ai_power.h"
+#include "ai_fan.h"
 #include "ai_session.h"
 #include "ai_ui.h"
 #include "wake_engine.h"
@@ -45,6 +46,8 @@ static ailink::Rx s_rx;
 
 static AiPolicy s_policy;
 static AiPower s_power;
+static AiFan s_fan;
+static uint8_t s_fan_duty = 0;
 static AiPowerIn s_pin;
 
 static AiUi *s_ui;
@@ -54,6 +57,7 @@ static bool s_module_ready = false, s_online_up = false, s_throttled = false;
 static uint32_t s_ping_ms = 0, s_pong_ms = 0;
 static uint8_t s_ping_n = 0;
 static int8_t s_soc_c = 0;
+static uint32_t s_soc_ms = 0;  // when the last PONG (with the SoC temperature) arrived; 0 = none since the buck came on
 static uint8_t s_assistant_state = 0, s_assistant_source = 0;
 static bool s_shutdown_ack = false;
 
@@ -229,6 +233,7 @@ static void handle_frame(const ailink::Frame &f, uint32_t now) {
     case ailink::T_PONG: {
       g.u8();
       s_soc_c = (int8_t)g.u8();
+      s_soc_ms = now ? now : 1;
       g.u8();
       const uint8_t flags = g.u8();
       s_online_up = flags & 1;
@@ -421,6 +426,8 @@ void setup() {
   pinMode(AI_PIN_ATTN, INPUT);
   pinMode(AI_PIN_LED_MODULE, OUTPUT);
   pinMode(AI_PIN_LED_MIC, OUTPUT);
+  ledcAttach(AI_PIN_FAN, AI_FAN_PWM_HZ, 8);  // the fan off (the 100k gate pull-down held it off through reset)
+  ledcWrite(AI_PIN_FAN, 0);
   s_link.setRxBufferSize(8192);
   s_link.begin(kLinkBaud, SERIAL_8N1, AI_PIN_LINK_RX, AI_PIN_LINK_TX);
   s_prefs.begin("ai", false);
@@ -503,7 +510,20 @@ void loop() {
     s_module_ready = false;
     s_pin.hello = false;
     s_pong_ms = 0;
+    s_soc_ms = 0;
     s_shutdown_ack = false;
+  }
+
+  // the heatsink fan: only with the module's 5 V up, following the hotter of the SoC and the card
+  AiFanIn fi;
+  fi.buck_on = po.buck_en;
+  fi.soc_valid = s_soc_ms != 0 && now - s_soc_ms < 3 * 2000UL + 500;
+  fi.soc_c = s_soc_c;
+  fi.card_x10 = s_pin.temp_x10;
+  const uint8_t duty = s_fan.poll(fi, now);
+  if (duty != s_fan_duty) {
+    s_fan_duty = duty;
+    ledcWrite(AI_PIN_FAN, (uint32_t)duty * 255 / 100);
   }
   digitalWrite(AI_PIN_LED_MODULE, s_power.running() ? HIGH : (s_power.state() == AiPowerState::Booting ? (now / 300) & 1 : LOW));
 

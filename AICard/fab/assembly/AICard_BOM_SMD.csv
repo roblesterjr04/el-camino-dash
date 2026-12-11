@@ -1,0 +1,53 @@
+Item #,Designator,Qty,Manufacturer,Mfg Part #,Description / Value,Package/Footprint,Type,Side,LCSC #,Stock (2026-12-10),Your Instructions / Notes
+1,"C1, C13, C14, C15",4,Samsung,CL32B225KCJSNNE,"2.2u 100 V X7R: buck inputs (U3, U5)",1210,SMD,Top,C55151,LCSC 10.6k,"Equivalent OK: same value, package and dielectric, equal or higher voltage/tolerance"
+2,"C2, C3, C25",3,Samsung,CL21A226MAQNNNE,"22u 25 V X5R: module supply, U3 output",0805,SMD,Top,C45783,LCSC 4.3M,"Equivalent OK: same value, package and dielectric, equal or higher voltage/tolerance"
+3,C27,1,Samsung,CL21A106KAYNNNE,10u 25 V X5R: fan supply,0805,SMD,Top,C15850,LCSC 8.8M,"Equivalent OK: same value, package and dielectric, equal or higher voltage/tolerance"
+4,"C4, C6, C7, C8, C10, C11, C12, C17, C23, C24, C26",11,Samsung,CL10B104KB8NNNC,100n 50 V X7R: decoupling,0603,SMD,Top,C1591,LCSC 3.7M,"Equivalent OK: same value, package and dielectric, equal or higher voltage/tolerance"
+5,C5,1,Samsung,CL10A105KB8NNNC,1u 50 V X5R,0603,SMD,Top,C15849,LCSC 15.4M,"Equivalent OK: same value, package and dielectric, equal or higher voltage/tolerance"
+6,C9,1,SamYoung,MVK 16V470 8*10,470u 16 V aluminium electrolytic: bulk at the module 5 V,SMD 8 x 10 mm (CP_Elec_8x10),SMD,Top,C165531,LCSC 2.4k,"Equivalent OK: 470u, 10 V or more, SMD 8 x 10 mm; a low-ESR series is better (Panasonic EEE-FT1A471AP class)"
+7,C16,1,Samsung,CL21B104KCFNNNE,100n 100 V X7R: buck input HF,0805,SMD,Top,C28233,in stock (count not read),"Equivalent OK: same value, package and dielectric, equal or higher voltage/tolerance"
+8,"C18, C19, C20",3,TDK,C3225X5R1A476MT000E,47u 10 V X5R: 5 V buck output,1210,SMD,Top,C76680,LCSC 10.3k,"Equivalent OK: same value, package and dielectric, equal or higher voltage/tolerance"
+9,C21,1,FH,0603B472K500NT,4.7n 50 V X7R: U5 compensation,0603,SMD,Top,C53987,LCSC 1.1M,"Equivalent OK: same value, package and dielectric, equal or higher voltage/tolerance"
+10,C22,1,Samsung,CL10C470JB8NNNC,47p 50 V C0G: U5 compensation,0603,SMD,Top,C1671,LCSC 764k,"Equivalent OK: same value, package and dielectric, equal or higher voltage/tolerance"
+11,D1,1,Lite-On,LTST-C191KGKT,LED green (yellow-green 574 nm): module running,0603,SMD,Top,C125098,LCSC 192k,Any 0603 green LED
+12,D2,1,Lite-On,LTST-C191KFKT,LED orange 611 nm (amber): microphone open,0603,SMD,Top,C160478,LCSC 31.8k,Any 0603 amber / orange LED
+13,D3,1,Diodes Inc,B360B-13-F,Schottky 3 A 60 V: U5 catch diode,SMB (DO-214AA),SMD,Top,C91546,LCSC 32.6k,"Equivalent OK: 3 A or more, 60 V Schottky, SMB"
+14,D4,1,CJ,BZT52C5V1,Zener 5.1 V: EN clamp,SOD-123,SMD,Top,C2117,LCSC 65k,Any BZT52C5V1 SOD-123
+15,D5,1,LRC,LBZT52C12T1G,Zener 12 V: Q3 gate clamp,SOD-123,SMD,Top,C12747,LCSC 29.6k,Any BZT52C12 SOD-123
+16,"D6, D7",2,CJ,1N4148W,Switching diode: latch OR diodes,SOD-123,SMD,Top,C2099,LCSC 288k,Any 1N4148W SOD-123
+17,D9,1,MDD,B5819W SL,Schottky 1 A 40 V: fan flyback,SOD-123,SMD,Top,C8598,LCSC 1.7M,Any B5819W / 1N5819 SOD-123
+18,D8,1,MDD,SS16,Schottky 1 A 60 V: U3 catch diode,SMA (DO-214AC),SMD,Top,C2481,LCSC 142k,Any SS16 SMA
+19,J4,1,GCT,USB4105-GF-A,"USB-C receptacle, USB 2.0, 16 pin, top mount",USB_C_Receptacle_GCT_USB4105-xx-A_16P,SMD,Top,C3020560,LCSC 1.2k,Must be USB4105-GF-A (the footprint is for it)
+20,J5,1,CJT,A1251WR-S-2P,Fan connector: 1.25 mm 2-pin right angle SMD (PicoBlade / MX1.25),Molex_PicoBlade_53261-0271_1x02-1MP_P1.25mm_Horizontal,SMD,Top,C225111,LCSC 69k,Equivalent OK: Molex 53261-0271 (the footprint is for it) or any MX1.25 2P right-angle SMD with the same land pattern
+21,L1,1,Sunltech,SLO0630H6R8MTT,"6.8 uH shielded, 4.5 A / 8 A, 45 mOhm: U5 inductor",SMD 7.3 x 6.6 mm,SMD,Top,C207841,LCSC 1.4k,"Replaces Bourns SRP7028A-6R8M (not stocked at LCSC). Alternate: TAI-TECH TMPC0605H-6R8MG-D (C357212). Any 6.8 uH 7.3 x 6.6 mm, Isat >= 5 A, Irms >= 3 A"
+22,L2,1,Bourns,SRN4018-6R8M,"6.8 uH 1.5 A, 4 x 4 mm: U3 inductor",SMD 4 x 4 mm,SMD,Top,C2044369,LCSC 968,"Equivalent OK: 6.8 uH, 4 x 4 mm, Isat >= 1 A"
+23,"Q1, Q3",2,Diodes Inc,DMP6350S-7,P-MOSFET -60 V 1.5 A,SOT-23,SMD,Top,C155308,LCSC 6.5k,60 V P-channel only; pin-compatible equal OK
+24,Q2,1,CJ,2N7002,N-MOSFET 60 V,SOT-23,SMD,Top,C8545,LCSC 5.0M,Any 2N7002
+25,Q5,1,Alpha & Omega,AO3400A,N-MOSFET 30 V 5.7 A logic level: fan switch,SOT-23,SMD,Top,C20917,LCSC 811k,Any AO3400A
+26,Q4,1,Diodes Inc,BSS138-7-F,N-MOSFET 50 V logic level (Vth <= 1.5 V),SOT-23,SMD,Top,C40912,LCSC 383k,Any BSS138
+27,"R1, R2, R3, R24, R43",5,UNI-ROYAL,0603WAF1002T5E,10k 1 %,0603,SMD,Top,C25804,not checked (common stock part),"Equivalent OK: same value and package, 1 % or better"
+28,"R4, R5",2,UNI-ROYAL,0603WAF5101T5E,5.1k 1 %: USB-C CC pull-downs,0603,SMD,Top,C23186,LCSC 14.3M,"Equivalent OK: same value and package, 1 % or better"
+29,"R6, R7, R8, R14, R15, R16, R18, R20, R30, R44",10,UNI-ROYAL,0603WAF1001T5E,1k 1 %,0603,SMD,Top,C21190,LCSC 36M,"Equivalent OK: same value and package, 1 % or better"
+30,"R9, R10, R11",3,UNI-ROYAL,0603WAF1000T5E,100R 1 %,0603,SMD,Top,C22775,not checked (common stock part),"Equivalent OK: same value and package, 1 % or better"
+31,"R12, R17, R19, R21, R31, R35, R37, R39, R45",9,UNI-ROYAL,0603WAF1003T5E,100k 1 %,0603,SMD,Top,C25803,in stock (Basic part),"Equivalent OK: same value and package, 1 % or better"
+32,R13,1,UNI-ROYAL,0603WAF330JT5E,33R 1 %: RET damping,0603,SMD,Top,C23140,not checked (common stock part),"Equivalent OK: same value and package, 1 % or better"
+33,R22,1,UNI-ROYAL,0603WAF1004T5E,1M 1 %: AUX sense divider,0603,SMD,Top,C22935,not checked (common stock part),"Equivalent OK: same value and package, 1 % or better"
+34,"R23, R40",2,UNI-ROYAL,0603WAF2203T5E,220k 1 %,0603,SMD,Top,C22961,not checked (common stock part),"Equivalent OK: same value and package, 1 % or better"
+35,R25,1,UNI-ROYAL,0603WAF2433T5E,243k 1 %: U5 RT (400 kHz),0603,SMD,Top,C23351,LCSC 32.4k,"Equivalent OK: same value and package, 1 % or better"
+36,R26,1,UNI-ROYAL,0603WAF4423T5E,442k 1 %: U5 EN divider top,0603,SMD,Top,C23175,LCSC 9.8k (listed as pre-order: check),"Equivalent OK: 442k 1 % 0603 (e.g. Ralec RTT034423FTP, C103646)"
+37,R27,1,UNI-ROYAL,0603WAF9092T5E,90.9k 1 %: U5 EN divider bottom,0603,SMD,Top,C23129,LCSC 114k,"Equivalent OK: same value and package, 1 % or better"
+38,"R28, R29, R41",3,UNI-ROYAL,0603WAF4702T5E,47k 1 %,0603,SMD,Top,C25819,not checked (common stock part),"Equivalent OK: same value and package, 1 % or better"
+39,R32,1,UNI-ROYAL,0603WAF5362T5E,53.6k 1 %: U5 feedback top,0603,SMD,Top,C23074,LCSC 98k,"Equivalent OK: same value and package, 1 % or better"
+40,R33,1,UNI-ROYAL,0603WAF1022T5E,10.2k 1 %: U5 feedback bottom,0603,SMD,Top,C22772,LCSC 255k,"Equivalent OK: same value and package, 1 % or better"
+41,R34,1,UNI-ROYAL,0603WAF1692T5E,16.9k 1 %: U5 compensation,0603,SMD,Top,C25954,LCSC 64k,"Equivalent OK: same value and package, 1 % or better"
+42,R36,1,UNI-ROYAL,0603WAF2202T5E,22k 1 %,0603,SMD,Top,C31850,not checked (common stock part),"Equivalent OK: same value and package, 1 % or better"
+43,R42,1,UNI-ROYAL,0603WAF3322T5E,33.2k 1 %: U3 feedback top (3.30 V),0603,SMD,Top,C23003,LCSC 180k,"Equivalent OK: same value and package, 1 % or better"
+44,R38,1,UNI-ROYAL,0603WAF1503T5E,150k 1 %,0603,SMD,Top,C22807,not checked (common stock part),"Equivalent OK: same value and package, 1 % or better"
+45,RT1,1,Murata,NCP18XH103F03RB,"NTC 10k 1 %, B25/50 = 3380 K",0603,SMD,Top,C13564,LCSC 324k,Must be B = 3380 (the firmware uses 3380) or tell us the B value
+46,"SW1, SW2",2,G-Switch,GT-TC048B-H025-L1,"Tact switch 4.2 x 3.2 mm SMT (RESET, BOOT)","SW_SPST_PTS810 (4.2 x 3.2 mm, 4 pads)",SMD,Top,C778165,LCSC 6.4k,"Replaces C&K PTS810 SJM 250 SMTR LFS (same 4.2 x 3.2 mm size): check the pads against the PTS810 footprint, or fit the PTS810"
+47,U1,1,Espressif,ESP32-S3-WROOM-1U-N16R8,"ESP32-S3 module, 16 MB flash, 8 MB PSRAM, IPEX antenna",ESP32-S3-WROOM-1U,SMD,Top,C3013946,LCSC 13.0k,"Must be the -1U-N16R8 (IPEX, 8 MB PSRAM)"
+48,U2,1,Microchip,MCP2562-E/SN,"CAN FD transceiver, VIO 3.3 V",SOIC-8,SMD,Top,C53609,LCSC 1.3k,"Equivalent OK: NXP TJA1051T/3/1J (C38695), pin-compatible"
+49,U3,1,Texas Instruments,LMR16006YDDCR,"Buck 4-60 V in, 0.6 A, 2.1 MHz, adjustable (R42 / R43 set 3.30 V)",SOT-23-6,SMD,Top,C290195,LCSC 14.9k,Must be the adjustable LMR16006Y (2.1 MHz: L2 is sized for it). LMR16006YQDDCRQ1 (automotive) also OK. Not the 0.5 MHz LMR16006X
+50,U4,1,STMicroelectronics,USBLC6-2SC6,USB ESD protection,SOT-23-6,SMD,Top,C2827654,LCSC 211k (2026-11-16),Any USBLC6-2SC6
+51,U5,1,Texas Instruments,TPS54560BDDAR,"5 A step-down, 4.5-60 V in",SO-8 PowerPAD,SMD,Top,C1850354,LCSC 21.6k,TI only (not a clone): the loop is tuned for it
+52,U6,1,Nexperia,"74LVC125APW,118","Quad buffer, 3-state",TSSOP-14,SMD,Top,C6059,LCSC 21k (2026-11-16),Any 74LVC125 TSSOP-14

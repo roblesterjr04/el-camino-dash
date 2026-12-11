@@ -110,7 +110,7 @@ These are the numbers a designer should plan around, **not measured results**. T
 
 | Rail | From | Load | Notes |
 | --- | --- | --- | --- |
-| ESP32-S3 side, 3.3 V | slot **constant 12 V** (pin 10, 0.2 A PTC) → power latch (Q3 / Q4) → LMR16006 buck, 3.3 V 0.6 A | ≈ 0.15 A at 3.3 V (≈ 50 mA from 12 V), radio unused | On with the key; held on after key-off by the ESP32 (HOLD) until the module is down; then fully off (leakage only) |
+| ESP32-S3 side, 3.3 V | slot **constant 12 V** (pin 10, 0.2 A PTC) → power latch (Q3 / Q4) → LMR16006Y buck (adjustable, set to 3.30 V), 3.3 V 0.6 A | ≈ 0.15 A at 3.3 V (≈ 50 mA from 12 V), radio unused | On with the key; held on after key-off by the ESP32 (HOLD) until the module is down; then fully off (leakage only) |
 | CAN transceiver (VDD) | slot +5 V (pins 1 / 2) | a few mA | Only while the dash is up. Its VIO side is on the card's 3.3 V |
 | Compute module | **AUX 12 V** (pins 25–27, return 28–30) → TPS54560B buck → 5 V, 5 A | 1–1.5 A typical, 3 A peak | Enabled by the ESP32 only. Same buck as the LTE card (`LTECard/`), with an ESP32-controlled enable |
 | Bulk | 470 µF at the module's 5 V, 3 × 47 µF at the buck | | A burst of CPU load must not sag the 5 V |
@@ -151,9 +151,13 @@ milliseconds, enough for the ESP32 to end the session; they are not a ride-throu
 
 ## Thermal
 
-A 4 W SoC in a closed dash with a plastic case and no fan:
+A 4 W SoC in a closed dash with a plastic case:
 
-- Heatsink on the module's SoC (parts side, up to 20 mm tall, so a 6–10 mm sink fits). No fan.
+- Heatsink on the module's SoC with a small 5 V blower (rev B: the fan header J5, 1.25 mm 2-pin, on the card's right edge).
+  The fan runs from the module's own 5 V, switched low-side by Q5 (AO3400A) from GPIO38 at 25 kHz, so it can only run
+  while the module is powered. The ESP32 drives it from the hotter of the SoC (PONG) and the card's NTC: off below 44 °C,
+  on at 50 °C at 35 %, rising to 100 % at 70 °C, 100 % for 0.5 s at every start, 60 % while the SoC's temperature is
+  unknown (booting, link down). The heatsink's height decides the socket height (README, pre-order checks).
 - An NTC on the card (beside the module) is read by the ESP32 (ADC); the module reports its own SoC temperature over the link.
 - **Throttle in two steps:** at 70 °C the module is told to cap the model's threads (the agent halves them); at 80 °C
   the ESP32 sends SHUTDOWN and the card goes to OFF; it restarts when under 65 °C. The deterministic intents and the

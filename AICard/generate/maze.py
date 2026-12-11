@@ -2,7 +2,8 @@
 """Single-net maze router on a 0.1 mm grid, two layers: finishes what Freerouting leaves on the two-layer board (2026-12-09).
 Usage (KiCad python, run from AICard/generate):
    maze.py NET REF-PAD [--to REF-PAD | --to-main]   (--to-main: to the net's main pour)
-Plain GND stitching vias (no track on them) do not block a non-GND route; the ones it passes too close to are deleted."""
+Plain GND stitching vias (no track on them) do not block a non-GND route; the ones it passes too close to are deleted.
+MZ_IGNORE=net,net: those nets' tracks are not obstacles (lift them: delete what the new route crosses and re-route them)."""
 import sys, heapq, math, numpy as np, pcbnew
 args=sys.argv[1:]; sys.argv=[sys.argv[0]]; sys.path.insert(0,'.')
 import gen_pcb as G
@@ -33,9 +34,10 @@ removable=[]
 tracked=set()
 for t in b.GetTracks():
     if t.GetClass()!='PCB_VIA': tracked|={(t.GetStart().x,t.GetStart().y),(t.GetEnd().x,t.GetEnd().y)}
+IGNORE=set(filter(None,os.environ.get('MZ_IGNORE','').split(',')))   # nets whose tracks are lifted: re-route them after
 for t in b.GetTracks():
     n=t.GetNetname()
-    if n==NET: continue
+    if n==NET or n in IGNORE: continue
     if t.GetClass()=='PCB_VIA':
         p=t.GetPosition(); x,y=p.x/1e6,p.y/1e6; r=G.via_width(t)/2e6
         if NET!='GND' and n=='GND' and (p.x,p.y) not in tracked:

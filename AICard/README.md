@@ -15,10 +15,12 @@ It goes in **any slot**. On it:
 - a **self-latching power switch** (Q3 DMP6350S P-FET, Q4 BSS138) from the slot's **constant 12 V** (pin 10), turned on by
   the key (switched 12 V, pin 8) or held on by the ESP32 (HOLD, GPIO18) until the module has shut down; off, the card draws
   only leakage
-- an **LMR16006** 3.3 V buck (4–60 V in, 0.6 A) after the latch, for the ESP32 side, and an **MCP2562** CAN transceiver
+- an **LMR16006Y** 3.3 V buck (adjustable, set by 33.2k / 10k; 4–60 V in, 0.6 A, 2.1 MHz) after the latch, for the ESP32 side, and an **MCP2562** CAN transceiver
   (VDD from the slot's 5 V, VIO 3.3 V)
 - **USB-C** (left edge) to the ESP32-S3's native USB, **BOOT** and **RESET** buttons, a **debug serial** header, two LEDs
   (module running, microphone open) and a **10k NTC** read by the ESP32
+- a **fan header** (J5, 1.25 mm 2-pin, right edge) for the module heatsink's 5 V blower, PWM from the ESP32 (GPIO38)
+  through a low-side AO3400A on the module's 5 V, so it only runs while the module is powered
 
 CAN node from its slot (`0x14 + (slot − 1)`), product `0x0007`. Firmware: `firmware/ai_card/`.
 
@@ -57,7 +59,7 @@ AUX GND  (pins 28-30) ─────── all of the buck's grounds ─┘    
 AUX 12 V ─ 1M / 220k ─ GPIO5 (AUX present: the buck's INPUT; its output is off until the firmware has seen this)
 Enable:  AUX12 ─ Q1 (P-FET) ─ 442k / 90.9k divider (starts at ~6.5 V, 5.1 V zener) ─ buck EN
          Q1 gate: 47k to AUX12, 47k to Q2; Q2 (N-FET) gate: GPIO11 through 1k, 100k pull-down. ESP32 off / in reset / unpowered = buck off
-Constant 12 V (pin 10) ─ Q3 (DMP6350S, gate 100k to source, 12 V zener) ─ LATCH12 ─ LMR16006 (6.8 µH, SS16) ─ +3V3 ─ ESP32-S3,
+Constant 12 V (pin 10) ─ Q3 (DMP6350S, gate 100k to source, 12 V zener) ─ LATCH12 ─ LMR16006Y (6.8 µH, SS16, FB 33.2k / 10k) ─ +3V3 ─ ESP32-S3,
          MCP2562 VIO, 74LVC125, thermistor divider
          Q3 gate ─ 22k ─ Q4 (BSS138) drain; Q4 gate (100k pull-down) ◄─ 1N4148W ◄─ 150k ◄─ key (switched 12 V, pin 8)
                                                                   ◄─ 1N4148W ◄─ HOLD (GPIO18, 100k pull-down)
@@ -69,6 +71,8 @@ I2S rail (slave): slot 15 BCK ─ 100 R ─ GPIO6   16 WS ─ 100 R ─ GPIO7   
          GPIO16 (RET data) ─► 74LVC125 gate 1 (/OE = GPIO17, 100k pull-up: off at power-up) ─ 33 R ─► slot 18 RET
 CAN: GPIO9 TX / GPIO10 RX ── MCP2562 (VDD 5 V, VIO 3.3 V, STBY low, no termination) ── slot pins 5 / 6
 Slot ID (pin 11): 10k to 3.3 V here, the slot's resistor to GND on the main board ──► GPIO4 (ADC1)
+Fan: MOD_5V ─ J5 pin 1 (fan +) · J5 pin 2 ─ Q5 (AO3400A) ─ AUX_GND; Q5 gate ◄─ 1k ◄─ GPIO38 (25 kHz PWM), 100k to AUX_GND;
+         B5819W across the fan, 10 µF at J5
 USB-C D+ / D- ── USBLC6-2SC6 ── GPIO20 / GPIO19 (native USB); CC1 / CC2 5.1k to GND; VBUS only to the clamp
 ```
 
@@ -85,6 +89,7 @@ USB-C D+ / D- ── USBLC6-2SC6 ── GPIO20 / GPIO19 (native USB); CC1 / CC2 
 | 6 / 7 / 15 | rail BCK / WS / MIC in | 19 / 20 | USB D− / D+ |
 | 16 / 17 | RET data out / RET buffer enable (low = drive) | 43 / 44 | TXD0 / RXD0, debug serial J3 |
 | 0 | BOOT button (strap) | EN | RESET button, 10k / 1 µF |
+| 38 | FAN (Q5 gate through 1k, 25 kHz PWM) | 39, 40, 47, 48 | spare |
 
 Not used: the strapping pins GPIO3, 45, 46 (and GPIO0 except for BOOT), the flash and octal-PSRAM pins GPIO26–37, GPIO38–40, 47, 48.
 `firmware/ai_card/src/ai_pins.h` repeats this table; keep them in step.
@@ -117,6 +122,7 @@ powered without the main board needs AUX GND and GND joined at the supply.
 | J2 | Compute module, 2 × 20 female, 8.5 mm | Raspberry Pi 40-pin map: 5 V on 2 / 4, GND on 6 / 9 / 14 / 20 / 25 / 30 / 34 / 39, UART 8 / 10, ALIVE 29, SHUTDOWN_REQ 31, ATTN 33 |
 | J3 | debug serial, 1 × 3 right angle, left edge | 1 GND, 2 TX0 (to the adapter's RX), 3 RX0. 3.3 V logic, not a supply |
 | J4 | USB-C (GCT USB4105, horizontal), left edge | native USB: flash and serial console. The card is powered from the slot |
+| J5 | fan, 1.25 mm 2-pin right angle SMD (PicoBlade / MX1.25 compatible), right edge | 1 +5 V (red), 2 switched return (black). The plug type was judged from a photo: measure the fan's plug pitch before ordering |
 | SW1 / SW2 | RESET / BOOT, top edge | Flash: hold BOOT, tap RESET (only needed if the USB-JTAG is not answering) |
 | H1 / H2 | M2.5 holes for the module's standoffs | provisional positions |
 
@@ -128,6 +134,7 @@ powered without the main board needs AUX GND and GND joined at the supply.
 - **Middle:** the module's socket across the card (pin 1 at the left); the module hangs over the upper half of the card,
   8.5 mm up. **Under it** (all lower than 7 mm): the ESP32-S3-1U at the left, the buttons and thermistor, LEDs, resistors.
 - **Left edge:** LEDs, USB-C (plug facing out), the debug header (pins out of the edge). **Top edge:** RESET / BOOT.
+  **Right edge:** the fan header J5 and its switch (Q5, D9, C27, R44, R45), outside the module's shadow.
 - **Bottom:** the buck by the AUX pins (25–30), the 470 µF beside it (10 mm tall, so outside the module's shadow), the RET
   buffer by the rail pins (15–18), the CAN transceiver and the 3.3 V regulator by pins 1–6.
 - **Back:** nothing (it faces the next card; the 2.5 mm allowance is not used).
@@ -141,6 +148,12 @@ powered without the main board needs AUX GND and GND joined at the supply.
 ## Status
 
 **Rev B (2026-12-09): power latch, two layers.** Not ordered.
+- **2026-12-10 changes (hand edits to the routed board, mirrored in the generators):** U3 → adjustable LMR16006YDDCR with
+  R42 / R43 (the divider sits about 4 mm from U3, below-right of L2); a **heatsink fan header J5** on the right edge
+  (1.25 mm 2-pin, PicoBlade / MX1.25: measure your fan's plug) switched low-side by Q5 (AO3400A) on AUX_GND from MOD_5V,
+  with D9 flyback and C27, gate from GPIO38 at 25 kHz through R44 / R45. GPIO38 was fenced in, so /IGN_SENSE was lifted and
+  re-routed (now 16 mm, 2 vias; `maze.py` takes `MZ_IGNORE=net,...` for this). MOD_5V to the fan comes from L1 (40 mm).
+  DRC: 0 errors, 0 unconnected (warnings: silk, J5's silk clipped at the edge, 2 library mismatches). Fab files re-exported.
 - **Schematic** (103 parts): the latch (Q3, Q4, D5–D7, R35–R41, C23), the LMR16006 3.3 V buck (U3, L2, D8, C24–C26) in place of
   the AP7361C, slot pins 8 and 10 used, HOLD on GPIO18, the key on GPIO2, LED_MIC moved to GPIO21, the AUX sense now 1M / 220k
   (lower key-off drain). ERC (KiCad 10.0.2): 0 errors (487 warnings: endpoints off grid, library notes). BOM regenerated.
@@ -197,7 +210,7 @@ What has **not** been checked, and what to do about it before ordering:
   1.5 Mbaud): either turn the console off in the module's image or move the link to another UART. Confirm on the module.
 - **Slot numbering was fixed on the main board on 2026-10-19** (`accessory_ports.md`, Numbering). The card side did not change
   and J1 is placed as on the audio and LTE cards, so this card should mate; confirm in KiCad's 3D viewer with DigiDash2.
-- **No PCBWay BOM yet** (`fab/pcbway/`, as on the other cards). Every part is SMD except J1–J3, which PCBWay can fit too.
+- **PCBWay BOM: `fab/AICard_BOM_PCBWay.csv`** (2026-12-10), with LCSC numbers and stock from JLC's parts search. J1–J3 are DNP (we fit them by hand); `tools/smd_only.py AICard` writes the SMD-only files in `fab/assembly/`. SMD parts are about $14.50 at LCSC 1-off prices (99 parts; U1 $5.31). U3 is now the adjustable **LMR16006YDDCR** (C290195, in stock; the fixed-3.3 V LMR16006YQ3 had none) with R42 / R43 (33.2k / 10k) setting 3.30 V. L1 is Sunltech SLO0630H6R8MTT (the Bourns SRP7028A-6R8M isn't stocked), and SW1/SW2 are G-Switch 4.2 × 3.2 mm parts (check their pads). RT1 is B = 3380 K and the firmware uses 3380 (it used to assume 3950).
 - **Pin 1 of J1** against the main board's slot, and the USB-C and debug header against the case, in KiCad's 3D viewer.
 
 ## Regenerating

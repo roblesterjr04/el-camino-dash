@@ -29,7 +29,7 @@ pio run -e ai-card-keyonly             # bring-up build: press-to-talk only (no 
 
 ## Status
 
-- **Tested (host): everything in `ai_*.cpp`** (1,783 checks): framing against the agent's Python, the resampler (tone level,
+- **Tested (host): everything in `ai_*.cpp`** (1,801 checks): framing against the agent's Python, the fan curve (`ai_fan.cpp`: off with the buck, 35–100 % from 50 to 70 °C SoC with hysteresis, 500 ms kick-start), the resampler (tone level,
   alias rejection, chunk independence), the allow-list, every power-sequencer path (the HOLD latch included), every session
   path, the menu page.
 - **Built, not run: `main.cpp` and `wake_engine.cpp`.** Both environments compile (2026-12-09, after fixing an overlap in

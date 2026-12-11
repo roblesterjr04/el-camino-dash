@@ -7,6 +7,7 @@
 
 #include "ai_audio.h"
 #include "ai_commands.h"
+#include "ai_fan.h"
 #include "ai_link.h"
 #include "ai_policy.h"
 #include "ai_power.h"
@@ -379,6 +380,49 @@ static void test_ntc() {
   CHECK(ai_ntc_temp_x10(0, 3300, 10000, 10000, 3950) < 0 && ai_ntc_temp_x10(3300, 3300, 10000, 10000, 3950) > 1000);
 }
 
+// ------------------------------------------------------------------------------------------------------ fan
+static void test_fan() {
+  puts("fan");
+  AiFan f;
+  AiFanIn in;
+  CHECK(f.poll(in, 0) == 0);                       // buck off: no power to the fan, ask for nothing
+  in.buck_on = true;                               // booting: no SoC temperature yet -> the blind duty, kicked first
+  CHECK(f.poll(in, 1000) == 100);
+  CHECK(f.poll(in, 1499) == 100);
+  CHECK(f.poll(in, 1500) == AiFan::kBlindDuty);
+  in.soc_valid = true;
+  in.soc_c = 40;
+  in.card_x10 = 300;
+  CHECK(f.poll(in, 2000) == 0 && !f.spinning());   // cool: off
+  in.soc_c = 49;
+  CHECK(f.poll(in, 2100) == 0);                    // under the start point
+  in.soc_c = 50;
+  CHECK(f.poll(in, 2200) == 100);                  // starts: kick
+  CHECK(f.poll(in, 2700) == AiFan::kMinDuty);      // then the minimum
+  in.soc_c = 46;
+  CHECK(f.poll(in, 2800) == AiFan::kMinDuty);      // hysteresis: still on above kOffC
+  in.soc_c = 43;
+  CHECK(f.poll(in, 2900) == 0);                    // below kOffC: off
+  in.soc_c = 60;
+  f.poll(in, 3000);
+  const uint8_t mid = f.poll(in, 4000);
+  CHECK(mid > AiFan::kMinDuty && mid < 100);       // proportional between kOnC and kFullC
+  in.soc_c = 75;
+  CHECK(f.poll(in, 4100) == 100);
+  in.soc_c = 30;                                   // the card itself hot: it counts too
+  in.card_x10 = 720;
+  CHECK(f.poll(in, 4200) == 100);
+  in.soc_valid = false;
+  in.card_x10 = 300;
+  CHECK(f.poll(in, 4300) == AiFan::kBlindDuty);    // link lost: run, don't guess
+  in.buck_on = false;
+  CHECK(f.poll(in, 4400) == 0 && !f.spinning());
+  in.buck_on = true;
+  CHECK(f.poll(in, 0xFFFFFF00u) == 100);           // the kick survives millis() wrapping
+  CHECK(f.poll(in, 0x00000080u) == 100);         // 384 ms in
+  CHECK(f.poll(in, 0x00000200u) == AiFan::kBlindDuty);
+}
+
 // ------------------------------------------------------------------------------------------------------ session
 struct FakeIo : AiSessionIo {
   std::string log;
@@ -559,6 +603,7 @@ int main() {
   test_policy();
   test_power();
   test_ntc();
+  test_fan();
   test_session();
   test_ui();
   test_commands();

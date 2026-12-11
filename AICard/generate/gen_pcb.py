@@ -128,14 +128,22 @@ FIXED = {
     'D6': (67.6, 55.0, 0, 'F'),          # OR diodes into Q4's gate: key on, ESP32 HOLD
     'D7': (67.6, 57.4, 0, 'F'),
     'U6': (47.3, 46.5, 0, 'F'),          # RET buffer, right of the AUX region, near the rail pins (15-18)
+    'R42': (68.0, 49.5, 0, 'F'),         # U3 feedback divider (rev B: the fixed-3.3 V Q3 part was unstocked). FB is boxed in by
+    'R43': (70.0, 48.0, 0, 'F'),         # C1 / C26 / R35, so the divider sits just below-right of L2
+    'J5': (77.35, 24.0, 90, 'F'),        # fan (1.25 mm 2-pin, right angle): right edge, opening off the edge, outside the module
+    'C27': (76.5, 30.4, 0, 'F'),         # fan switch strip down the right edge (low-side N-FET on AUX_GND)
+    'D9': (76.4, 32.8, 0, 'F'),
+    'Q5': (76.4, 35.8, 0, 'F'),
+    'R44': (74.6, 38.6, 0, 'F'),
+    'R45': (77.8, 38.6, 0, 'F'),
     'H1': (MOUNT_HOLES[0][0], MOUNT_HOLES[0][1], 0, 'F'),
     'H2': (MOUNT_HOLES[1][0], MOUNT_HOLES[1][1], 0, 'F'),
 }
-SIDE = {g: 'F' for g in ('port', 'power', 'latch', 'esp', 'boot', 'usb', 'can', 'led', 'buck', 'mod', 'rail', 'therm', 'mech', 'misc')}
+SIDE = {g: 'F' for g in ('port', 'power', 'latch', 'esp', 'boot', 'usb', 'can', 'led', 'buck', 'mod', 'rail', 'therm', 'mech', 'fan', 'misc')}
 ANCHOR = {'power': ['U3', 'L2', 'D8'], 'latch': ['Q3', 'Q4', 'D5', 'D6', 'D7', 'J1'], 'esp': ['U1'], 'boot': ['U1', 'SW1', 'SW2', 'J3'], 'usb': ['J4', 'U4'], 'can': ['U2'],
           'led': ['D1', 'D2', 'U1'], 'buck': ['U5', 'L1', 'D3', 'BULK'], 'mod': ['J2', 'U1', 'BULK'], 'rail': ['U6', 'U1'],
-          'therm': ['RT1', 'U1'], 'port': ['J1', 'U1'], 'mech': ['H1']}
-GROUP_ORDER = ['buck', 'esp', 'usb', 'can', 'power', 'latch', 'rail', 'boot', 'mod', 'therm', 'led', 'port', 'mech', 'misc']
+          'therm': ['RT1', 'U1'], 'port': ['J1', 'U1'], 'mech': ['H1'], 'fan': ['J5']}
+GROUP_ORDER = ['buck', 'esp', 'usb', 'can', 'power', 'latch', 'rail', 'boot', 'mod', 'therm', 'led', 'port', 'mech', 'fan', 'misc']
 POWER_NETS = {'+5V', '+3V3', '/AUX12', '/MOD_5V', '/LATCH12', '/BAT12'}
 GND_NETS = {'GND', '/AUX_GND'}
 BUCK_SMALL = {'/BUCK_BOOT', '/BUCK_RT', '/BUCK_COMP', '/BUCK_CZ', '/BUCK_FB', '/BUCK_EN', '/EN_SRC', '/Q1_G', '/Q2_D', '/BUCK_ON_G'}

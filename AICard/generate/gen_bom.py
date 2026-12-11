@@ -14,7 +14,10 @@ TMP = os.environ.get('TMPDIR', '/tmp')
 
 PART = {  # value -> suggested part (the schematic's values are descriptive)
     'ESP32-S3-WROOM-1U-N16R8': 'Espressif ESP32-S3-WROOM-1U-N16R8 (16 MB flash, 8 MB octal PSRAM, IPEX)',
-    'LMR16006YQ3': 'TI LMR16006YQ3DDCR (3.3 V fixed buck, 4-60 V in, 0.6 A, SOT-23-6)',
+    'LMR16006YDDCR': 'TI LMR16006YDDCR (adjustable buck, 2.1 MHz, 4-60 V in, 0.6 A, SOT-23-6)',
+    'AO3400A': 'Alpha & Omega AO3400A (N-FET, 30 V, logic level, SOT-23)',
+    'B5819W': 'B5819W (1 A, 40 V Schottky, SOD-123)',
+    'Fan': '1.25 mm 2-pin right-angle SMD header, PicoBlade / MX1.25 compatible (Molex 53261-0271 or CJT A1251WR-S-2P)',
     '6.8u 0.6A': 'Bourns SRN4018-6R8M (6.8 uH, 4 x 4 mm; Isat >= 1 A: check)',
     'SS16': 'onsemi / MCC SS16 (1 A, 60 V Schottky, SMA)',
     'BZT52C12': 'Nexperia BZT52C12 (12 V zener, SOD-123)',
@@ -29,7 +32,7 @@ PART = {  # value -> suggested part (the schematic's values are descriptive)
     'BZT52C5V1': 'Nexperia BZT52C5V1 (5.1 V zener, SOD-123)',
     'DMP6350S': 'Diodes DMP6350S-7 (P-FET, -60 V, SOT-23)',
     '2N7002': 'onsemi 2N7002 (N-FET, 60 V, SOT-23)',
-    '10k NTC': 'Murata NCP18XH103F03RB (10k, beta 3950, 0603) or equal',
+    '10k NTC': 'Murata NCP18XH103F03RB (10k, beta 3380, 0603) or equal',
     '470u 10V': 'Panasonic EEE-FT1A471AP or equal (470 uF, 10 V, 8 x 10 mm, low ESR)',
     'DigiDash slot': 'right-angle 2 x 15 pin header, 2.54 mm, 6 mm mating pins (e.g. Samtec TSW-115-08-G-D-RA)',
     'Compute module': 'female 2 x 20 socket, 2.54 mm, 8.5 mm insulator (e.g. Sullins PPPC202LFBN-RC)',
@@ -41,10 +44,11 @@ PART = {  # value -> suggested part (the schematic's values are descriptive)
 NOTES = {
     'Compute module': 'The module itself is a separate part: Radxa Zero 3W 8 GB with eMMC (or a Pi-header compatible board). Not on the BOM',
     'M2.5': 'The hole positions are provisional until the module is measured',
-    '10k NTC': 'Beta 3950: the firmware converts with it (ai_pins.h AI_NTC_BETA)',
+    '10k NTC': 'Beta 3380: the firmware converts with it (ai_pins.h AI_NTC_BETA)',
     'TPS54560BDDA': 'Same circuit as the main board and the LTE card; check the loop with the 470 uF and the real load',
     'DMP6350S': 'Q1: AUX 12 V to the module buck enable, Vgs half the supply (47k / 47k). Q3: the power latch on the slot constant 12 V, Vgs clamped by D5 (12 V)',
-    'LMR16006YQ3': 'The ESP32 side 3.3 V from the latched constant 12 V; check the inductor against TI\'s table for the YQ (high-frequency) version',
+    'LMR16006YDDCR': 'The ESP32 side 3.3 V from the latched constant 12 V, set by R42 / R43 (33.2k / 10k); Y = the 2.1 MHz version (6.8 uH per TI\'s table)',
+    'Fan': 'Fits the heatsink fan\'s white 2-pin plug (judged from a photo: measure the pitch, 1.25 mm, before ordering)',
     'BSS138': 'Q4: the power latch, driven by the key (through 150k + D6) or the ESP32 HOLD line (D7); needs Vth <= 1.5 V',
 }
 

@@ -228,13 +228,14 @@ QN = fet('Q_NMOS_GSD')
 HDR2x15 = stock('Connector_Generic', 'Conn_02x15_Odd_Even')
 HDR2x20 = stock('Connector_Generic', 'Conn_02x20_Odd_Even')
 HDR3 = stock('Connector_Generic', 'Conn_01x03')
+HDR2 = stock('Connector_Generic', 'Conn_01x02')
 SW = stock('Switch', 'SW_Push')
 CAN = stock('Interface_CAN_LIN', 'MCP2562-E-SN')
 ESP = stock('RF_Module', 'ESP32-S3-WROOM-1')
 USBC = stock('Connector', 'USB_C_Receptacle_USB2.0_16P')
 ESD = stock('Power_Protection', 'USBLC6-2P6', 'USBLC6-2SC6', 'USBLC6-2SC6')
 BUCK = stock('Regulator_Switching', 'TPS54560BDDA')
-REG = stock('Regulator_Switching', 'LMR16006YQ', 'LMR16006YQ3', 'LMR16006YQ3')
+REG = stock('Regulator_Switching', 'LMR16006YQ', 'LMR16006Y', 'LMR16006Y')   # the adjustable one: the fixed YQ3 is not stocked in China
 DIODE = stock('Device', 'D')
 BUF = stock('74xx', '74LS125', '74LVC125', '74LVC125APW')
 HOLE = stock('Mechanical', 'MountingHole')
@@ -298,12 +299,12 @@ place('power:PWR_FLAG', '#FLG04', 'PWR_FLAG', '', 70, 95, {'1': 'AUX_GND'}, show
 
 # --- 3.3 V
 G('power')
-text(15, 105, '3.3 V: LMR16006 buck (fixed 3.3 V, 0.6 A, 60 V in) from the slot\'s constant 12 V through the latch (LATCH12, below): the ESP32-S3\n'
+text(15, 105, '3.3 V: LMR16006Y buck (adjustable, set to 3.30 V by 33.2k / 10k, 0.6 A, 60 V in, 2.1 MHz) from the slot\'s constant 12 V through the latch (LATCH12, below): the ESP32-S3\n'
      '(about 150 mA with the radio unused), the MCP2562 I/O side, the RET buffer, the thermistor. Off (no current) whenever the latch is off.', 1.4)
 c_('2.2u 100V', 'LATCH12', 'GND', 25, 125, d='U3 input')
-place(REG, 'U3', 'LMR16006YQ3', 'Package_TO_SOT_SMD:SOT-23-6', 55, 120,
-      {'1': 'REG_CB', '2': 'GND', '3': '+3V3', '4': 'LATCH12', '5': 'LATCH12', '6': 'REG_SW'},
-      descr='3.3 V buck, 4-60 V in, 0.6 A, fixed output (FB to the output), SHDN tied to VIN: on whenever the latch is')
+place(REG, 'U3', 'LMR16006YDDCR', 'Package_TO_SOT_SMD:SOT-23-6', 55, 120,
+      {'1': 'REG_CB', '2': 'GND', '3': 'REG_FB', '4': 'LATCH12', '5': 'LATCH12', '6': 'REG_SW'},
+      descr='3.3 V buck, 4-60 V in, 0.6 A, 2.1 MHz, adjustable (FB 0.765 V: R42 / R43 set 3.30 V), SHDN tied to VIN: on whenever the latch is')
 c_('22u', '+3V3', 'GND', 85, 125, d='U3 output')
 
 # --- ESP32-S3
@@ -326,6 +327,7 @@ ESP_NETS = {
     'IO6': 'BCK', 'IO7': 'WS', 'IO15': 'MIC',   # the rail, I2S slave (inputs)
     'IO16': 'RET_D', 'IO17': 'RET_OE_N',        # RET data out, the buffer's enable (low = drive)
     'IO1': 'LED_MOD', 'IO21': 'LED_MIC',
+    'IO38': 'FAN_PWM',      # the fan's low-side switch (Q5), 25 kHz PWM
     'USB_D-': 'USB_DN', 'USB_D+': 'USB_DP',
     'IO0': 'BOOT', 'EN': 'EN', 'TXD0': 'TXD0', 'RXD0': 'RXD0', '3V3': '+3V3', 'GND': 'GND'}
 _names = {v[3] for v in lib_pins[ESP].values()}
@@ -341,7 +343,7 @@ c_('100n', '+3V3', 'GND', 210, 140, d='Module supply, at pin 2')
 text(190, 40, 'ESP32-S3: UART1 to the compute module TX GPIO41, RX GPIO42 (through 1k). Power: BUCK_ON GPIO11 (enable of the module\'s buck), '
      'SHUT GPIO12 (SHUTDOWN_REQ), ALIVE GPIO13, ATTN GPIO14.\n'
      'I2S rail (slave): BCK GPIO6, WS GPIO7, MIC data GPIO15 in; RET data GPIO16 out through the 74LVC125 (enable GPIO17, low = drive).\n'
-     'CAN (TWAI) TX GPIO9, RX GPIO10. Slot ID GPIO4 (ADC1), AUX 12 V present GPIO5 (ADC1), thermistor GPIO8 (ADC1), key on GPIO2 (ADC1). LEDs GPIO1 (module), GPIO21 (microphone open).\n'
+     'CAN (TWAI) TX GPIO9, RX GPIO10. Slot ID GPIO4 (ADC1), AUX 12 V present GPIO5 (ADC1), thermistor GPIO8 (ADC1), key on GPIO2 (ADC1). LEDs GPIO1 (module), GPIO21 (microphone open). Fan PWM GPIO38.\n'
      'Power latch: HOLD GPIO18 (high keeps the card on after key-off).\n'
      'Native USB GPIO19 / 20 (USB-C), debug serial TXD0 / RXD0. Not used: straps GPIO3 / 45 / 46, flash and PSRAM GPIO26-37.', 1.4)
 
@@ -434,9 +436,9 @@ c_('100n', 'AUX_SENSE', 'GND', 440, 170, d='AUX present filter')
 
 # --- thermistor
 G('therm')
-text(300, 190, 'CARD TEMPERATURE: 10k NTC (beta 3950) to GND, 10k to 3.3 V, GPIO8 (ADC1). The ESP32 stops the module at 80 C and restarts it under 65 C.', 1.4)
+text(300, 190, 'CARD TEMPERATURE: 10k NTC (beta 3380) to GND, 10k to 3.3 V, GPIO8 (ADC1). The ESP32 stops the module at 80 C and restarts it under 65 C.', 1.4)
 r_('10k', '+3V3', 'NTC', 330, 205, 'NTC divider top')
-place(NTC, 'RT1', '10k NTC', FP_R, 350, 205, {'1': 'NTC', '2': 'GND'}, descr='Card thermistor, 10k at 25 C, beta 3950, 0603, beside the module\'s heat source')
+place(NTC, 'RT1', '10k NTC', FP_R, 350, 205, {'1': 'NTC', '2': 'GND'}, descr='Card thermistor, 10k at 25 C, beta 3380, 0603, beside the module\'s heat source')
 c_('100n', 'NTC', 'GND', 370, 205, d='NTC filter')
 
 # --- module 5 V buck (AUX domain: every ground here is AUX_GND), switched by the ESP32
@@ -516,6 +518,25 @@ place('power:PWR_FLAG', '#FLG06', 'PWR_FLAG', '', 415, 470, {'1': 'BAT12'}, show
 place('power:PWR_FLAG', '#FLG07', 'PWR_FLAG', '', 430, 470, {'1': 'IGN12'}, show_value=False)
 place('power:PWR_FLAG', '#FLG08', 'PWR_FLAG', '', 445, 470, {'1': 'LATCH12'}, show_value=False)   # through Q3
 place('power:PWR_FLAG', '#FLG09', 'PWR_FLAG', '', 460, 470, {'1': '+3V3'}, show_value=False)      # through L2
+
+# --- rev B additions (appended so the earlier reference numbers stay put)
+G('power')
+r_('33.2k', '+3V3', 'REG_FB', 475, 470, 'U3 feedback top: 0.765 V x (1 + 33.2k / 10k) = 3.30 V')
+r_('10k', 'REG_FB', 'GND', 490, 470, 'U3 feedback bottom')
+
+G('fan')
+text(300, 495, 'FAN: the compute module heatsink\'s 2-wire 5 V blower on J5 (1.25 mm 2-pin, PicoBlade / MX1.25 compatible: pin 1 +5 V red, pin 2 return black).\n'
+     'Fed from the module 5 V (MOD_5V, so it can only run while the module\'s buck is on), switched low-side by Q5 on AUX_GND. GPIO38 drives the gate\n'
+     'through 1k (the domain crossing rule) and 100k holds it off while the ESP32 is off or resetting. D9 clamps the motor\'s kick. PWM 25 kHz from the ESP32 (LEDC).', 1.4)
+place(HDR2, 'J5', 'Fan', 'Connector_Molex:Molex_PicoBlade_53261-0271_1x02-1MP_P1.25mm_Horizontal', 300, 520,
+      {'1': 'MOD_5V', '2': 'FAN_N', 'MP': None} if 'MP' in lib_pins[HDR2] else {'1': 'MOD_5V', '2': 'FAN_N'},
+      descr='Fan: 1.25 mm 2-pin, right angle, SMD (PicoBlade / MX1.25 compatible). Pin 1 +5 V, pin 2 switched return')
+place(DS, 'D9', 'B5819W', 'Diode_SMD:D_SOD-123', 325, 520, {'1': 'MOD_5V', '2': 'FAN_N'}, descr='Fan flyback clamp, 1 A 40 V Schottky')
+place(QN, 'Q5', 'AO3400A', FP_SOT23, 350, 520, {'1': 'FAN_G', '2': 'AUX_GND', '3': 'FAN_N'},
+      descr='N-FET, logic level (30 V, 5.7 A, 48 mOhm at 2.5 V): low-side fan switch')
+r_('1k', 'FAN_PWM', 'FAN_G', 370, 520, 'GPIO38 to Q5 gate (crosses from GND to AUX_GND)')
+r_('100k', 'FAN_G', 'AUX_GND', 390, 520, 'Q5 gate low while the ESP32 is off or resetting')
+c_('10u', 'MOD_5V', 'AUX_GND', 410, 520, d='Fan supply, at J5')
 
 # ----------------------------------------------------------------------------- write
 out = ['(kicad_sch (version 20230121) (generator eeschema)',
