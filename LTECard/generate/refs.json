@@ -184,6 +184,16 @@
   "group": "buck",
   "value": "6.8u"
  },
+ "Q1": {
+  "fp": "Package_TO_SOT_SMD:SOT-23",
+  "group": "buck",
+  "value": "DMP6350S"
+ },
+ "Q2": {
+  "fp": "Package_TO_SOT_SMD:SOT-23",
+  "group": "buck",
+  "value": "2N7002"
+ },
  "R1": {
   "fp": "Resistor_SMD:R_0603_1608Metric",
   "group": "port",
@@ -257,12 +267,32 @@
  "R22": {
   "fp": "Resistor_SMD:R_0603_1608Metric",
   "group": "lte",
-  "value": "22k"
+  "value": "220k"
  },
  "R23": {
   "fp": "Resistor_SMD:R_0603_1608Metric",
   "group": "lte",
-  "value": "33k"
+  "value": "47k"
+ },
+ "R24": {
+  "fp": "Resistor_SMD:R_0603_1608Metric",
+  "group": "buck",
+  "value": "47k"
+ },
+ "R25": {
+  "fp": "Resistor_SMD:R_0603_1608Metric",
+  "group": "buck",
+  "value": "47k"
+ },
+ "R26": {
+  "fp": "Resistor_SMD:R_0603_1608Metric",
+  "group": "buck",
+  "value": "1k"
+ },
+ "R27": {
+  "fp": "Resistor_SMD:R_0603_1608Metric",
+  "group": "buck",
+  "value": "100k"
  },
  "R3": {
   "fp": "Resistor_SMD:R_0603_1608Metric",

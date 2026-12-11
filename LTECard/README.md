@@ -18,7 +18,8 @@ It goes in **any slot**. On it:
   with it (MX1.25 at the board's "TO MCU" connector, single Dupont sockets at the other end) plugs onto **J2**, a
   1 × 7 2.54 mm right-angle pin header. Its 4-pin USB connector is not used
 - a **TPS54560B buck** making the core board's **3.8 V supply (LTE_VDD)** from **AUX 12 V** (slot pins 25–30), with
-  470 µF bulk at J2
+  470 µF bulk at J2. AUX is **constant** (on with the key off), so the **ESP32 switches the buck** (GPIO14, through
+  Q1 / Q2, as on the AI card and LTECard2): with the ESP32 off, the core board has no power
 - two **SN74LVC1T45** level shifters for the UART (3.3 V ↔ LTE_VDD), their directions set by the ESP32
 - an **MCP2562** CAN transceiver and an **AP7361C-33** 3.3 V regulator, both from the slot's 5 V
 - **USB-C** (mid-mount, left edge) to the ESP32-S3's native USB, **BOOT** and **RESET** buttons, a **debug serial**
@@ -68,7 +69,7 @@ UART as well as this one, with jumpers for the supply and the I/O level (4 layer
 | --- | --- |
 | `LTECard.kicad_sch` / `.kicad_pcb` / `.kicad_pro` | The card, rev B: 80 × 60 mm, 2 layers, parts on the front only. KiCad 10 |
 | `LTECard_BOM.csv` | Bill of materials (`generate/gen_bom.py`) |
-| `fab/` | Gerbers, drill, placement and JLC CPL (`python3 ../tools/fab_export.py LTECard`), exported 2026-12-09 |
+| `fab/` | Gerbers, drill, placement and JLC CPL (`python3 ../tools/fab_export.py LTECard`), exported 2026-12-10. `fab/LTECard_BOM_PCBWay.csv` is the assembler's BOM; `fab/assembly/` its SMD-only set (`tools/smd_only.py`) |
 | `generate/` | `gen_sch.py`, `gen_pcb.py`, `gen_bom.py`, `maze.py`, `drc.py`, `sexp.py`; `refs.json` is written by `gen_sch.py`. `gen_pcb.py` and `maze.py` come from `AICard/generate/` (the two-layer version of rev A's). Every footprint is stock KiCad |
 
 ## What's on it
@@ -76,7 +77,9 @@ UART as well as this one, with jumpers for the supply and the I/O level (4 layer
 ```
 AUX 12 V (pins 25-27) ─ 3 × 2.2 µF 100 V ─ TPS54560B (400 kHz, 3.8 V) ─ 6.8 µH ─ LTE_VDD ─┬─ 3 × 47 µF
 AUX GND  (pins 28-30) ─────── all of the buck's grounds, J2 GND ─┘                          └─ 470 µF ─ J2 pin 1 (core board VDD)
-                                                                LTE_VDD ─ 22k / 33k ─ GPIO5 (AUX present, 2.3 V)
+AUX 12 V ─ Q1 DMP6350S (P-FET) ─ EN_SRC ─ 442k / 90.9k + 5.1 V zener ─ buck EN     Q1 gate: 47k to AUX 12 V, 47k to Q2
+GPIO14 BUCK_ON ─ 1k ─ Q2 2N7002 (100k gate pull-down) ─ pulls Q1's gate: GPIO14 high = LTE powered, anything else = off
+AUX 12 V ─ 220k / 47k ─ GPIO5 (AUX present: 2.5 V at 14.4 V; about 55 µA with the key off)
 +5 V (pins 1, 2) ─ AP7361C-33 ─ +3V3 ─ ESP32-S3, MCP2562 VIO, U6 / U7 A side
 J2 (core board TO MCU cable, 1 × 7 2.54 mm right angle, Dupont):
          GPIO41 ── U6 74LVC1T45 (DIR GPIO39) ── MCU_RX      GPIO42 ── U7 74LVC1T45 (DIR GPIO40) ── MCU_TX
@@ -96,14 +99,15 @@ USB-C D+ / D- ── USBLC6-2SC6 ── GPIO20 / GPIO19 (native USB); CC1 / CC2 
 | 41 | UART1, line A (U6) → core MCU_RX (TX by default) | 9 | CAN TX (TWAI) |
 | 42 | UART1, line B (U7) ← core MCU_TX (RX by default) | 10 | CAN RX (through 1k) |
 | 39 | U6 direction (high = to the board) | 4 | Slot ID (ADC1_CH3) |
-| 40 | U7 direction | 5 | AUX present (ADC1_CH4): 2.3 V with the buck running |
+| 40 | U7 direction | 5 | AUX present (ADC1_CH4): AUX 12 V through 220k / 47k, read before the buck is on |
+| 14 | BUCK_ON: high turns the LTE buck on (Q2 → Q1) | | |
 | 11 | Power switch out (1k, 100k pull-down) | 1 / 2 | LEDs D1 (LTE), D2 (Wi-Fi) |
 | 38 | SLEEP out (1k, 100k pull-down) | 19 / 20 | USB D− / D+ |
 | 13 | STATUS in (10k) | 43 / 44 | TXD0 / RXD0, debug serial J5 |
 | 0 | BOOT button (strap) | EN | RESET button, 10k / 1 µF |
 
 Not used: the strapping pins GPIO3, 45, 46 (and GPIO0 except for BOOT), the octal-PSRAM pins GPIO35–37, GPIO47 / 48,
-and GPIO12, 14, 21.
+and GPIO12, 21.
 
 **UART direction:** at start-up both level shifters point toward the ESP32 (DIR low), so nothing drives against the
 board. The firmware sets GPIO41 as TX and turns U6 toward the board (GPIO39 high), sends `AT` at 115200, and with no
@@ -121,7 +125,7 @@ the main board's logic ground. So **the card does not join them**: there is no n
 - **Logic side (GND):** the ESP32, CAN, USB, LDO and the level shifters (their LTE_VDD-side 100 nF go to GND: AC only).
   GND pours fill F and B everywhere else, joined by a grid of stitching vias.
 - Only logic signals cross between the two (UART through U6 / U7, control lines through 1k / 10k, the AUX-present
-  divider). The offset between the grounds is the voltage drop on the main board between the card and NT1 (tens of
+  divider, BUCK_ON through Q2, whose source is on AUX_GND). The offset between the grounds is the voltage drop on the main board between the card and NT1 (tens of
   mV), well inside the logic margins.
 - **On the bench:** a card powered without the main board needs AUX GND and GND joined at the supply, or the core
   board's ground floats.
@@ -134,7 +138,7 @@ the main board's logic ground. So **the card does not join them**: there is no n
 | 3 / 4, 7, 19 / 20 | GND | logic ground |
 | 5 / 6 | CANH / CANL | MCP2562 |
 | 11 | slot ID | 10k to 3.3 V, GPIO4 |
-| 25 / 26 / 27 | AUX 12 V | the LTE buck |
+| 25 / 26 / 27 | AUX 12 V (constant) | the LTE buck, through Q1 |
 | 28 / 29 / 30 | AUX GND | the LTE buck and core board return |
 | 8, 9, 10, 12–18, 21–24 | switched / constant 12 V, 3.3 V, WAKE, LAMP, REV, links, audio bus | not connected |
 
@@ -170,7 +174,12 @@ the main board's logic ground. So **the card does not join them**: there is no n
 ## Status
 
 **Rev B: drawn, routed, not ordered** (2026-12-09, KiCad 10).
-- **Schematic:** 64 parts, ERC: no errors (warnings: off-grid pins, the generated `LTECard` symbol library not in the
+- **AUX switch (2026-12-10):** the change that AUX is constant (commit d1e6c19) had gone only into the board that
+  became LTECard2 when the two LTE cards were merged; it is ported here: Q1 / Q2, R24–R27 added, R10 fed from Q1,
+  the AUX-present divider moved from LTE_VDD (22k / 33k) to AUX 12 V (220k / 47k). Hand-edited on the routed board
+  (new parts in the free space bottom left, short tracks, `maze.py` for the rest; C23 moved beside R22 so its ground
+  reaches the plane, one GND track C21 → plane). Still 2 layers, DRC the same as before the change.
+- **Schematic:** 75 parts, ERC: no errors (warnings: off-grid pins, the generated `LTECard` symbol library not in the
   table).
 - **PCB:** placed and routed by `gen_pcb.py` (Freerouting 1.9.0, then the script's joiner and stitching). DRC with the
   schematic parity check: **0 unconnected**, **1 error**, the rest warnings:
@@ -192,7 +201,8 @@ Before ordering: the core board checks above, then:
   The A7670's absolute maximum is about 4.7 V: check the overshoot when a burst ends.
 - pin 1 of J1 against the main board's slot in KiCad's 3D viewer, and the USB-C notch against the case.
 - the module's ground-pad vias were opened from the footprint's 0.2 mm to 0.3 mm drills (the board's minimum).
-- No PCBWay BOM yet (`fab/pcbway/`, as on the other cards). Every part is SMD except J1, J2 and J5.
+- PCBWay BOM: `fab/LTECard_BOM_PCBWay.csv` (LCSC numbers, stock 2026-12-10). U3 (AP7361C-33E-13) was out of stock at
+  LCSC: other suppliers have it; no AMS1117 in its place (different pinout). Every part is SMD except J1, J2 and J5.
 
 ## Regenerating
 

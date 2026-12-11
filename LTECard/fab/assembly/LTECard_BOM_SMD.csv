@@ -1,0 +1,38 @@
+Item #,Designator,Qty,Manufacturer,Mfg Part #,Description / Value,Package/Footprint,Type,Side,LCSC #,Stock (2026-12-10),Your Instructions / Notes
+1,C1,1,Samsung,CL21A106KAYNNNE,10u 25 V X5R: U3 input (slot 5 V),0805,SMD,Top,C15850,LCSC 8.8M,"Equivalent OK: same value, package and dielectric, equal or higher voltage/tolerance"
+2,"C2, C3",2,Samsung,CL21A226MAQNNNE,"22u 25 V X5R: U3 output, module supply",0805,SMD,Top,C45783,LCSC 4.3M,"Equivalent OK: same value, package and dielectric, equal or higher voltage/tolerance"
+3,"C4, C6, C7, C12, C19, C20, C21, C22, C23",9,Samsung,CL10B104KB8NNNC,100n 50 V X7R: decoupling,0603,SMD,Top,C1591,LCSC 3.7M,"Equivalent OK: same value, package and dielectric, equal or higher voltage/tolerance"
+4,C5,1,Samsung,CL10A105KB8NNNC,1u 50 V X5R,0603,SMD,Top,C15849,LCSC 15.4M,"Equivalent OK: same value, package and dielectric, equal or higher voltage/tolerance"
+5,"C8, C9, C10",3,Samsung,CL32B225KCJSNNE,2.2u 100 V X7R: U5 buck input,1210,SMD,Top,C55151,LCSC 10.6k,"Equivalent OK: same value, package and dielectric, equal or higher voltage/tolerance"
+6,C11,1,Samsung,CL21B104KCFNNNE,100n 100 V X7R: U5 buck input HF,0805,SMD,Top,C28233,in stock (count not read),"Equivalent OK: same value, package and dielectric, equal or higher voltage/tolerance"
+7,"C13, C14, C15",3,TDK,C3225X5R1A476MT000E,47u 10 V X5R: 3.8 V buck output,1210,SMD,Top,C76680,LCSC 10.3k,"Equivalent OK: same value, package and dielectric, equal or higher voltage/tolerance"
+8,C16,1,FH,0603B472K500NT,4.7n 50 V X7R: U5 compensation,0603,SMD,Top,C53987,LCSC 1.1M,"Equivalent OK: same value, package and dielectric, equal or higher voltage/tolerance"
+9,C17,1,Samsung,CL10C470JB8NNNC,47p 50 V C0G: U5 compensation,0603,SMD,Top,C1671,LCSC 764k,"Equivalent OK: same value, package and dielectric, equal or higher voltage/tolerance"
+10,C18,1,SamYoung,MVK 16V470 8*10,470u 16 V aluminium electrolytic: bulk at the LTE core board supply (2 A transmit bursts),SMD 8 x 10 mm (CP_Elec_8x10),SMD,Top,C165531,LCSC 2.4k,"Equivalent OK: 470u, 10 V or more, SMD 8 x 10 mm; a low-ESR series is better (Panasonic EEE-FT1A471AP class). Polarised: + to the marked pad"
+11,D1,1,Lite-On,LTST-C191KGKT,LED green (yellow-green 574 nm): LTE status,0603,SMD,Top,C125098,LCSC 192k,Cathode = pad 1 (to GND); any 0603 green LED
+12,D2,1,Lite-On,LTST-C191TBKT,LED blue 468 nm: Wi-Fi access point,0603,SMD,Top,C99290,LCSC 242k,Cathode = pad 1 (to GND); any 0603 blue LED
+13,D3,1,Diodes Inc,B360B-13-F,Schottky 3 A 60 V: U5 catch diode,SMB (DO-214AA),SMD,Top,C91546,LCSC 32.6k,"Equivalent OK: 3 A or more, 60 V Schottky, SMB"
+14,D4,1,CJ,BZT52C5V1,Zener 5.1 V: U5 EN clamp,SOD-123,SMD,Top,C2117,LCSC 65k,Any BZT52C5V1 SOD-123
+15,J4,1,Amphenol,12401948E412A,"USB-C receptacle, USB 2.0, mid-mount (sits in a notch in the left board edge)",USB_C_Receptacle_Amphenol_12401948E412A,SMD,Top,C3197899,LCSC 3.9k,Must be 12401948E412A (the footprint and board notch are for it)
+16,L1,1,Sunltech,SLO0630H6R8MTT,"6.8 uH shielded, 4.5 A / 8 A, 45 mOhm: U5 inductor",SMD 7.3 x 6.6 mm,SMD,Top,C207841,LCSC 1.4k,"Replaces Bourns SRP7028A-6R8M (not stocked at LCSC). Alternate: TAI-TECH TMPC0605H-6R8MG-D (C357212). Any 6.8 uH 7.3 x 6.6 mm, Isat >= 5 A, Irms >= 3 A"
+17,"R1, R2, R3, R21",4,UNI-ROYAL,0603WAF1002T5E,10k 1 %,0603,SMD,Top,C25804,not checked (common stock part),"Equivalent OK: same value and package, 1 % or better"
+18,"R4, R5",2,UNI-ROYAL,0603WAF5101T5E,5.1k 1 %: USB-C CC pull-downs,0603,SMD,Top,C23186,LCSC 14.3M,"Equivalent OK: same value and package, 1 % or better"
+19,"R6, R7, R8, R17, R19, R26",6,UNI-ROYAL,0603WAF1001T5E,1k 1 %,0603,SMD,Top,C21190,LCSC 36M,"Equivalent OK: same value and package, 1 % or better"
+20,R9,1,UNI-ROYAL,0603WAF2433T5E,243k 1 %: U5 RT (400 kHz),0603,SMD,Top,C23351,LCSC 32.4k,"Equivalent OK: same value and package, 1 % or better"
+21,R10,1,UNI-ROYAL,0603WAF4423T5E,442k 1 %: U5 EN divider top (fed from AUX 12 V through Q1),0603,SMD,Top,C23175,LCSC 9.8k (listed as pre-order: check),"Equivalent OK: 442k 1 % 0603 (e.g. Ralec RTT034423FTP, C103646)"
+22,R11,1,UNI-ROYAL,0603WAF9092T5E,90.9k 1 %: U5 EN divider bottom,0603,SMD,Top,C23129,LCSC 114k,"Equivalent OK: same value and package, 1 % or better"
+23,R12,1,UNI-ROYAL,0603WAF3832T5E,38.3k 1 %: U5 feedback top (3.80 V),0603,SMD,Top,C23034,LCSC 54.7k,"Equivalent OK: same value and package, 1 % or better"
+24,R13,1,UNI-ROYAL,0603WAF1022T5E,10.2k 1 %: U5 feedback bottom,0603,SMD,Top,C22772,LCSC 255k,"Equivalent OK: same value and package, 1 % or better"
+25,R14,1,UNI-ROYAL,0603WAF1692T5E,16.9k 1 %: U5 compensation,0603,SMD,Top,C25954,LCSC 64k,"Equivalent OK: same value and package, 1 % or better"
+26,"R15, R16, R18, R20, R27",5,UNI-ROYAL,0603WAF1003T5E,100k 1 %,0603,SMD,Top,C25803,in stock (Basic part),"Equivalent OK: same value and package, 1 % or better"
+27,R22,1,UNI-ROYAL,0603WAF2203T5E,220k 1 %: AUX present divider top (reads AUX 12 V),0603,SMD,Top,C22961,not checked (common stock part),"Equivalent OK: same value and package, 1 % or better"
+28,"R23, R24, R25",3,UNI-ROYAL,0603WAF4702T5E,47k 1 %: AUX present divider bottom; Q1 gate divider,0603,SMD,Top,C25819,not checked (common stock part),"Equivalent OK: same value and package, 1 % or better"
+29,Q1,1,Diodes Inc,DMP6350S-7,P-MOSFET -60 V 1.5 A: AUX 12 V to the U5 EN divider (LTE power switch),SOT-23,SMD,Top,C155308,LCSC 6.5k,"60 V P-channel only; pin-compatible equal OK (1 G, 2 S, 3 D)"
+30,Q2,1,CJ,2N7002,N-MOSFET 60 V: GPIO14 high turns Q1 (the LTE buck) on,SOT-23,SMD,Top,C8545,LCSC 5.0M,Any 2N7002
+31,"SW1, SW2",2,G-Switch,GT-TC048B-H025-L1,"Tact switch 4.2 x 3.2 mm SMT (RESET, BOOT)","SW_SPST_PTS810 (4.2 x 3.2 mm, 4 pads)",SMD,Top,C778165,LCSC 6.4k,"Replaces C&K PTS810 SJM 250 SMTR LFS (same 4.2 x 3.2 mm size): check the pads against the PTS810 footprint, or fit the PTS810"
+32,U1,1,Espressif,ESP32-S3-WROOM-1-N16R8,"ESP32-S3 module, 16 MB flash, 8 MB octal PSRAM, PCB antenna",ESP32-S3-WROOM-1,SMD,Top,C2913202,LCSC 28.5k,"Must be the -1-N16R8 (PCB antenna, 8 MB PSRAM). Not the -1U (IPEX). Antenna end at the top-left board corner"
+33,U2,1,Microchip,MCP2562-E/SN,"CAN FD transceiver, VIO 3.3 V",SOIC-8,SMD,Top,C53609,LCSC 1.3k,"Equivalent OK: NXP TJA1051T/3/1J (C38695), pin-compatible"
+34,U3,1,Diodes Inc,AP7361C-33E-13,"LDO 3.3 V 1 A, from the slot 5 V",SOT-223-3 (tab = pin 2),SMD,Top,C500795,LCSC 0; LCSC other suppliers about 950 (3-5 days),"Pinout 1 IN, 2 + tab GND, 3 OUT. Do NOT substitute AMS1117 / LM1117 (pin 1 GND, 2 OUT, 3 IN: wrong pinout). Any other 3.3 V 1 A SOT-223 LDO only with the same IN-GND-OUT pinout and 5 V input"
+35,U4,1,STMicroelectronics,USBLC6-2SC6,USB ESD protection,SOT-23-6,SMD,Top,C2827654,LCSC 211k (2026-11-16),Any USBLC6-2SC6
+36,U5,1,Texas Instruments,TPS54560BDDAR,"5 A step-down, 4.5-60 V in (set to 3.8 V)",SO-8 PowerPAD,SMD,Top,C1850354,LCSC 21.6k,TI only (not a clone): the loop is tuned for it
+37,"U6, U7",2,Texas Instruments,SN74LVC1T45DBVR,1-bit dual-supply level shifter (UART to the LTE core board),SOT-23-6,SMD,Top,C7843,LCSC 178k,Must be the LVC1T45 (direction pin); TI only

@@ -69,17 +69,22 @@ unconnected.
 | CAN (TWAI) | TX GPIO9, RX GPIO10 |
 | Slot ID | GPIO4 (ADC1) with 10k to 3.3 V |
 | LEDs | GPIO1, GPIO2 |
-| AUX present | GPIO5 (ADC1), divider from the buck's output (tells "no AUX power" from "no signal") |
+| LTE power | BUCK_ON (GPIO14): high turns the LTE buck on |
+| AUX present | GPIO5 (ADC1), 220k / 47k from AUX 12 V, the buck's input (tells "no AUX power" from "no signal", before the buck is on) |
 
 No pull-ups on the LTE UART lines on this card: the core board's level shifter may not like them.
 
 ## Power
 
 - **ESP32 and CAN:** from the slot's 5 V, so the card always reports on CAN, even without AUX.
-- **LTE:** from AUX 12 V through the card's own buck to 5 V on the core board's VIN.
-- **With the key off:** AUX is whatever feeds J13. On an ignition-switched fuse the gateway is off with the key (version
-  1). Uploads with the key off would need J13 on a constant fuse, the power switch low while idle, and a WAKE / timer scheme. That is
-  for later.
+- **LTE:** from AUX 12 V through the card's own buck to 3.8 V on the core board's VDD.
+- **AUX is constant** (J13 on an unswitched fuse), so the card switches the LTE side itself, with the AI card's
+  circuit: GPIO14 (BUCK_ON) turns on a P-FET (Q1, through an N-FET, Q2) that feeds the buck's EN divider. With the key
+  off the slot's 5 V is off, so the ESP32 is off, Q1 is off, the buck is disabled and the core board has no power. That
+  also keeps a powered core board from feeding current into the unpowered ESP32's pins. Key-off draw from AUX: the
+  AUX-present divider (about 55 µA) and the buck's shutdown current (a few µA).
+- **With the key off, later:** uploads would need the ESP32 awake (it holds WAKE, which keeps the dash's 5 V on) and
+  BUCK_ON high for the upload, then both released. Version 1 does nothing with the key off.
 
 ## Board
 
@@ -95,7 +100,7 @@ No pull-ups on the LTE UART lines on this card: the core board's level shifter m
 
 ESP-IDF (or Arduino-ESP32 3.x, which wraps the same parts):
 
-1. **LTE up:** power switch high, wait for STATUS, then find the UART direction (GPIO41 as TX with U6 toward the
+1. **LTE up:** check AUX present (GPIO5), raise BUCK_ON (GPIO14), wait about 100 ms, power switch high, wait for STATUS, then find the UART direction (GPIO41 as TX with U6 toward the
    board; no `OK` to `AT` at 115200 → GPIO42 as TX with U7 toward the board). Raise the baud rate (921600 at most: no flow control), check the SIM and registration,
    set the APN (a setting, kept in NVS). A module that stops answering is power-cycled with the power switch.
 2. **Data:** PPP over the UART (the `esp_modem` component) with **CMUX**, so AT status queries keep working while data

@@ -131,7 +131,7 @@ ANCHOR = {'power': ['U3'], 'esp': ['U1'], 'boot': ['U1', 'SW1', 'SW2', 'J5'], 'u
 GROUP_ORDER = ['buck', 'esp', 'usb', 'can', 'power', 'boot', 'lte', 'led', 'port', 'misc']
 POWER_NETS = {'+5V', '+3V3', '/AUX12', '/LTE_VDD'}
 GND_NETS = {'GND', '/AUX_GND'}
-BUCK_SMALL = {'/BUCK_BOOT', '/BUCK_RT', '/BUCK_COMP', '/BUCK_CZ', '/BUCK_FB', '/BUCK_EN'}
+BUCK_SMALL = {'/BUCK_BOOT', '/BUCK_RT', '/BUCK_COMP', '/BUCK_CZ', '/BUCK_FB', '/BUCK_EN', '/EN_SRC', '/Q1_G', '/Q2_D', '/BUCK_ON_G'}
 KEEP_SILK = {'J1', 'J2', 'J4', 'J5', 'SW1', 'SW2', 'U1'}
 EXTRA_KEEP = {'U5': 0.6}                   # extra margin (mm) the placer leaves round a part: room for the router to leave its pins
 
