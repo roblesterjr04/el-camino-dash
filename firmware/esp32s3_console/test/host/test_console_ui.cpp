@@ -438,7 +438,7 @@ static void test_sources_and_radio() {
   ElcCanPhoneCommandMsg c = next_phone(ui);
   CHECK(c.command == ELC_CAN_PHONE_CMD_MEDIA_VOLUME && c.arg == 10);
   m = r.sent(ELC_CH_AUDIO_CMD);
-  CHECK(m.size() == 1 && m[0][0] == ELC_AUDIO_VOLUME && m[0][2] == 0 && m[0][3] == 67);
+  CHECK(m.size() == 1 && m[0][0] == ELC_AUDIO_VOLUME && m[0][2] == 0 && m[0][3] == 63);  // 60 % -> 18/30, +1 -> 19
 }
 
 static void transport(ConsoleUi &ui, uint16_t elapsed, bool playing = true) {
@@ -734,7 +734,7 @@ static void test_trip_reset() {
 }
 
 static void test_firmware_update_entry() {
-  std::printf("service page: Firmware update asks first, and only while the car stands still\n");
+  std::printf("service page: Firmware update asks first, moving or not\n");
   Rig r;
   ConsoleUi &ui = r.ui;
   boot(ui);
@@ -745,7 +745,7 @@ static void test_firmware_update_entry() {
   CHECK(pick(ui, "OK") && ui.mode() == ConsoleMode::Drive);  // the menu closes for the update page
   CHECK(ui.take_fw_request() && !ui.take_fw_request());
 
-  // moving: the row is dimmed and a click only says why
+  // moving: the same (no speed check on updates)
   ElcCanSensor s;
   s.speed_rpm = 575;
   s.engine_rpm = 2200;
@@ -753,12 +753,10 @@ static void test_firmware_update_entry() {
   ElcCanFrame f[ELC_CAN_SENSOR_FRAMES];
   elc_can_encode_sensor(s, f);
   for (auto &x : f) ui.feed(x, T);
-  CHECK(!ui.stopped(T));
   ui.right_click(T);
-  CHECK(pick(ui, "Service") && row(ui, "Firmware update") && row(ui, "Firmware update")->dim);
-  CHECK(pick(ui, "Firmware update") && ui.menu_page() != ConsoleUi::kMConfirm && !ui.take_fw_request());
-  T += 5000;  // the sensors go quiet: no data counts as standing still
-  CHECK(ui.stopped(T));
+  CHECK(pick(ui, "Service") && row(ui, "Firmware update") && !row(ui, "Firmware update")->dim);
+  CHECK(pick(ui, "Firmware update") && ui.menu_page() == ConsoleUi::kMConfirm);
+  CHECK(pick(ui, "OK") && ui.take_fw_request());
 }
 
 static void test_sensor_card_page() {
@@ -814,7 +812,7 @@ static void test_sensor_card_page() {
 }
 
 static void test_no_center() {
-  std::printf("no center: the controls do nothing\n");
+  std::printf("no center: only a right hold does anything (the update page)\n");
   Rig r;
   ConsoleUi &ui = r.ui;
   ui.tick(T);
@@ -824,10 +822,12 @@ static void test_no_center() {
   ConsoleKey k[ConsoleUi::kKeys];
   ui.keys(k, T);
   for (auto &x : k) CHECK(!x.label[0]);
-  ui.right_hold(T);
   ui.key_click(1, T);
   ui.left_turn(3, T);
   ui.left_ring(1, T);
+  CHECK(!ui.take_fw_request());
+  ui.right_hold(T);  // the one control left: the update page, for a board on a quiet bus
+  CHECK(ui.take_fw_request() && !ui.take_fw_request());
   CHECK(ui.mode() == ConsoleMode::Drive && ui.page() == kPageMedia);
   ElcCanFrame f;
   CHECK(!pop(ui, f));

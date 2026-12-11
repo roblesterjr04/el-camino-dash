@@ -7,6 +7,18 @@ BoardV4::import(path : "b779ac360a00653b1f8efd1f", version : "d1ccd6621638a5a789
 // only reaches its socket with its parts facing slot 1, the J8 camera module and its RCA jack.
 // v6.1 (2026-11-22): the hatch's audio opening follows the rev J card (RCA block y 27.5-62.5, was 26.5-55.4; jack opening
 // widened for the plug), and the reference audio card carries its RCA block, barrels and jack for the clash check.
+// v6.2 (2026-12-01): the camera module, its RCA hole and the nacelle tip ("wart") moved down 6.68 mm so
+// the module's back face sits against J8's bottom edge (camZOff = -6.68 mm); the nacelle base still covers the inductors.
+// v6.3 (2026-12-01): the port well is gone (lowered, it hit board parts). The rear connector group sits under a
+// removable port access panel cut from the shell's skin, on a ledge with M3 screw bosses, with wire notches in its
+// bottom edge.
+// v7 (2026-12-01): no card bay hatch. Each slot has its own panel, like an old PC expansion bracket: it clips onto its
+// card's top edge (two jaws), carries the card's connector openings and screws down with one M3 on a shelf at the pod's
+// top end; an empty slot takes a blank. The strip past slot 6 is part of the shell.
+// v7.1 (2026-12-02): round reliefs (8.1 mm) in the centre screen's back-stop ledge for the 3.4C's four M4 bosses, and the
+// reference centre screen now carries its bosses for the clash check.
+// v7.2 (2026-12-04): the board posts' M3 pilots run the full post length to a 2 mm floor behind the front face (were
+// 9 mm deep; the screws bottomed out and split the posts).
 // v5 (no front lip, rectangular board moved down, six 60x80 accessory cards in a card cage).
 // v5 (2026-10-23): cards beside their pin row (+3.34 mm), cage notched for the cards' left-edge headers, slot 1's end
 // plate opened for the audio RCA block, slot panels cut for each card's top-edge connectors (per-slot card choice).
@@ -15,7 +27,7 @@ BoardV4::import(path : "b779ac360a00653b1f8efd1f", version : "d1ccd6621638a5a789
 
 const B_POS = { (millimeter) : [0, 121.92, 400] } as LengthBoundSpec;
 const B_RISE = { (millimeter) : [-100, 7.625, 100] } as LengthBoundSpec;
-const B_STAND = { (millimeter) : [0, 10.26, 60] } as LengthBoundSpec;
+const B_STAND = { (millimeter) : [0, 8.69, 60] } as LengthBoundSpec;    // 12.69 mm module back to board front (2026-12-01; was 10.26 / 14.26)
 
 const BOARD_T = 1.51 * millimeter;
 const BOARD_BACK_PARTS = 10.59 * millimeter;      // tallest part on the board's back (electrolytics)
@@ -104,6 +116,8 @@ const SCREEN_BACK = 9.5 * millimeter;             // module back face -> deepest
 const SCREEN_BOSS_H = 4 * millimeter;             // the screen's four M4 bosses stand 4 mm off the module back (7.1 mm dia)
 const SCREEN_BOSS_R = 3.56 * millimeter;
 const M4_PITCH = 37.5 * millimeter;               // screen M4 holes at (+-37.5, +-37.5)
+const POST_FLOOR = 2 * millimeter;               // board post pilots run down to this far behind the front face
+const BOSS_RELIEF_CLR = 0.5 * millimeter;         // radial clearance of the centre ledge's boss reliefs (8.1 mm dia)
 
 function mkBox(context is Context, id is Id, x0, x1, y0, y1, z0, z1) returns Query
 {
@@ -199,6 +213,16 @@ function rrSketch(sk is Sketch, nm is string, p is array)
     skArc(sk, nm ~ "a2", { "start" : sv(x0 + rr, z1), "mid" : sv(x0 + c, z1 - c), "end" : sv(x0, z1 - rr) });
     skLineSegment(sk, nm ~ "l3", { "start" : sv(x0, z1 - rr), "end" : sv(x0, z0 + rr) });
     skArc(sk, nm ~ "a3", { "start" : sv(x0, z0 + rr), "mid" : sv(x0 + c, z0 + c), "end" : sv(x0 + rr, z0) });
+}
+
+// the layer of thickness L just under a solid's top (+Y) skin: the solid minus a copy of itself moved L toward -Y
+function skinLayer(context is Context, id is Id, solid is Query, L) returns Query
+{
+    const a = copyBody(context, id + "a", solid);
+    const b = copyBody(context, id + "b", solid);
+    opTransform(context, id + "t", { "bodies" : b, "transform" : transform(vector(0 * meter, -L, 0 * meter)) });
+    boolCut(context, id + "c", a, [b]);
+    return a;
 }
 
 function rrExtrude(context is Context, id is Id, p is array, ya, yb) returns Query
@@ -301,7 +325,7 @@ function minPocketGap(screens is array, x, z) returns ValueWithUnits
     return g;
 }
 
-annotation { "Feature Type Name" : "Gauge cluster housing", "Feature Type Description" : "Three round screens (0o0) flush with the front face, rectangular main board (screen headers moved up so the board sits lower), six accessory cards in a screw-in card cage. Two printable halves, a two-piece sculpted rear shell with the card pod, the camera nacelle and the port well, and a crowned card bay hatch." }
+annotation { "Feature Type Name" : "Gauge cluster housing", "Feature Type Description" : "Three round screens (0o0) flush with the front face, rectangular main board (screen headers moved up so the board sits lower), six accessory cards in a screw-in card cage. Two printable halves, a two-piece sculpted rear shell with the card pod, the camera nacelle and the port access panel, and a panel per card slot (clips onto the card, like a PC expansion bracket)." }
 export const gaugeClusterHousing = defineFeature(function(context is Context, id is Id, definition is map)
     precondition
     {
@@ -362,6 +386,12 @@ export const gaugeClusterHousing = defineFeature(function(context is Context, id
         {
             annotation { "Name" : "Port opening margin" }
             isLength(definition.portMargin, { (millimeter) : [0, 1, 5] } as LengthBoundSpec);
+            annotation { "Name" : "Port panel wire notches" }
+            isInteger(definition.notchN, { (unitless) : [1, 3, 6] } as IntegerBoundSpec);
+            annotation { "Name" : "Wire notch width" }
+            isLength(definition.notchW, { (millimeter) : [3, 8, 20] } as LengthBoundSpec);
+            annotation { "Name" : "Wire notch depth (into the panel)" }
+            isLength(definition.notchD, { (millimeter) : [3, 8, 20] } as LengthBoundSpec);
             annotation { "Name" : "RCA opening diameter" }
             isLength(definition.rcaDia, { (millimeter) : [5, 13, 30] } as LengthBoundSpec);
         }
@@ -429,10 +459,6 @@ export const gaugeClusterHousing = defineFeature(function(context is Context, id
             isLength(definition.podR, { (millimeter) : [3, 8, 20] } as LengthBoundSpec);
             annotation { "Name" : "Edge rounding" }
             isLength(definition.shellR, { (millimeter) : [1, 6, 12] } as LengthBoundSpec);
-            annotation { "Name" : "Hatch crown" }
-            isLength(definition.hatchCrown, { (millimeter) : [0.5, 7, 12] } as LengthBoundSpec);
-            annotation { "Name" : "Port well floor (under side, off the board's back)" }
-            isLength(definition.wellFloor, { (millimeter) : [8, 15, 30] } as LengthBoundSpec);
             annotation { "Name" : "Rear shell split (X)" }
             isLength(definition.coverSplit, { (millimeter) : [-60, 4.5, 60] } as LengthBoundSpec);
         }
@@ -444,6 +470,8 @@ export const gaugeClusterHousing = defineFeature(function(context is Context, id
             isLength(definition.camW, { (millimeter) : [20, 29, 60] } as LengthBoundSpec);
             annotation { "Name" : "Module length (off the board)" }
             isLength(definition.camL, { (millimeter) : [20, 37.65, 80] } as LengthBoundSpec);
+            annotation { "Name" : "Module and nacelle shift (Z, + is up)" }
+            isLength(definition.camZOff, { (millimeter) : [-30, -6.68, 30] } as LengthBoundSpec);
             annotation { "Name" : "Module lift (board back to its edge)" }
             isLength(definition.camLift, { (millimeter) : [0, 9, 30] } as LengthBoundSpec);
             annotation { "Name" : "RCA axis off the module's parts face" }
@@ -523,6 +551,15 @@ export const gaugeClusterHousing = defineFeature(function(context is Context, id
                 {
                     // no ledge across the top of the split: the wall it would hang from belongs to the other half there
                     lc = append(lc, mkBox(context, id + "lgsplit", -6.5 * mm, 6.5 * mm, pD - 1 * mm, pD + W + 2 * mm, rz1, big));
+                    // round reliefs for the centre screen's four M4 bosses: on the 115 mm screen they reach r 56.6 mm,
+                    // past the ledge's inner edge (on the 126 mm side screens they sit inside it)
+                    var jr = 0;
+                    for (var q in [[1, 1], [1, -1], [-1, 1], [-1, -1]])
+                    {
+                        lc = append(lc, cylY(context, id + ("lgboss" ~ jr), s[0] + q[0] * M4_PITCH, s[1] + q[1] * M4_PITCH,
+                                pD - 1 * mm, pD + W + 2 * mm, SCREEN_BOSS_R + BOSS_RELIEF_CLR));
+                        jr += 1;
+                    }
                 }
                 boolCut(context, id + ("lgcut" ~ i), L, lc);
                 adds = append(adds, L);
@@ -558,7 +595,7 @@ export const gaugeClusterHousing = defineFeature(function(context is Context, id
         for (var c in posts)
         {
             adds = append(adds, cylY(context, id + ("post" ~ i), c[0], c[1], y0, bFront, postR));
-            pilots = append(pilots, cylY(context, id + ("postp" ~ i), c[0], c[1], bFront - 9 * mm, bFront + 1 * mm, definition.pilotDia / 2));
+            pilots = append(pilots, cylY(context, id + ("postp" ~ i), c[0], c[1], y0 + POST_FLOOR, bFront + 1 * mm, definition.pilotDia / 2));   // v7.2: full depth (was 9 mm), screws bottomed out and split the posts
             i += 1;
         }
 
@@ -765,12 +802,13 @@ export const gaugeClusterHousing = defineFeature(function(context is Context, id
         const bp0 = bp1 - wt;
         const rh = definition.slotD;
         const rwd = 1.2 * mm;
-        const rimY = cy1 + 0.5 * mm;                                   // card bay rim = hatch underside, 0.5 mm over the card tops
+        const rimY = cy1 + 0.5 * mm;                                   // pod rim = card panels' underside, 0.5 mm over the card tops
         const hullY1 = backY + definition.hullH;
         const flare = definition.podFlare;
 
         // ---- card pod: cavity = the six cards, the audio card's RCA block past slot 1, the left-edge headers below ----
-        const podIn = [cxs[0] - 0.8 * mm - 26.5 * mm - 1.5 * mm, cxs[size(cxs) - 1] + 10.8 * mm, cz0 - HDR_DROP * mm - 0.5 * mm, tp0, definition.podR - t];
+        const shelf = 8 * mm;                                          // past the top guide wall: the panels' screw bosses
+        const podIn = [cxs[0] - 0.8 * mm - 26.5 * mm - 1.5 * mm, cxs[size(cxs) - 1] + 10.8 * mm, cz0 - HDR_DROP * mm - 0.5 * mm, tp0 + shelf, definition.podR - t];
         const P2 = rrGrow(podIn, t);
         const podYs = [backY, backY + 0.5 * (rimY - backY), rimY];
         const podO = rrLoft(context, id + "podO", [rrGrow(P2, flare), rrGrow(P2, flare * 0.45), P2], podYs);
@@ -778,7 +816,9 @@ export const gaugeClusterHousing = defineFeature(function(context is Context, id
 
         // ---- camera module on J8 (right-angle pins, standing straight back) ----
         const camX = (CAM[0] - 184.5) * mm;
-        const camZp = bcz + (82.73 - 6.23 - CAM[1]) * mm;             // centre between J8's two pin rows
+        // centre between J8's two pin rows, plus the measured correction: the module and its nacelle move camZOff in Z
+        // (v6.2, 2026-12-01: -6.68 mm, so the module's back face sits on J8's bottom edge, Z = J8 centre - 2.54)
+        const camZp = bcz + (82.73 - 6.23 - CAM[1]) * mm + definition.camZOff;
         const sg = definition.camFaceDown ? -1 : 1;                   // which way the module's parts face (Z)
         const mFace = camZp - sg * 2.54 * mm;                          // parts face (the PCB sits beside the pin rows, like the cards)
         const mBack = camZp - sg * 4.14 * mm;
@@ -798,7 +838,8 @@ export const gaugeClusterHousing = defineFeature(function(context is Context, id
         const iZ1 = bcz + (82.73 - 6.23 - IND[2]) * mm;
         const n2Y = modY1 + 1 * mm + t;
         const n1Y = bBack + IND[4] * mm + 1.5 * mm + t;
-        const N2 = [mX0 - 1 * mm - t, mX1 + 1 * mm + t, mz0 - 1 * mm - t, mz1 + 1 * mm + t, 9 * mm];
+        const N2 = [mX0 - 1 * mm - t, mX1 + 1 * mm + t, mz0 - 2 * mm - t, mz1 + 1 * mm + t, 9 * mm];   // 2 mm under: the loft sags toward N1
+        // the nacelle's tip (N2) follows the module (camZOff); its base still spans the inductors, which do not move
         const N1 = [min(iX0, mX0) - 1.5 * mm - t, max(iX1, mX1) + 1.5 * mm + t, min(iZ0, mz0) - 1.5 * mm - t, max(iZ1, mz1) + 1.5 * mm + t, 14 * mm];
         const N0 = rrGrow(N1, 8 * mm);
         const nacO = rrLoft(context, id + "nacO", [N0, N1, N2], [backY, n1Y, n2Y]);
@@ -833,10 +874,12 @@ export const gaugeClusterHousing = defineFeature(function(context is Context, id
         softEdges(context, id + "Of", O, [backY, rimY], definition.shellR);
         softEdges(context, id + "If", I, [backY - 1 * mm, rimY + 1 * mm], max(definition.shellR - t, 0.6 * mm));
         const Oc = copyBody(context, id + "Oc", O);
+        const Ic = copyBody(context, id + "Ic", I);                    // the inner solid, for layers under the skin
         boolCut(context, id + "shell", O, [I]);
         const S = O;
 
-        // ---- port well: a dished pocket over the rear connector group, with a floor just over the connectors ----
+        // ---- port access panel: the shell's skin over the rear connector group, cut free and screwed down on a ledge ----
+        // (v6.3; replaces the dished port well). Outline = the old well's two rounded rectangles grown by pnM.
         var upper = [];
         var lower = [];
         for (var j in concatenateArrays([JST, PORTS]))
@@ -851,21 +894,86 @@ export const gaugeClusterHousing = defineFeature(function(context is Context, id
         const R1 = rrGrow(append(bbox(upper), 6 * mm), gm);
         const lb = rrGrow(append(bbox(lower), 6 * mm), gm);
         const R2 = [lb[0], max(lb[1], R1[1]), lb[2], R1[3], 6 * mm];
-        const floorIn = bBack + definition.wellFloor;
-        const floorOut = floorIn + t;
-        var wellAdd = [rrExtrude(context, id + "wr1", rrGrow(R1, t), floorIn, 300 * mm), rrExtrude(context, id + "wr2", rrGrow(R2, t), floorIn, 300 * mm)];
-        boolAdd(context, id + "wru", wellAdd[0], [wellAdd[1]]);
-        const Oc2 = copyBody(context, id + "Oc2", Oc);
-        clipTo(context, id + "wrc", wellAdd[0], Oc2);
-        opDeleteBodies(context, id + "Oc2del", { "entities" : Oc2 });
-        boolAdd(context, id + "wadd", S, [wellAdd[0]]);
-        const W = rrExtrude(context, id + "w1", R1, floorOut, 300 * mm);
-        boolAdd(context, id + "wu", W, [rrExtrude(context, id + "w2", R2, floorOut, 300 * mm)]);
-        try silent
+        const pnM = 7 * mm;
+        const Q1 = rrGrow(R1, pnM);
+        const Q2 = rrGrow(R2, pnM);
+        const yA = backY - 2 * mm;
+        // the panel: the shell inside the outline, 0.2 mm in from the opening's edge all round
+        const Pn = rrExtrude(context, id + "pn1", rrGrow(Q1, -0.2 * mm), yA, 300 * mm);
+        boolAdd(context, id + "pnu", Pn, [rrExtrude(context, id + "pn2", rrGrow(Q2, -0.2 * mm), yA, 300 * mm)]);
+        const Sc = copyBody(context, id + "Sc", S);
+        clipTo(context, id + "pnc", Pn, Sc);
+        opDeleteBodies(context, id + "Scdel", { "entities" : Sc });
+        // the opening
+        const Po = rrExtrude(context, id + "po1", Q1, yA, 300 * mm);
+        boolAdd(context, id + "pou", Po, [rrExtrude(context, id + "po2", Q2, yA, 300 * mm)]);
+        boolCut(context, id + "pocut", S, [Po]);
+        // ledge: 1.6 mm under the skin, from the old well outline (R) out to 3 mm past the opening
+        const lyr = skinLayer(context, id + "ly1", Ic, 1.6 * mm);
+        const ring = rrExtrude(context, id + "lr1", rrGrow(Q1, 3 * mm), yA, 300 * mm);
+        boolAdd(context, id + "lru", ring, [rrExtrude(context, id + "lr2", rrGrow(Q2, 3 * mm), yA, 300 * mm)]);
+        boolCut(context, id + "lrcut", ring, [rrExtrude(context, id + "lri1", R1, yA - 1 * mm, 301 * mm), rrExtrude(context, id + "lri2", R2, yA - 1 * mm, 301 * mm)]);
+        clipTo(context, id + "lrc", ring, lyr);
+        opDeleteBodies(context, id + "lydel", { "entities" : lyr });
+        // M3 screw bosses (6 mm under the skin) on the diagonal of each outer corner, 3.5 mm outside the old outline
+        var pnPts = [];
+        for (var k = 0; k < 2; k += 1)
         {
-            opFillet(context, id + "wf", { "entities" : qCoincidesWithPlane(qOwnedByBody(W, EntityType.EDGE), rrPlane(floorOut)), "radius" : 4 * mm });
+            const Rk = k == 0 ? R1 : R2;
+            const Ro = k == 0 ? R2 : R1;
+            const dd = (Rk[4] + 3.5 * mm) / sqrt(2);
+            for (var cx in [[Rk[0] + Rk[4], -1], [Rk[1] - Rk[4], 1]])
+            {
+                for (var cz in [[Rk[2] + Rk[4], -1], [Rk[3] - Rk[4], 1]])
+                {
+                    const p = [cx[0] + cx[1] * dd, cz[0] + cz[1] * dd];
+                    // skip corners that fall inside (or next to) the other rectangle
+                    if (!(p[0] > Ro[0] - 4 * mm && p[0] < Ro[1] + 4 * mm && p[1] > Ro[2] - 4 * mm && p[1] < Ro[3] + 4 * mm))
+                        pnPts = append(pnPts, p);
+                }
+            }
         }
-        boolCut(context, id + "wcut", S, [W]);
+        const lyB = skinLayer(context, id + "ly2", Ic, 6 * mm);
+        var pnB = [];
+        i = 0;
+        for (var p in pnPts)
+        {
+            const bs = cylY(context, id + ("pnb" ~ i), p[0], p[1], yA, 300 * mm, 3.2 * mm);
+            clipTo(context, id + ("pnbc" ~ i), bs, lyB);
+            pnB = append(pnB, bs);
+            i += 1;
+        }
+        opDeleteBodies(context, id + "lyBdel", { "entities" : lyB });
+        // wire notches in the panel's bottom edge (and the ledge under it), spread along its straight run
+        const Qb = Q1[2] < Q2[2] ? Q1 : Q2;
+        const nx0 = Qb[0] + Qb[4] + definition.notchW;
+        const nx1 = Qb[1] - Qb[4] - definition.notchW;
+        var ncuts = [];
+        for (var k = 0; k < definition.notchN; k += 1)
+        {
+            const xc = nx0 + (k + 0.5) * (nx1 - nx0) / definition.notchN;
+            const zt = Qb[2] + definition.notchD - definition.notchW / 2;
+            ncuts = append(ncuts, mkBox(context, id + ("nb" ~ k), xc - definition.notchW / 2, xc + definition.notchW / 2, yA - 1 * mm, 300 * mm, Qb[2] - 5 * mm, zt));
+            ncuts = append(ncuts, cylY(context, id + ("nc" ~ k), xc, zt, yA - 1 * mm, 300 * mm, definition.notchW / 2));
+        }
+        const ncuts2 = copyBody(context, id + "ncc", qUnion(ncuts));
+        boolCut(context, id + "ncut", Pn, ncuts);
+        boolCut(context, id + "ncutl", ring, [ncuts2]);
+        boolAdd(context, id + "pnadd", S, concatenateArrays([[ring], pnB]));
+        // the panel's screw clearance holes, the bosses' pilots
+        var pcuts = [];
+        var bcuts = [];
+        i = 0;
+        for (var p in pnPts)
+        {
+            pcuts = append(pcuts, cylY(context, id + ("pnh" ~ i), p[0], p[1], yA, 300 * mm, definition.clearDia / 2));
+            bcuts = append(bcuts, cylY(context, id + ("pnp" ~ i), p[0], p[1], yA, 300 * mm, definition.pilotDia / 2));
+            i += 1;
+        }
+        boolCut(context, id + "pnhc", Pn, pcuts);
+        boolCut(context, id + "pnpc", S, bcuts);
+        opDeleteBodies(context, id + "Icdel", { "entities" : Ic });
+        setProperty(context, { "entities" : Pn, "propertyType" : PropertyType.NAME, "value" : "Port access panel" });
 
         // ---- card guides: thin walls on the card ends with a rail pair per card, an index rib per slot ----
         var g = [mkBox(context, id + "gtop", podIn[0], podIn[1], backY, rimY, tp0, tp1),
@@ -909,8 +1017,19 @@ export const gaugeClusterHousing = defineFeature(function(context is Context, id
             const xc = k < size(cxs) - 1 ? cxs[k] + 9.6 * mm : (cxs[k] + 3.3 * mm + podIn[1]) / 2;
             webs = append(webs, mkBox(context, id + ("gwt" ~ k), xc - 0.8 * mm, xc + 0.8 * mm, backY + 3 * mm, rimY, tp1 - 0.1 * mm, tp1 + flare + t));
         }
-        // hatch screw bosses in the pod's corners, outside the cards (45 deg cone underneath)
-        const hb = [[podIn[0] + 3 * mm, tp0 - 3 * mm], [podIn[0] + 3 * mm, podIn[2] + 3 * mm], [podIn[1] - 3 * mm, tp0 - 3 * mm], [podIn[1] - 3 * mm, podIn[2] + 3 * mm]];
+        // card panels: slot boundaries (each panel runs from the previous card's back to 2.5 mm past its own card's back)
+        // and one screw boss per panel on the shelf (45 deg cone underneath)
+        var bnd = [P2[0]];
+        for (var x in cxs)
+        {
+            bnd = append(bnd, x + 2.5 * mm);
+        }
+        const sZ = tp1 + 3.8 * mm;
+        var hb = [];
+        for (var k = 0; k < size(cxs); k += 1)
+        {
+            hb = append(hb, [(bnd[k] + bnd[k + 1]) / 2, sZ]);
+        }
         i = 0;
         for (var p in hb)
         {
@@ -933,7 +1052,7 @@ export const gaugeClusterHousing = defineFeature(function(context is Context, id
         for (var p in concatenateArrays([pts, cageBosses]))
         {
             var free = true;
-            for (var f in [rrGrow(podIn, t + 5 * mm), rrGrow(N0, 3 * mm), rrGrow(R1, t + 5 * mm), rrGrow(R2, t + 5 * mm)])
+            for (var f in [rrGrow(podIn, t + 5 * mm), rrGrow(N0, 3 * mm), rrGrow(Q1, 6 * mm), rrGrow(Q2, 6 * mm)])
             {
                 if (p[0] > f[0] && p[0] < f[1] && p[1] > f[2] && p[1] < f[3])
                     free = false;
@@ -988,94 +1107,74 @@ export const gaugeClusterHousing = defineFeature(function(context is Context, id
         }
         // keep the inductor L1 clear where it passes under the pod's right end
         scuts = append(scuts, mkBox(context, id + "l1clr", iX0 - 1.5 * mm, iX1 + 1.5 * mm, backY - 1 * mm, bBack + IND[4] * mm + 1.5 * mm, iZ0 - 1.5 * mm, iZ1 + 1.5 * mm));
-        // hatch boss pilots
+        // panel boss pilots
         i = 0;
         for (var p in hb)
         {
             scuts = append(scuts, cylY(context, id + ("hbp" ~ i), p[0], p[1], rimY - 10 * mm, rimY + 1 * mm, definition.pilotDia / 2));
             i += 1;
         }
-        // rear connectors (through the well floor)
         const pm = definition.portMargin;
-        i = 0;
-        for (var j in concatenateArrays([JST, PORTS]))
-        {
-            scuts = append(scuts, mkBox(context, id + ("cp" ~ i), (j[0] - 184.5) * mm - pm, (j[1] - 184.5) * mm + pm, backY - 1 * mm, 300 * mm,
-                        bcz + (82.73 - 6.23 - j[3]) * mm - pm, bcz + (82.73 - 6.23 - j[2]) * mm + pm));
-            i += 1;
-        }
         // camera RCA through the nacelle's end
         scuts = append(scuts, cylY(context, id + "crca", camX, rcaZ, n2Y - t - 1 * mm, 300 * mm, definition.rcaDia / 2));
         boolCut(context, id + "scut", S, scuts);
         opDeleteBodies(context, id + "Ocdel", { "entities" : Oc });
 
-        // ---- card bay hatch: crowned both ways, screwed at the pod's four corners, cut for each slot's connectors ----
-        const hTop = rimY + t + definition.hatchCrown * 1.5;
-        const Hh = rrExtrude(context, id + "hat", P2, rimY, hTop + 1 * mm);
-        clipTo(context, id + "hatclip", Hh, outlineBody(context, id + "olH", screens, rx, rz0, rz1, wall, 0 * mm, backY, 400 * mm));
-        opDeleteBodies(context, id + "olHdel", { "entities" : qCreatedBy(id + "olH", EntityType.BODY) });
-        const aZ = (P2[3] - P2[2]) / 2;
-        const sZh = definition.hatchCrown;
-        const zmh = (P2[2] + P2[3]) / 2;
-        const RAh = (aZ * aZ + sZh * sZh) / (2 * sZh);
-        const bX = (P2[1] - P2[0]) / 2;
-        const sXh = definition.hatchCrown * 0.5;
-        const xmh = (P2[0] + P2[1]) / 2;
-        const RBh = (bX * bX + sXh * sXh) / (2 * sXh);
-        clipTo(context, id + "hA", Hh, cylP(context, id + "hAc", vector(-1 * meter, hTop - RAh, zmh), vector(1 * meter, hTop - RAh, zmh), RAh));
-        clipTo(context, id + "hB", Hh, cylP(context, id + "hBc", vector(xmh, hTop - RBh, -1 * meter), vector(xmh, hTop - RBh, 1 * meter), RBh));
-        opDeleteBodies(context, id + "hcdl", { "entities" : qUnion([qCreatedBy(id + "hAc", EntityType.BODY), qCreatedBy(id + "hBc", EntityType.BODY)]) });
-        softEdges(context, id + "hf", Hh, [rimY], 4 * mm);
-        // hollow it: a pocket under the crown, offset by the wall, leaving a 3 mm flat band on the pod rim
-        const Hfull = copyBody(context, id + "hfull", Hh);
-        const hp = rrExtrude(context, id + "hpk", rrGrow(P2, -t - 3 * mm), rimY - 1 * mm, hTop);
-        clipTo(context, id + "hpA", hp, cylP(context, id + "hpAc", vector(-1 * meter, hTop - RAh, zmh), vector(1 * meter, hTop - RAh, zmh), RAh - t));
-        clipTo(context, id + "hpB", hp, cylP(context, id + "hpBc", vector(xmh, hTop - RBh, -1 * meter), vector(xmh, hTop - RBh, 1 * meter), RBh - t));
-        opDeleteBodies(context, id + "hpdl", { "entities" : qUnion([qCreatedBy(id + "hpAc", EntityType.BODY), qCreatedBy(id + "hpBc", EntityType.BODY)]) });
-        boolCut(context, id + "hpcut", Hh, [hp]);
-        // ribs that bear on each card's top edge (on its back half, clear of the parts face) and pads round the screws
-        var hr = [];
-        i = 0;
-        for (var x in cxs)
-        {
-            hr = append(hr, mkBox(context, id + ("hrb" ~ i), x - 0.5 * mm, x + 2.5 * mm, cy1 + 0.3 * mm, hTop + 1 * mm, cz0 + 1 * mm, cz1 - 1 * mm));
-            i += 1;
-        }
-        i = 0;
-        for (var p in hb)
-        {
-            hr = append(hr, cylY(context, id + ("hpd" ~ i), p[0], p[1], rimY, hTop + 1 * mm, 4.2 * mm));
-            i += 1;
-        }
-        for (var k = 0; k < size(hr); k += 1)
-        {
-            clipTo(context, id + ("hrc" ~ k), hr[k], Hfull);
-        }
-        boolAdd(context, id + "hru", Hh, hr);
-        opDeleteBodies(context, id + "hfdel", { "entities" : Hfull });
-        var hcuts = [];
+        // ---- card panels: a flat plate per slot on the pod rim, clipped to its card's top edge, one screw on the shelf ----
         const slotCards = [definition.slot1, definition.slot2, definition.slot3, definition.slot4, definition.slot5, definition.slot6];
+        const pt = t;
+        const cpGap = 0.2 * mm;                                           // gap between neighbouring panels (each side)
+        const pClip = rrExtrude(context, id + "pcl", P2, rimY - 1 * mm, rimY + pt + 1 * mm);
+        clipTo(context, id + "pclo", pClip, outlineBody(context, id + "olH", screens, rx, rz0, rz1, wall, 0 * mm, backY, 400 * mm));
+        opDeleteBodies(context, id + "olHdel", { "entities" : qCreatedBy(id + "olH", EntityType.BODY) });
+        const jawT = 1.2 * mm;
+        const jawC = 0.05 * mm;                                        // clearance each side of the card in the grip
+        const jawY0 = cy1 - 3 * mm;                                    // the jaws reach 3 mm down the card faces
+        var panels = [];
         i = 0;
         for (var x in cxs)
         {
             const card = slotCards[i];
-            var k = 0;
-            for (var co in cardCutouts(card))
+            const pl = mkBox(context, id + ("cpl" ~ i), bnd[i] + cpGap, bnd[i + 1] - cpGap, rimY, rimY + pt, P2[2] - 1 * mm, P2[3] + 1 * mm);
+            clipTo(context, id + ("cplc" ~ i), pl, pClip);
+            var under = [];
+            var cuts = [];
+            if (card == SlotCard.EMPTY)
             {
-                hcuts = append(hcuts, mkBox(context, id + ("hco" ~ i ~ "x" ~ k), x + co[2] * mm - pm, x + co[3] * mm + pm,
-                            rimY - 1 * mm, 300 * mm, zOfY(cz0, co[1]) - pm, zOfY(cz0, co[0]) + pm));
-                k += 1;
+                // blank: a stiffening rib down the middle of the panel (clear of where a card would stand)
+                const xm = (bnd[i] + bnd[i + 1]) / 2;
+                under = [mkBox(context, id + ("cpr" ~ i), xm - 1 * mm, xm + 1 * mm, rimY - 5 * mm, rimY + 0.01 * mm, cz0 + 4 * mm, cz1 - 4 * mm)];
             }
+            else
+            {
+                const hc = definition.cardT / 2 + jawC;
+                under = [mkBox(context, id + ("cja" ~ i), x - hc - jawT, x - hc, jawY0, rimY + 0.01 * mm, cz0 + 3 * mm, cz1 - 3 * mm),
+                         mkBox(context, id + ("cjb" ~ i), x + hc, x + hc + jawT, jawY0, rimY + 0.01 * mm, cz0 + 3 * mm, cz1 - 3 * mm)];
+                var k = 0;
+                for (var co in cardCutouts(card))
+                {
+                    // the connector's opening through the plate, and the jaws stopped 1 mm short of it (both faces:
+                    // the connector body on the parts face, its solder tails on the back)
+                    cuts = append(cuts, mkBox(context, id + ("cco" ~ i ~ "x" ~ k), x + co[2] * mm - pm, x + co[3] * mm + pm,
+                                rimY - 1 * mm, 300 * mm, zOfY(cz0, co[1]) - pm, zOfY(cz0, co[0]) + pm));
+                    cuts = append(cuts, mkBox(context, id + ("ccj" ~ i ~ "x" ~ k), x - 4 * mm, x + 4 * mm, jawY0 - 1 * mm, rimY,
+                                zOfY(cz0, co[1]) - pm, zOfY(cz0, co[0]) + pm));
+                    k += 1;
+                }
+            }
+            boolAdd(context, id + ("cpu" ~ i), pl, under);
+            cuts = append(cuts, cylY(context, id + ("cph" ~ i), hb[i][0], hb[i][1], rimY - 1 * mm, 300 * mm, definition.clearDia / 2));
+            boolCut(context, id + ("cpcut" ~ i), pl, cuts);
+            setProperty(context, { "entities" : pl, "propertyType" : PropertyType.NAME,
+                        "value" : (card == SlotCard.EMPTY ? "Blank panel " : "Card panel ") ~ (i + 1) });
+            panels = append(panels, pl);
             i += 1;
         }
-        i = 0;
-        for (var p in hb)
-        {
-            hcuts = append(hcuts, cylY(context, id + ("hh" ~ i), p[0], p[1], rimY - 1 * mm, 300 * mm, definition.clearDia / 2));
-            i += 1;
-        }
-        boolCut(context, id + "hcut", Hh, hcuts);
-        setProperty(context, { "entities" : Hh, "propertyType" : PropertyType.NAME, "value" : "Card bay hatch" });
+        // the strip past slot 6 stays with the shell
+        const strip = mkBox(context, id + "cps", bnd[size(cxs)] + cpGap, P2[1] + 1 * mm, rimY, rimY + pt, P2[2] - 1 * mm, P2[3] + 1 * mm);
+        clipTo(context, id + "cpsc", strip, pClip);
+        boolAdd(context, id + "cpsu", S, [strip]);
+        opDeleteBodies(context, id + "pcldel", { "entities" : pClip });
 
         // ---- split: the housing halves at X 0, the rear shell at the cover split ----
         const bands = [[-big, zbS, lw], [zbS, zbTop, -lw], [zbTop, rz1, 0 * mm], [rz1, ztS, -lw], [ztS, big, lw]];
@@ -1111,7 +1210,7 @@ export const gaugeClusterHousing = defineFeature(function(context is Context, id
             const pl = mkBox(context, id + ("rp" ~ i), s[0] - PLATE_W / 2, s[0] + PLATE_W / 2, pD, pD + SCREEN_BACK, s[1] - PLATE_H / 2, s[1] + PLATE_H / 2);
             var sb = [pl];
             var jb = 0;
-            for (var q in (i == 1 ? [] : [[1, 1], [1, -1], [-1, 1], [-1, -1]]))
+            for (var q in [[1, 1], [1, -1], [-1, 1], [-1, -1]])
             {
                 sb = append(sb, cylY(context, id + ("rsb" ~ i ~ "x" ~ jb), s[0] + q[0] * M4_PITCH, s[1] + q[1] * M4_PITCH, pD - 0.01 * mm, pD + SCREEN_BOSS_H, SCREEN_BOSS_R));
                 jb += 1;

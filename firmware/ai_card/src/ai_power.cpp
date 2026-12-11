@@ -17,6 +17,7 @@ AiPowerOut AiPower::poll(const AiPowerIn &in, uint32_t now) {
   AiPowerOut o;
   if (!_started) {  // first call: the buck has been off since reset
     _started = true;
+    _start = now;
     _off_since = now - kMinOffMs;
   }
   // thermal latch with hysteresis
@@ -59,17 +60,26 @@ AiPowerOut AiPower::poll(const AiPowerIn &in, uint32_t now) {
         _restart = true;
         _reason = 4;
         enter(AiPowerState::Stopping, now);
+        _alive_low = false;
         o.send_shutdown = true;
       } else if (!want) {
         _restart = false;
         _reason = why_not();
         enter(AiPowerState::Stopping, now);
+        _alive_low = false;
         o.send_shutdown = true;
       }
       break;
     case AiPowerState::Stopping:
-      // a hung module will not acknowledge: it gets the same time, then the buck is cut
-      if (!in.alive_line || now - _t0 >= kStopTimeoutMs || !in.aux_present) {
+      // ALIVE falls at the module's final halt (its kernel drives it); a moment later the buck is cut. A hung module will
+      // not get there: it gets the same time, then the buck is cut anyway (its read-only root makes that harmless)
+      if (!in.alive_line && !_alive_low) {
+        _alive_low = true;
+        _alive_low_at = now;
+      } else if (in.alive_line) {
+        _alive_low = false;
+      }
+      if ((_alive_low && now - _alive_low_at >= kHaltSettleMs) || now - _t0 >= kStopTimeoutMs || !in.aux_present) {
         _off_since = now;
         enter(AiPowerState::Off, now);
         _restart = false;
@@ -87,6 +97,9 @@ AiPowerOut AiPower::poll(const AiPowerIn &in, uint32_t now) {
   o.buck_en = _s == AiPowerState::Booting || _s == AiPowerState::Running || _s == AiPowerState::Stopping;
   o.shutdown_req = _s == AiPowerState::Stopping;
   o.reason = _s == AiPowerState::Stopping ? _reason : 0;
+  // the card's own latch: on with the key, and after key-off for as long as the module's buck is on; never let go while
+  // the key input is still settling after a reset
+  o.hold = in.ignition_on || o.buck_en || now - _start < kStartHoldMs;
   return o;
 }
 

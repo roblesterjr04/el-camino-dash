@@ -240,9 +240,24 @@ static void test_power() {
   CHECK(b.p.state() == AiPowerState::Stopping && b.out.send_shutdown && b.out.shutdown_req && b.out.reason == 1 && b.out.buck_en);
   b.step(100);
   CHECK(!b.out.send_shutdown && b.out.buck_en);
+  CHECK(b.out.hold);                      // key off, but the card holds itself on while the module stops
   b.in.alive_line = false;
   b.step(100);
-  CHECK(b.p.state() == AiPowerState::Off && !b.out.buck_en);
+  CHECK(b.p.state() == AiPowerState::Stopping && b.out.buck_en && b.out.hold);   // ALIVE fell: a moment for the halt
+  b.step(AiPower::kHaltSettleMs);
+  CHECK(b.p.state() == AiPowerState::Off && !b.out.buck_en && !b.out.hold);     // module down: the card lets go
+  // ALIVE flickering low does not cut the module
+  b = PowerBench();
+  b.in.aux_present = true; b.in.ignition_on = true;
+  b.step(10); b.step(10); b.boot_ok(); b.step(10);
+  b.in.ignition_on = false;
+  b.step(10);
+  b.in.alive_line = false; b.step(AiPower::kHaltSettleMs / 2);
+  b.in.alive_line = true; b.step(10);
+  b.in.alive_line = false; b.step(AiPower::kHaltSettleMs / 2 + 10);
+  CHECK(b.p.state() == AiPowerState::Stopping && b.out.hold);
+  b.step(AiPower::kHaltSettleMs);
+  CHECK(b.p.state() == AiPowerState::Off && !b.out.hold);
   // a module that never stops: cut after the stop timeout
   b = PowerBench();
   b.in.aux_present = true; b.in.ignition_on = true;
@@ -254,7 +269,7 @@ static void test_power() {
   b.step(AiPower::kStopTimeoutMs - 100);
   CHECK(b.out.buck_en);
   b.step(200);
-  CHECK(b.p.state() == AiPowerState::Off && !b.out.buck_en);
+  CHECK(b.p.state() == AiPowerState::Off && !b.out.buck_en && b.out.hold);     // disabled, key still on: the card stays up
   // minimum off time, then it starts again when allowed
   b.in.enabled = true;
   b.step(1000);
@@ -288,6 +303,7 @@ static void test_power() {
   CHECK(b.p.state() == AiPowerState::Stopping && b.out.reason == 4);
   b.in.alive_line = false; b.in.hello = false; b.in.hung = false;
   b.step(10);
+  b.step(AiPower::kHaltSettleMs);
   CHECK(b.p.state() == AiPowerState::Off);
   b.step(AiPower::kMinOffMs + 10);
   CHECK(b.p.state() == AiPowerState::Booting && b.out.buck_en);
@@ -301,6 +317,7 @@ static void test_power() {
   CHECK(b.p.state() == AiPowerState::Stopping && b.out.reason == 3);
   b.in.alive_line = false;
   b.step(10);
+  b.step(AiPower::kHaltSettleMs);
   b.in.temp_x10 = 700;
   b.step(AiPower::kMinOffMs + 10);
   CHECK(b.p.state() == AiPowerState::Off && b.p.hot());
@@ -321,7 +338,36 @@ static void test_power() {
   CHECK(b.p.state() == AiPowerState::Booting);
   b.in.ignition_on = false;
   b.step(10);
-  CHECK(b.p.state() == AiPowerState::Off);
+  CHECK(b.p.state() == AiPowerState::Off && b.out.hold);   // still inside the start-up hold
+  b.step(AiPower::kStartHoldMs);
+  CHECK(!b.out.hold);
+
+  // the latch: held through the first moments after reset even before the key input has settled; a stop that runs
+  // out of time still lets go; a fault with the key off lets go
+  b = PowerBench();
+  b.step(10);
+  CHECK(b.out.hold);
+  b.step(AiPower::kStartHoldMs);
+  CHECK(!b.out.hold);
+  b = PowerBench();
+  b.in.aux_present = true; b.in.ignition_on = true;
+  b.step(10); b.step(10); b.boot_ok(); b.step(10);
+  b.in.ignition_on = false;
+  b.step(10);
+  b.step(AiPower::kStopTimeoutMs - 100);
+  CHECK(b.out.hold && b.out.buck_en);
+  b.step(200);
+  CHECK(!b.out.hold && !b.out.buck_en);
+  b = PowerBench();
+  b.in.aux_present = true; b.in.ignition_on = true;
+  for (int i = 0; i < 3; i++) {
+    b.step(AiPower::kMinOffMs + 10);
+    b.step(AiPower::kBootTimeoutMs + 10);
+  }
+  CHECK(b.p.state() == AiPowerState::Fault && b.out.hold);
+  b.in.ignition_on = false;
+  b.step(10);
+  CHECK(!b.out.hold);
 }
 
 static void test_ntc() {

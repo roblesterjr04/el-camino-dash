@@ -6,9 +6,8 @@
 //   - the console's own file is written to its spare app slot, and the console restarts into it;
 //   - a screen's file goes out over CAN as a BULK firmware WRITE (elc_fw.h) to every screen of that build at once (the
 //     4" build reaches the left and right screens together), and each restarts into it when its copy checks out.
-// The hotspot exists only while this page is open on the console: it closes on Back, after 10 minutes with nothing
-// uploaded, and when the car moves. Updates start only while the car stands still. This is the one time the cluster
-// uses Wi-Fi.
+// The hotspot exists only while this page is open on the console: it closes on Back and after 10 minutes with nothing
+// uploaded. This is the one time the cluster uses Wi-Fi.
 
 #include <stddef.h>
 #include <stdint.h>
@@ -21,19 +20,19 @@ class ElcChannels;
 struct FwPortalConfig {
   ElcCan *can = nullptr;
   ElcChannels *chan = nullptr;
-  /** The car stands still (no sensor data counts as standing). */
-  bool (*stopped)() = nullptr;
   /** Draws the OLED while a long upload keeps the loop busy (the portal calls it about 10 times a second). */
   void (*redraw)(uint32_t now_ms) = nullptr;
 };
 
 void fw_portal_begin(const FwPortalConfig &cfg);
-/** Opens the hotspot and the page. False (and a reason in fw_portal_status()) if the car is moving or Wi-Fi fails. */
+/** Opens the hotspot and the page. False (and a reason in fw_portal_status()) if Wi-Fi fails. */
 bool fw_portal_start(uint32_t now_ms);
 void fw_portal_stop();
 bool fw_portal_active();
 /** True while a file is being uploaded or sent to the screens (the console should not be left then). */
 bool fw_portal_busy();
+/** Phones or laptops joined to the hotspot now. */
+int fw_portal_clients();
 void fw_portal_poll(uint32_t now_ms);
 /** The OLED page while the portal is open. */
 void fw_portal_draw(OledGfx &g, uint32_t now_ms, const lv_font_t *title, const lv_font_t *body, const lv_font_t *small);

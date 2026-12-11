@@ -1,0 +1,43 @@
+// AI card power lines for a Rockchip module with a PMIC (e.g. Radxa Zero 3W, RK3566). TEMPLATE: the GPIO banks and pins
+// below are PLACEHOLDERS (gpioX / RK_PXn, gpioY / RK_PYn). Look up which RK3566 GPIOs are on header pins 29 and 31 in the
+// module's pinout, replace them, then: cpp -nostdinc -I <kernel>/include -undef -x assembler-with-cpp this.dts |
+// dtc -@ -I dts -O dtb -o elc-ai-power.dtbo. See README.md in this folder for what the lines must do and how to check them.
+/dts-v1/;
+/plugin/;
+
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/input/linux-event-codes.h>
+#include <dt-bindings/pinctrl/rockchip.h>
+
+/ {
+	// ALIVE (header pin 29): held high by the kernel from boot. At power-off the PMIC drops the header's 3.3 V rail and the
+	// card's 100k pull-down takes the line low, which is the card's signal that the module is down.
+	fragment@0 {
+		target = <&gpioX>;                      /* PLACEHOLDER: the bank of header pin 29 */
+		__overlay__ {
+			elc-alive-hog {
+				gpio-hog;
+				gpios = <RK_PXn GPIO_ACTIVE_HIGH>;  /* PLACEHOLDER: the pin of header pin 29 */
+				output-high;
+				line-name = "elc-alive";
+			};
+		};
+	};
+
+	// SHUTDOWN_REQ (header pin 31): a power key. The card drives it high to ask for a clean power-off; logind's
+	// HandlePowerKey=poweroff does the rest, with or without the elc-ai service.
+	fragment@1 {
+		target-path = "/";
+		__overlay__ {
+			elc-shutdown-key {
+				compatible = "gpio-keys";
+				shutdown-request {
+					label = "elc-shutdown-request";
+					gpios = <&gpioY RK_PYn GPIO_ACTIVE_HIGH>;  /* PLACEHOLDER: header pin 31 */
+					linux,code = <KEY_POWER>;
+					debounce-interval = <50>;
+				};
+			};
+		};
+	};
+};

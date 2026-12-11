@@ -26,11 +26,13 @@ Sensor       DigiDash rev 1's on-board ATmega328P sensor pack
 
 GPS          GPSCard (rev A, STM32G0B1, SMD)  ──  GPSCard2 (rev B, PIC18F26Q83, through-hole)
 
+Radio        RadioCard (rev A, STM32G0B1, SMD)  ──  RadioCard2 (rev B, PIC18F26Q83, through-hole)
+
 Console      ConsoleBoard (keys and encoders on the board)
                └─► ConsoleBoard4Key (four lit keys; renamed the same day)
                      └─► ConsoleBoardRS (RetroSound knobs on RJ9)
 
-Others       AudioCarrier (audio card), RadioCard, LTECard, AICard; Panel (fab panel of the current boards); Housing
+Others       AudioCarrier (audio card), LTECard / LTECard2, AICard; Panel (fab panel of the current boards); Housing
 ```
 
 ## Boards
@@ -45,10 +47,12 @@ Others       AudioCarrier (audio card), RadioCard, LTECard, AICard; Panel (fab p
 | [`SensorCard2`](SensorCard2/README.md) | Sensor card, rev B: rev A on an STM32G0B1 with built-in FDCAN; same connectors, frames and FRAM layout | Supersedes SensorCard (started 2026-10-26) | 80 × 60 mm, 2 layers | STM32G0B1KBU6 | [`firmware/sensor_card_stm32`](firmware/sensor_card_stm32/README.md) (host-tested, not run on a card) | Designed: PCB generated; oscillator fix 2026-11-13. Not built (its README) |
 | [`AudioCarrier`](AudioCarrier/README.md) | Audio card: Bluetooth sink, two PCM5102A DACs, PCM1808 ADC with mic preamp, RCA outputs; I2S rail clock master. Goes in slot 1 | Rev J (2026-11-19) replaces the module version (rev I and earlier, in git) | 80 × 60 mm, 2 layers (4 up to rev I) | ESP32-DevKitC-VE (ESP32-WROVER-E) in sockets | [`firmware/esp32_classic_bt_audio`](firmware/esp32_classic_bt_audio/) (builds `arduino/sketches/esp32_audio_bridge`) | Designed: rev J routed, DRC 0 errors. Firmware runs on a bench dev kit. Card ordered / built: not stated |
 | [`RadioCard`](RadioCard/README.md) | AM/FM radio card: Si4735 tuner on the I2S rail, SMA antenna jack | — | 80 × 60 mm, 2 layers | STM32G0B1KBU6 | Not written; `tools/radio_sim.py` stands in | Designed: routed, DRC clean; oscillator fix 2026-11-13. Ordered: not stated |
+| [`RadioCard2`](RadioCard2/README.md) | Radio card, rev B: the same card with every part through-hole; a plug-in Si4737 breakout module as the tuner | Alternative to RadioCard, same slot and messages | 80 × 60 mm, 2 layers | PIC18F26Q83 (SPDIP-28) | [`firmware/radio_card_pic`](firmware/radio_card_pic/README.md) (host-tested, not run on a card) | Designed. Not ordered, not built |
 | [`GPSCard`](GPSCard/README.md) | GPS card, rev A: reads a remote GPS puck, sends position and time on CAN | — | 80 × 60 mm, 2 layers | STM32G0B1KBU6 | Not written | Designed: routed, DRC clean; oscillator fix 2026-11-13. Ordered: not stated |
-| [`GPSCard2`](GPSCard2/README.md) | GPS card, rev B: the same card with every part through-hole | Alternative to GPSCard, same slot and messages | 80 × 60 mm, 2 layers | PIC18F26Q83 (SPDIP-28) | Not written | Designed: routed, DRC clean. Not ordered, not built (its README) |
-| [`LTECard`](LTECard/README.md) | LTE gateway card: ESP32-S3 with an A7670G or SIM7600 LTE board (on a cable, supply and I/O level set by jumpers), online data on CAN | — | 80 × 60 mm, 4 layers | ESP32-S3-WROOM-1-N16R8 | Not written; plan in [`docs/hardware/lte_card.md`](docs/hardware/lte_card.md) | Rev B (2026-12-11, an A7670G or SIM7600 board on a cable; jumpers for 3.3 / 3.8 / 5 V and the I/O level, level translators): schematic and PCB regenerated, routed, DRC 0 errors / 0 unconnected (2026-12-11). Not ordered; the LTE board to check against its README |
-| [`AICard`](AICard/README.md) | AI voice card: ESP32-S3 front end (CAN, I2S rail, wake word, allow-list) and a Pi-header Linux compute module (speech, local and online models) on a 2×20 socket; the module's 5 V from AUX 12 V | — | 80 × 60 mm, 4 layers | ESP32-S3-WROOM-1U-N16R8 (+ Radxa Zero 3W class module) | [`firmware/ai_card`](firmware/ai_card/README.md) and [`firmware/ai_agent`](firmware/ai_agent/README.md) (host-tested) | Designed in KiCad 7: routed, DRC 0 errors (2026-10-04); merged to main 2026-11-22. ERC / parity not run; module geometry provisional; no PCBWay BOM. Not ordered |
+| [`GPSCard2`](GPSCard2/README.md) | GPS card, rev B: the same card with every part through-hole | Alternative to GPSCard, same slot and messages | 80 × 60 mm, 2 layers | PIC18F26Q83 (SPDIP-28) | [`firmware/gps_card_pic`](firmware/gps_card_pic/README.md) (host-tested, not run on a card) | Designed: routed, DRC clean. Not ordered, not built (its README) |
+| [`LTECard`](LTECard/README.md) | LTE gateway card: ESP32-S3 with a SIMCom A7670G-LABE core board (its Dupont cable on a 1 × 7 header), online data on CAN | — | 80 × 60 mm, 2 layers | ESP32-S3-WROOM-1-N16R8 | Not written; plan in [`docs/hardware/lte_card.md`](docs/hardware/lte_card.md) | Rev B drawn (2026-12-09), see its README for status. Core board assumptions to check on the bench. Not ordered |
+| [`LTECard2`](LTECard2/README.md) | LTE gateway card, rev C: the same card for other LTE boards: an A7670G mini board, a SIM7600 breakout or another board with a UART on a 12-pin header, supply (3.3 / 3.8 / 5 V) and I/O level set by solder jumpers, level translators | Alternative to LTECard, same slot and messages | 80 × 60 mm, 4 layers | ESP32-S3-WROOM-1-N16R8 | Not written; plan in [`docs/hardware/lte_card2.md`](docs/hardware/lte_card2.md) | Rev C (2026-12-11): schematic and PCB generated, routed, DRC 0 errors / 0 unconnected. Not ordered; check the LTE board against its README |
+| [`AICard`](AICard/README.md) | AI voice card: ESP32-S3 front end (CAN, I2S rail, wake word, allow-list) and a Pi-header Linux compute module (speech, local and online models) on a 2×20 socket; the module's 5 V from AUX 12 V | — | 80 × 60 mm, 2 layers (4 before 2026-12-09) | ESP32-S3-WROOM-1U-N16R8 (+ Radxa Zero 3W class module) | [`firmware/ai_card`](firmware/ai_card/README.md) and [`firmware/ai_agent`](firmware/ai_agent/README.md) (host-tested) | Designed in KiCad 7: routed, DRC 0 errors (2026-10-04); merged to main 2026-11-22. ERC / parity not run; module geometry provisional; no PCBWay BOM. Not ordered |
 | [`ConsoleBoard`](ConsoleBoard/README.md) | Console: ESP32-S3, SSD1322 OLED, Back / View keys, two encoders | Superseded by ConsoleBoardRS (left off the panel) | 100 × 50 mm, 4 layers | ESP32-S3-WROOM-1-N8 | [`firmware/esp32s3_console`](firmware/esp32s3_console/README.md) (now written for ConsoleBoardRS) | Designed. Ordered: not stated |
 | [`ConsoleBoard4Key`](ConsoleBoard4Key/README.md) | Console with four lit keys, for a 111.5 × 38.5 mm housing. Only its `.kicad_pro` is tracked | Became ConsoleBoardRS (2026-10-03) | 108 × 35 mm (git history) | ESP32-S3 | — | Abandoned |
 | [`ConsoleBoardRS`](ConsoleBoardRS/README.md) | Console: ESP32-S3, SSD1322 OLED, two RetroSound knobs on RJ9, IR receiver | Supersedes ConsoleBoard and ConsoleBoard4Key | 108 × 35 mm, 2 layers (4 before 2026-10-26) | ESP32-S3 | [`firmware/esp32s3_console`](firmware/esp32s3_console/README.md) | Designed. On the panel. Ordered: not stated |
@@ -57,7 +61,7 @@ Others       AudioCarrier (audio card), RadioCard, LTECard, AICard; Panel (fab p
 
 Off-the-shelf boards the dash uses: Waveshare ESP32-P4 round display boards (4" 720×720 left and right, 3.4"
 800×800 in the center) on the main board's 2×20 headers, an ESP32-DevKitC-VE on the audio card, a SIMCom A7670G mini
-core board on the LTE card and a TVP5150 breakout on DigiDash3.
+core board on the LTE card (or a SIM7600 breakout on LTECard2) and a TVP5150 breakout on DigiDash3.
 
 ## Working with the boards
 

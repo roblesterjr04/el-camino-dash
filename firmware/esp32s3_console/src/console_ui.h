@@ -134,8 +134,6 @@ class ConsoleUi {
   uint8_t page() const { return _page; }
   bool alive(uint32_t now_ms) const;
   const ConsoleSensors &sensors() const { return _s; }
-  /** The car stands still (or no sensor data says otherwise): firmware updates may start. */
-  bool stopped(uint32_t now_ms) const;
   /** Menu → Service → Firmware update was confirmed: the board opens its update page (fw_portal). True once. */
   bool take_fw_request() {
     const bool r = _fw_request;
@@ -178,6 +176,7 @@ class ConsoleUi {
   static constexpr uint32_t kBootMs = 1700;        // bowtie at power-up: fade in, then a sheen
   static constexpr uint32_t kToastMs = 1800;
   static constexpr uint32_t kVolumeShowMs = 1450;
+  static constexpr int kVolSteps = 30;  // media volume 0..30 (the bridge's 0..15 is every other step); call volume 0..15
   static constexpr uint32_t kPresetsIdleMs = 4000;  // the preset list closes after this long untouched
   static constexpr int kPresets = 12;
   static constexpr uint8_t kRadioPresetItem0 = 15;  // the radio's preset frequency items 15..26 (radio_card.md)

@@ -24,10 +24,30 @@
   "group": "buck",
   "value": "PWR_FLAG"
  },
- "C1": {
-  "fp": "Capacitor_SMD:C_0805_2012Metric",
+ "#FLG06": {
+  "fp": "",
   "group": "power",
-  "value": "10u"
+  "value": "PWR_FLAG"
+ },
+ "#FLG07": {
+  "fp": "",
+  "group": "power",
+  "value": "PWR_FLAG"
+ },
+ "#FLG08": {
+  "fp": "",
+  "group": "power",
+  "value": "PWR_FLAG"
+ },
+ "#FLG09": {
+  "fp": "",
+  "group": "power",
+  "value": "PWR_FLAG"
+ },
+ "C1": {
+  "fp": "Capacitor_SMD:C_1210_3225Metric",
+  "group": "power",
+  "value": "2.2u 100V"
  },
  "C10": {
   "fp": "Capacitor_SMD:C_0603_1608Metric",
@@ -99,6 +119,26 @@
   "group": "buck",
   "value": "47p"
  },
+ "C23": {
+  "fp": "Capacitor_SMD:C_0603_1608Metric",
+  "group": "latch",
+  "value": "100n"
+ },
+ "C24": {
+  "fp": "Capacitor_SMD:C_0603_1608Metric",
+  "group": "power",
+  "value": "100n"
+ },
+ "C25": {
+  "fp": "Capacitor_SMD:C_0805_2012Metric",
+  "group": "power",
+  "value": "22u"
+ },
+ "C26": {
+  "fp": "Capacitor_SMD:C_0603_1608Metric",
+  "group": "power",
+  "value": "100n"
+ },
  "C3": {
   "fp": "Capacitor_SMD:C_0805_2012Metric",
   "group": "esp",
@@ -154,6 +194,26 @@
   "group": "buck",
   "value": "BZT52C5V1"
  },
+ "D5": {
+  "fp": "Diode_SMD:D_SOD-123",
+  "group": "latch",
+  "value": "BZT52C12"
+ },
+ "D6": {
+  "fp": "Diode_SMD:D_SOD-123",
+  "group": "latch",
+  "value": "1N4148W"
+ },
+ "D7": {
+  "fp": "Diode_SMD:D_SOD-123",
+  "group": "latch",
+  "value": "1N4148W"
+ },
+ "D8": {
+  "fp": "Diode_SMD:D_SMA",
+  "group": "power",
+  "value": "SS16"
+ },
  "H1": {
   "fp": "MountingHole:MountingHole_2.7mm_M2.5",
   "group": "mech",
@@ -189,6 +249,11 @@
   "group": "buck",
   "value": "6.8u"
  },
+ "L2": {
+  "fp": "Inductor_SMD:L_Bourns-SRN4018",
+  "group": "power",
+  "value": "6.8u 0.6A"
+ },
  "Q1": {
   "fp": "Package_TO_SOT_SMD:SOT-23",
   "group": "buck",
@@ -198,6 +263,16 @@
   "fp": "Package_TO_SOT_SMD:SOT-23",
   "group": "buck",
   "value": "2N7002"
+ },
+ "Q3": {
+  "fp": "Package_TO_SOT_SMD:SOT-23",
+  "group": "latch",
+  "value": "DMP6350S"
+ },
+ "Q4": {
+  "fp": "Package_TO_SOT_SMD:SOT-23",
+  "group": "latch",
+  "value": "BSS138"
  },
  "R1": {
   "fp": "Resistor_SMD:R_0603_1608Metric",
@@ -272,12 +347,12 @@
  "R22": {
   "fp": "Resistor_SMD:R_0603_1608Metric",
   "group": "buck",
-  "value": "220k"
+  "value": "1M"
  },
  "R23": {
   "fp": "Resistor_SMD:R_0603_1608Metric",
   "group": "mod",
-  "value": "47k"
+  "value": "220k"
  },
  "R24": {
   "fp": "Resistor_SMD:R_0603_1608Metric",
@@ -339,10 +414,45 @@
   "group": "buck",
   "value": "16.9k"
  },
+ "R35": {
+  "fp": "Resistor_SMD:R_0603_1608Metric",
+  "group": "latch",
+  "value": "100k"
+ },
+ "R36": {
+  "fp": "Resistor_SMD:R_0603_1608Metric",
+  "group": "latch",
+  "value": "22k"
+ },
+ "R37": {
+  "fp": "Resistor_SMD:R_0603_1608Metric",
+  "group": "latch",
+  "value": "100k"
+ },
+ "R38": {
+  "fp": "Resistor_SMD:R_0603_1608Metric",
+  "group": "latch",
+  "value": "150k"
+ },
+ "R39": {
+  "fp": "Resistor_SMD:R_0603_1608Metric",
+  "group": "latch",
+  "value": "100k"
+ },
  "R4": {
   "fp": "Resistor_SMD:R_0603_1608Metric",
   "group": "usb",
   "value": "5.1k"
+ },
+ "R40": {
+  "fp": "Resistor_SMD:R_0603_1608Metric",
+  "group": "latch",
+  "value": "220k"
+ },
+ "R41": {
+  "fp": "Resistor_SMD:R_0603_1608Metric",
+  "group": "latch",
+  "value": "47k"
  },
  "R5": {
   "fp": "Resistor_SMD:R_0603_1608Metric",
@@ -395,9 +505,9 @@
   "value": "MCP2562-E/SN"
  },
  "U3": {
-  "fp": "Package_TO_SOT_SMD:SOT-223-3_TabPin2",
+  "fp": "Package_TO_SOT_SMD:SOT-23-6",
   "group": "power",
-  "value": "AP7361C-33E"
+  "value": "LMR16006YQ3"
  },
  "U4": {
   "fp": "Package_TO_SOT_SMD:SOT-23-6",

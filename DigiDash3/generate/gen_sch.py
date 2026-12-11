@@ -478,19 +478,19 @@ ptc('PTC 0.1A', '+3V3', 'SER_3V3', 'Serial port 3.3 V (J6 pin 1): a short on the
 # ----------------------------------------------------------------------------- video module
 cur[0] = Block('video', 3, 'VIDEO: a TVP5150 breakout module on J8 (2x10 socket; the module carries its own video input, '
                'crystal and regulators) -> 8-bit BT.656 to the center screen\'s camera pins (same J1 pins as rev 1 and 2). '
-               'I2C on the cluster bus. JP1 straps the module\'s VCC to 5 V or 3.3 V. J10 brings PCLK / RESET on wires.')
-text(cur[0].x0, cur[0].y0 + 6, 'J8 pin order is the module\'s: 1 VCC, 2 GND, 3 SCL, 4 SDA, 5 VSYNC, 6 HSYNC, 7-8 n.c., 9-16 D7..D0, 17 n.c., 18 FID, 19 INT, '
-     '20 ID. The module has no pixel-clock pin on its header: J10 pin 1 is the center screen\'s PCLK (J1 pin 25), for a wire '
-     'from the module\'s PCLK point; J10 pin 2 is the center\'s reset line (GPIO52) for the module\'s RESET, if it has one.', 1.6)
+               'I2C on the cluster bus. JP1 straps the module\'s VCC to 5 V or 3.3 V.')
+text(cur[0].x0, cur[0].y0 + 6, 'J8 pin order is the module\'s: 1 VCC, 2 GND, 3 SCL, 4 SDA, 5 VSYNC, 6 HSYNC, 7 PCLK, 8 n.c., 9-16 D7..D0, 17 RESETB, 18 FID, 19 INT, '
+     '20 ID. Pins 7 and 17 are unlabelled on the module (as wired on the bench and on rev 1\'s J13): 7 to the center\'s PCLK (J1 pin 25), '
+     '17 to the center\'s reset line (GPIO52, J1 pin 36). J10 carries the same two nets plus GND for a probe.', 1.6)
 place(HDR2[10], 'J8', 'Video module', FP_H2X10,
-      {'1': 'VID_VCC', '2': 'GND', '3': 'CL_SCL', '4': 'CL_SDA', '5': 'V_VS', '6': 'V_HS', '7': None, '8': None,
+      {'1': 'VID_VCC', '2': 'GND', '3': 'CL_SCL', '4': 'CL_SDA', '5': 'V_VS', '6': 'V_HS', '7': 'V_PCLK', '8': None,
        '9': 'V_D7', '10': 'V_D6', '11': 'V_D5', '12': 'V_D4', '13': 'V_D3', '14': 'V_D2', '15': 'V_D1', '16': 'V_D0',
-       '17': None, '18': 'V_FID', '19': 'VID_INT', '20': 'VID_ID'},
+       '17': 'V_P17', '18': 'V_FID', '19': 'VID_INT', '20': 'VID_ID'},
       descr='TVP5150 breakout module, 2x10 pin socket (fit a 2x10 female header; the module plugs in face up)')
 place(HDR[3], 'JP1', 'Video VCC', FP_H3, {'1': '+5V', '2': 'VID_VCC', '3': '+3V3'},
       descr='Module supply strap: shunt 1-2 = 5 V, shunt 2-3 = 3.3 V (check the module: most TVP5150 breakouts take 3.3 V)')
 place(HDR[3], 'J10', 'Video aux', FP_H3, {'1': 'V_PCLK', '2': 'V_P17', '3': 'GND'},
-      descr='1 PCLK to the center screen (J1 pin 25): wire from the module\'s pixel clock. 2 the center\'s reset line (GPIO52, J1 pin 36): wire to the module\'s RESET. 3 GND')
+      descr='Probe / spare header, tracked to J8: 1 PCLK (J8 pin 7, J1 pin 25), 2 the center\'s reset line (J8 pin 17, GPIO52, J1 pin 36), 3 GND')
 r_('10k', 'VID_INT', 'GND', 'INT idle low (not used by the screens)')
 r_('10k', 'VID_ID', 'GND', 'ID idle low (fit only if the module wants its I2C-address strap here)', dnp=True)
 c_('100n', 'VID_VCC', 'GND', 'Module supply, at the socket')

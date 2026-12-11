@@ -133,10 +133,6 @@ void start_job() {
     return;
   }
   const ElcFwHeader &h = s_job.hdr;
-  if (s_cfg.stopped && !s_cfg.stopped()) {
-    fail("The car is moving");
-    return;
-  }
   if (h.product == ELC_PRODUCT_CONSOLE) {
     if (elc_fw_esp32_target() && elc_fw_esp32_target()->active()) {
       fail("The console is taking an update over CAN right now");
@@ -367,16 +363,14 @@ void fw_portal_begin(const FwPortalConfig &cfg) {
 
 bool fw_portal_active() { return s_active; }
 
+int fw_portal_clients() { return s_active ? WiFi.softAPgetStationNum() : 0; }
+
 bool fw_portal_busy() {
   return s_active && (s_job.state == Job::Header || s_job.state == Job::Local || s_job.state == Job::Remote);
 }
 
 bool fw_portal_start(uint32_t now_ms) {
   if (s_active) return true;
-  if (s_cfg.stopped && !s_cfg.stopped()) {
-    snprintf(s_msg, sizeof(s_msg), "Stop the car first");
-    return false;
-  }
   // a fresh password each time, from letters and digits that read clearly on the OLED
   static const char kChars[] = "abcdefghjkmnpqrstuvwxyz23456789";
   for (int i = 0; i < 8; i++) s_pass[i] = kChars[esp_random() % (sizeof(kChars) - 1)];
@@ -421,11 +415,11 @@ void fw_portal_poll(uint32_t now_ms) {
   if (!s_active) return;
   s_server->handleClient();
   if (fw_portal_busy()) return;
-  if (now_ms - s_touch_ms > kIdleMs) {
+  // the page's handlers above stamp s_touch_ms with millis(), later than now_ms: read the clock again, and compare
+  // signed, or the difference wraps to ~49 days and the hotspot closes the moment a browser loads the page
+  now_ms = millis();
+  if ((int32_t)(now_ms - s_touch_ms) > (int32_t)kIdleMs) {
     Serial.println("fw: 10 minutes with nothing uploaded");
-    fw_portal_stop();
-  } else if (s_cfg.stopped && !s_cfg.stopped()) {
-    Serial.println("fw: the car moved");
     fw_portal_stop();
   }
 }

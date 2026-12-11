@@ -129,7 +129,11 @@ def main(argv: Optional[list] = None) -> int:
         pass
     finally:
         asst.stop()
-        run_cmd(cfg.alive_off_cmd)
+        # On a shutdown ALIVE is left alone: it must stay high until the kernel's final power-off (the gpio-poweroff
+        # overlay drops it there, deploy/README). The card cuts the module's power a moment after ALIVE falls, so
+        # dropping it here, while systemd is still stopping services, would cut the power mid-shutdown.
+        if not stopping.is_set():
+            run_cmd(cfg.alive_off_cmd)
     return 0
 
 

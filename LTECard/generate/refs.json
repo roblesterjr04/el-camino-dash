@@ -24,11 +24,6 @@
   "group": "buck",
   "value": "PWR_FLAG"
  },
- "#FLG06": {
-  "fp": "",
-  "group": "iface",
-  "value": "PWR_FLAG"
- },
  "C1": {
   "fp": "Capacitor_SMD:C_0805_2012Metric",
   "group": "power",
@@ -96,27 +91,17 @@
  },
  "C21": {
   "fp": "Capacitor_SMD:C_0603_1608Metric",
-  "group": "iface",
+  "group": "lte",
   "value": "100n"
  },
  "C22": {
   "fp": "Capacitor_SMD:C_0603_1608Metric",
-  "group": "iface",
+  "group": "lte",
   "value": "100n"
  },
  "C23": {
   "fp": "Capacitor_SMD:C_0603_1608Metric",
-  "group": "iface",
-  "value": "100n"
- },
- "C24": {
-  "fp": "Capacitor_SMD:C_0603_1608Metric",
-  "group": "iface",
-  "value": "100n"
- },
- "C25": {
-  "fp": "Capacitor_SMD:C_0603_1608Metric",
-  "group": "iface",
+  "group": "lte",
   "value": "100n"
  },
  "C3": {
@@ -180,9 +165,9 @@
   "value": "DigiDash slot"
  },
  "J2": {
-  "fp": "Connector_PinHeader_2.54mm:PinHeader_1x12_P2.54mm_Vertical",
+  "fp": "Connector_PinHeader_2.54mm:PinHeader_1x07_P2.54mm_Horizontal",
   "group": "lte",
-  "value": "LTE board"
+  "value": "LTE core TO MCU"
  },
  "J4": {
   "fp": "Connector_USB:USB_C_Receptacle_Amphenol_12401948E412A",
@@ -194,45 +179,10 @@
   "group": "boot",
   "value": "Debug serial"
  },
- "JP1": {
-  "fp": "Jumper:SolderJumper-3_P1.3mm_Open_Pad1.0x1.5mm_NumberLabels",
-  "group": "buck",
-  "value": "LTE_V 3.8 / 5.0"
- },
- "JP2": {
-  "fp": "Jumper:SolderJumper-2_P1.3mm_Open_Pad1.0x1.5mm",
-  "group": "iface",
-  "value": "VIO = 3V3"
- },
- "JP3": {
-  "fp": "Jumper:SolderJumper-3_P1.3mm_Bridged12_Pad1.0x1.5mm_NumberLabels",
-  "group": "iface",
-  "value": "PWRKEY drive"
- },
  "L1": {
   "fp": "Inductor_SMD:L_Bourns_SRP7028A_7.3x6.6mm",
   "group": "buck",
   "value": "6.8u"
- },
- "Q1": {
-  "fp": "Package_TO_SOT_SMD:SOT-23",
-  "group": "buck",
-  "value": "DMP6350S"
- },
- "Q2": {
-  "fp": "Package_TO_SOT_SMD:SOT-23",
-  "group": "buck",
-  "value": "2N7002"
- },
- "Q3": {
-  "fp": "Package_TO_SOT_SMD:SOT-23",
-  "group": "iface",
-  "value": "2N7002"
- },
- "Q4": {
-  "fp": "Package_TO_SOT_SMD:SOT-23",
-  "group": "iface",
-  "value": "2N7002"
  },
  "R1": {
   "fp": "Resistor_SMD:R_0603_1608Metric",
@@ -252,12 +202,12 @@
  "R12": {
   "fp": "Resistor_SMD:R_0603_1608Metric",
   "group": "buck",
-  "value": "53.6k"
+  "value": "38.3k"
  },
  "R13": {
   "fp": "Resistor_SMD:R_0603_1608Metric",
   "group": "buck",
-  "value": "16.9k"
+  "value": "10.2k"
  },
  "R14": {
   "fp": "Resistor_SMD:R_0603_1608Metric",
@@ -267,7 +217,7 @@
  "R15": {
   "fp": "Resistor_SMD:R_0603_1608Metric",
   "group": "lte",
-  "value": "1k"
+  "value": "100k"
  },
  "R16": {
   "fp": "Resistor_SMD:R_0603_1608Metric",
@@ -287,7 +237,7 @@
  "R19": {
   "fp": "Resistor_SMD:R_0603_1608Metric",
   "group": "lte",
-  "value": "220k"
+  "value": "1k"
  },
  "R2": {
   "fp": "Resistor_SMD:R_0603_1608Metric",
@@ -297,87 +247,27 @@
  "R20": {
   "fp": "Resistor_SMD:R_0603_1608Metric",
   "group": "lte",
-  "value": "47k"
+  "value": "100k"
  },
  "R21": {
   "fp": "Resistor_SMD:R_0603_1608Metric",
-  "group": "buck",
-  "value": "47k"
+  "group": "lte",
+  "value": "10k"
  },
  "R22": {
   "fp": "Resistor_SMD:R_0603_1608Metric",
-  "group": "buck",
-  "value": "47k"
+  "group": "lte",
+  "value": "22k"
  },
  "R23": {
   "fp": "Resistor_SMD:R_0603_1608Metric",
-  "group": "buck",
-  "value": "1k"
- },
- "R24": {
-  "fp": "Resistor_SMD:R_0603_1608Metric",
-  "group": "buck",
-  "value": "100k"
- },
- "R25": {
-  "fp": "Resistor_SMD:R_0603_1608Metric",
-  "group": "buck",
-  "value": "93.1k"
- },
- "R26": {
-  "fp": "Resistor_SMD:R_0603_1608Metric",
-  "group": "buck",
-  "value": "25.5k"
- },
- "R27": {
-  "fp": "Resistor_SMD:R_0603_1608Metric",
-  "group": "iface",
-  "value": "100k"
- },
- "R28": {
-  "fp": "Resistor_SMD:R_0603_1608Metric",
-  "group": "iface",
-  "value": "100k"
- },
- "R29": {
-  "fp": "Resistor_SMD:R_0603_1608Metric",
-  "group": "iface",
-  "value": "100k"
+  "group": "lte",
+  "value": "33k"
  },
  "R3": {
   "fp": "Resistor_SMD:R_0603_1608Metric",
   "group": "boot",
   "value": "10k"
- },
- "R30": {
-  "fp": "Resistor_SMD:R_0603_1608Metric",
-  "group": "iface",
-  "value": "100k"
- },
- "R31": {
-  "fp": "Resistor_SMD:R_0603_1608Metric",
-  "group": "iface",
-  "value": "47k"
- },
- "R32": {
-  "fp": "Resistor_SMD:R_0603_1608Metric",
-  "group": "iface",
-  "value": "100k"
- },
- "R33": {
-  "fp": "Resistor_SMD:R_0603_1608Metric",
-  "group": "iface",
-  "value": "100k"
- },
- "R34": {
-  "fp": "Resistor_SMD:R_0603_1608Metric",
-  "group": "iface",
-  "value": "100k"
- },
- "R35": {
-  "fp": "Resistor_SMD:R_0603_1608Metric",
-  "group": "iface",
-  "value": "100k"
  },
  "R4": {
   "fp": "Resistor_SMD:R_0603_1608Metric",
@@ -445,13 +335,13 @@
   "value": "TPS54560BDDA"
  },
  "U6": {
-  "fp": "Package_SO:TSSOP-16_4.4x5mm_P0.65mm",
-  "group": "iface",
-  "value": "SN74AVC4T245PW"
+  "fp": "Package_TO_SOT_SMD:SOT-23-6",
+  "group": "lte",
+  "value": "SN74LVC1T45DBV"
  },
  "U7": {
-  "fp": "Package_SO:TSSOP-16_4.4x5mm_P0.65mm",
-  "group": "iface",
-  "value": "SN74AVC4T245PW"
+  "fp": "Package_TO_SOT_SMD:SOT-23-6",
+  "group": "lte",
+  "value": "SN74LVC1T45DBV"
  }
 }

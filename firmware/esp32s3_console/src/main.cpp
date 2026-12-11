@@ -212,7 +212,6 @@ static bool draw_update(uint32_t now) {
 }
 
 static void portal_redraw(uint32_t now) { draw_update(now); }
-static bool portal_stopped() { return s_ui.stopped(millis()); }
 
 static void shot() {
   const uint8_t *p = s_gfx.pixels();
@@ -350,6 +349,12 @@ void setup() {
   const bool ok = s_can.begin(ELC_CAN_TX_PIN, ELC_CAN_RX_PIN, ELC_CAN_NODE_CONSOLE, ElcCanNodeType::Console);
   Serial.printf("console: node 0x%02X, CAN %s (TX=%d RX=%d). Type help.\n", ELC_CAN_NODE_CONSOLE, ok ? "up" : "off",
                 ELC_CAN_TX_PIN, ELC_CAN_RX_PIN);
+  // why the last run ended: a brownout, a watchdog or a crash reads differently from a power-up or a planned restart
+  static const char *const kWhy[] = {"unknown", "power-up",       "external pin", "software restart", "crash (panic)",
+                                     "interrupt watchdog", "task watchdog", "other watchdog", "deep sleep", "brownout",
+                                     "SDIO", "USB", "JTAG", "eFuse", "power glitch", "CPU lockup"};
+  const unsigned why = (unsigned)esp_reset_reason();
+  Serial.printf("console: last reset: %s\n", why < sizeof(kWhy) / sizeof(kWhy[0]) ? kWhy[why] : "?");
   // the channel protocol: announce (a console, product 0x0003), the audio card's sources, the accessory pages
   ElcNetAnnounce me;
   me.type = ELC_TYPE_CONSOLE;
@@ -366,11 +371,9 @@ void setup() {
   // Firmware updates: this console's own image over CAN (a laptop on the bus), and the Wi-Fi page that updates it and
   // the screens (Menu > Service > Firmware update)
   elc_fw_esp32_begin(&s_chan, ELC_PRODUCT_CONSOLE, ELC_CAN_FW_VERSION);
-  elc_fw_esp32_set_allowed([](void *) { return s_ui.stopped(millis()); }, nullptr);
   FwPortalConfig pc;
   pc.can = &s_can;
   pc.chan = &s_chan;
-  pc.stopped = portal_stopped;
   pc.redraw = portal_redraw;
   fw_portal_begin(pc);
 }
@@ -388,9 +391,17 @@ void loop() {
   ConsoleInputEvents ev;
   console_input_poll(ev, now);
   if (fw_portal_active()) {
-    // the update page has the knobs: the left soft key or a hold on either knob closes it (not while a file goes)
+    // the update page has the knobs: the left soft key or a hold on either knob closes it, but not while a file goes
+    // or a phone / laptop is joined (Wi-Fi traffic can put noise on the knob lines that reads as a push)
     const bool back = ev.key_click[0] || ev.key_hold[0] || ev.left_hold || ev.right_hold || ev.left_click;
-    if (back && !fw_portal_busy()) fw_portal_stop();
+    if (back && fw_portal_clients() > 0) {
+      Serial.println("fw: knob input ignored while a device is joined");
+    } else if (back && !fw_portal_busy()) {
+      Serial.printf("fw: closed by the knobs (%s%s%s%s%s)\n", ev.key_click[0] ? "left key click " : "",
+                    ev.key_hold[0] ? "left key hold " : "", ev.left_hold ? "left hold " : "",
+                    ev.right_hold ? "right hold " : "", ev.left_click ? "left click" : "");
+      fw_portal_stop();
+    }
     ev = ConsoleInputEvents();
   }
   if (ev.left_steps) s_ui.left_turn(ev.left_steps, now);

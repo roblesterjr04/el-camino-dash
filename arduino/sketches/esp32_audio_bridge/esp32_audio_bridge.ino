@@ -31,6 +31,7 @@
 
 #include <Arduino.h>
 #include <Preferences.h>
+#include <esp_heap_caps.h>
 #include <cstring>
 
 #include "AudioTools.h"
@@ -984,6 +985,11 @@ static void serial_poll() {
       char a[320];
       engine_status(a, sizeof(a));
       Serial.println(a);
+      Serial.printf("heap: internal %u free, %u lowest, %u largest block; PSRAM %u KB free\n",
+                    (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+                    (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL),
+                    (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
+                    (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024));
 #if AUDIO_BRIDGE_CAN
       s_sink.describe(a, sizeof(a));
       Serial.println(a);

@@ -278,7 +278,7 @@ void ConsoleUi::feed(const ElcCanFrame &f, uint32_t now_ms) {
     if (tr.elapsed_s != _last_elapsed) _elapsed_moved_ms = now_ms;
     _last_elapsed = tr.elapsed_s;
     _tr = tr;
-    if (!sink() && (!_vol_set || now_ms - _vol_set_ms > kVolHoldMs)) _vol = tr.volume > 15 ? 15 : tr.volume;
+    if (!sink() && (!_vol_set || now_ms - _vol_set_ms > kVolHoldMs)) _vol = (uint8_t)clampi(tr.volume * 2, 0, kVolSteps);
     return;
   }
   ElcCanPhoneStatus ps;
@@ -334,7 +334,7 @@ void ConsoleUi::transfer(const ElcChTransfer &t, uint32_t now_ms) {
     if (had && st.source == ELC_SRC_OFF && _st.source != ELC_SRC_OFF) _on_src = _st.source;
     _st = st;
     _st_ms = now_ms;
-    if (!_vol_set || now_ms - _vol_set_ms > kVolHoldMs) _vol = (uint8_t)clampi((st.volume * 15 + 50) / 100, 0, 15);
+    if (!_vol_set || now_ms - _vol_set_ms > kVolHoldMs) _vol = (uint8_t)clampi((st.volume * kVolSteps + 50) / 100, 0, kVolSteps);
   } else if (elc_audio_decode(t, np)) {
     if (t.src != _st.source_node && !(np.source == ELC_SRC_RADIO && t.src == radio())) return;
     _now_playing = np;
@@ -703,7 +703,7 @@ void ConsoleUi::build_rows() {
       for (uint8_t i = 1; _ch && i < 32; i++) nodes += _ch->nodeInfo(i).announced;
       snprintf(v, sizeof(v), "%d announced", nodes);
       row_add(ConsoleRow::Info, kRNone, 0, "Channel nodes", _ch ? v : "Off", !_ch);
-      row_add(ConsoleRow::Action, kRFwUpdate, 0, "Firmware update", stopped(now) ? "Wi-Fi" : "Stop the car", !stopped(now));
+      row_add(ConsoleRow::Action, kRFwUpdate, 0, "Firmware update", "Wi-Fi");
       break;
     }
     case kMAccessories: {
@@ -813,11 +813,6 @@ void ConsoleUi::do_confirmed(uint32_t now_ms) {
   }
 }
 
-bool ConsoleUi::stopped(uint32_t now_ms) const {
-  const bool fresh = _sensor_ms && now_ms - _sensor_ms < kSensorFreshMs;
-  return !fresh || _s.mph < 1.0f;
-}
-
 void ConsoleUi::confirm_answer(bool yes, uint32_t now_ms) {
   if (_stack[_depth].page != kMConfirm) return;
   const uint16_t what = _cf_what;
@@ -882,8 +877,7 @@ void ConsoleUi::menu_click(uint32_t now_ms) {
       if (_s.odo_valid) confirm(kRTripReset, 0, 0, 0, "Reset Trip A?");
       return;
     case kRFwUpdate:
-      if (stopped(now_ms)) confirm(kRFwUpdate, 0, 0, 0, "Start a Wi-Fi update?");
-      else toast("UPDATE", "Stop the car", now_ms);
+      confirm(kRFwUpdate, 0, 0, 0, "Start a Wi-Fi update?");
       return;
     case kRAdvanced: _advanced = !_advanced; build_rows(); return;
     case kRAccItem: {
@@ -1097,15 +1091,15 @@ void ConsoleUi::left_turn(int steps, uint32_t now_ms) {
     phone_cmd(ELC_CAN_PHONE_CMD_CALL_VOLUME, (uint8_t)v, "call-volume");
     return;
   }
-  const int v = clampi(_vol + steps, 0, 15);
+  const int v = clampi(_vol + steps, 0, kVolSteps);
   if (v == _vol) return;
   _vol = (uint8_t)v;
   _vol_set = true;
   _vol_set_ms = now_ms;
-  if (!sink_is_bridge()) phone_cmd(ELC_CAN_PHONE_CMD_MEDIA_VOLUME, (uint8_t)v, "volume");  // a separate bridge (0..15)
+  if (!sink_is_bridge()) phone_cmd(ELC_CAN_PHONE_CMD_MEDIA_VOLUME, (uint8_t)((v + 1) / 2), "volume");  // a separate bridge (0..15)
   if (const uint8_t s = sink()) {                                                         // the audio card (0..100)
     ElcChWriter w;
-    elc_audio_encode(ElcAudioVolume{s, 0, (int8_t)((v * 100 + 7) / 15)}, w);
+    elc_audio_encode(ElcAudioVolume{s, 0, (int8_t)((v * 100 + kVolSteps / 2) / kVolSteps)}, w);
     chan_send(ELC_CH_AUDIO_CMD, w, "VOLUME");
   }
 }
@@ -1198,6 +1192,12 @@ void ConsoleUi::right_click(uint32_t now_ms) {
 
 /** Right knob held: the voice assistant at rest (any source); leaves the menu when open. */
 void ConsoleUi::right_hold(uint32_t now_ms) {
+  // No center heard ("WAITING FOR CAN"): the hold opens the update page, so a board on a quiet bus can still be updated
+  // (no sensor data counts as standing still)
+  if (!alive(now_ms) && _boot_ms && now_ms - _boot_ms >= kBootMs) {
+    _fw_request = true;
+    return;
+  }
   if (!idle_input(now_ms) || call_shown(now_ms) || pair_shown(now_ms) || reverse_shown()) return;
   if (_mode == ConsoleMode::Drive) {
     presets_close("voice");

@@ -6657,7 +6657,7 @@
     (property "Value" "PIC18F26Q83-I/SP" (at 241.43 93.33 0) (effects (font (size 1.27 1.27)) (justify left)))
     (property "Footprint" "Package_DIP:DIP-28_W7.62mm_Socket" (at 230 120 0) (effects (font (size 1.27 1.27)) hide))
     (property "Datasheet" "~" (at 230 120 0) (effects (font (size 1.27 1.27)) hide))
-    (property "Description" "Microchip PIC18F26Q83-I/SP: PIC18, 64 MHz, 64 KB flash, 4 KB RAM, CAN FD, I2C, 5 UARTs, 1.8-5.5 V, SPDIP-28 (in a 28-pin 0.3 in socket)" (at 230 120 0) (effects (font (size 1.27 1.27)) hide))
+    (property "Description" "Microchip PIC18F26Q83-I/SP: PIC18, 64 MHz, 64 KB flash, 4 KB RAM, classic CAN (no FD), I2C, 5 UARTs, 1.8-5.5 V, SPDIP-28 (in a 28-pin 0.3 in socket)" (at 230 120 0) (effects (font (size 1.27 1.27)) hide))
     (pin "1" (uuid "202c049a-017b-5eb0-8d29-7fc5e5b91dde"))
     (pin "2" (uuid "d9700216-e8ba-5c8e-a864-df68b3990602"))
     (pin "3" (uuid "c992ccc1-6ac4-5aa6-82a9-a4243108e682"))

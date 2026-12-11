@@ -51,8 +51,8 @@ Why two processors:
 
 - **The ESP32-S3 owns everything that must be there at key-on and must never misbehave:** CAN (heartbeat, ANNOUNCE,
   menu), the I2S rail drivers (3-state, off at power-up, as the rail rules require), the wake word, the power switch for
-  the big module, and the rules for what the AI may do. It runs from the slot's 5 V and is the only part with a
-  guaranteed state.
+  the big module, and the rules for what the AI may do. It runs from the slot's constant 12 V through its own
+  self-latching switch (Power, below) and is the only part with a guaranteed state.
 - **The compute module is a Linux computer** that takes 20–40 s to boot, draws watts, gets hot and can crash. It is
   switched from the ESP32, shut down cleanly on key-off, power-cycled by the ESP32 if it hangs, and treated as untrusted.
 
@@ -110,7 +110,8 @@ These are the numbers a designer should plan around, **not measured results**. T
 
 | Rail | From | Load | Notes |
 | --- | --- | --- | --- |
-| ESP32-S3, CAN, 3.3 V | slot +5 V (pins 1 / 2, 0.5 A PTC) | ≈ 0.15 A at 5 V, radio unused | Always on while the dash is. The card reports on CAN even with no AUX |
+| ESP32-S3 side, 3.3 V | slot **constant 12 V** (pin 10, 0.2 A PTC) → power latch (Q3 / Q4) → LMR16006 buck, 3.3 V 0.6 A | ≈ 0.15 A at 3.3 V (≈ 50 mA from 12 V), radio unused | On with the key; held on after key-off by the ESP32 (HOLD) until the module is down; then fully off (leakage only) |
+| CAN transceiver (VDD) | slot +5 V (pins 1 / 2) | a few mA | Only while the dash is up. Its VIO side is on the card's 3.3 V |
 | Compute module | **AUX 12 V** (pins 25–27, return 28–30) → TPS54560B buck → 5 V, 5 A | 1–1.5 A typical, 3 A peak | Enabled by the ESP32 only. Same buck as the LTE card (`LTECard/`), with an ESP32-controlled enable |
 | Bulk | 470 µF at the module's 5 V, 3 × 47 µF at the buck | | A burst of CPU load must not sag the 5 V |
 
@@ -119,8 +120,15 @@ The main board's AUX is sized for **about 3 A from 12 V, all slots together** (5
 
 - **Grounds:** AUX GND is not GND (the LTE card's rule, `LTECard/README.md`): the buck and the module's ground return are
   on AUX GND, the ESP32 side on GND, and only logic crosses, through 1 k resistors.
-- **With the key off:** the card is off (the dash 5 V is). Waking the car for a voice command is **not** in version 1. The
-  module is shut down cleanly on the SYSTEM POWER notice (below).
+- **The power latch:** the key (switched 12 V, pin 8, through 150k and a diode) or the ESP32's HOLD line (GPIO18, through
+  a diode) turns on Q4 (BSS138), which turns on Q3 (DMP6350S, 60 V, gate clamped at 12 V) between the slot's constant 12 V
+  and the card's 3.3 V buck. The ESP32 raises HOLD first thing at boot and drops it only when the key is off and the
+  module is down (or the 20 s stop limit has passed). A watchdog reset floats HOLD (100k pull-down): with the key off the
+  card then switches itself off, so a hung ESP32 cannot drain the battery. The key is also read on GPIO2 (220k / 47k).
+- **With the key off:** the card is off: no current but leakage, and the main board's WAKE line is not used, so the
+  rest of the dash goes down on its own 3 s schedule. The card does not need the dash or CAN to finish the module's
+  shutdown. Waking the car for a voice command is **not** in version 1 (it would need the latch held for good, and the
+  slot's constant 12 V allows under 1 mA with the key off).
 - **Back-power:** the ESP32 never drives a line into a module that is off. Its outputs go low (or high-Z) first, and
   every line crossing has 1 k in series.
 
@@ -128,14 +136,16 @@ The main board's AUX is sized for **about 3 A from 12 V, all slots together** (5
 
 | State | Entered when | Does |
 | --- | --- | --- |
-| OFF | ignition off, disabled in the menu, no AUX, too hot, or the retry limit | Buck disabled |
+| OFF | key off, disabled in the menu, no AUX, too hot, or the retry limit | Buck disabled. With the key off the card lets go of its latch and switches off |
 | BOOTING | key on, enabled, AUX present, not too hot | Buck enabled. Waits up to 90 s for the module's HELLO on the link |
 | RUNNING | HELLO received and the module's ALIVE line high | Normal. PING every 2 s, three missed answers = hung |
-| STOPPING | ignition off (SYSTEM POWER), disabled, thermal limit, or hung | Sends SHUTDOWN, raises SHUTDOWN_REQ; waits up to 20 s for the module's ALIVE line to fall, then cuts the buck |
+| STOPPING | key off (the card's own switched-12 V input), disabled, thermal limit, or hung | Sends SHUTDOWN, raises SHUTDOWN_REQ, holds the card's latch; cuts the buck 1 s after the module's ALIVE line falls, or after 20 s |
 | FAULT | three failed boots in a row | Buck disabled, an advisory alert ("AI card: compute module not starting"), retried after 10 min |
 
-The ignition-off notice gives "seconds until the rail may drop" (`can_channels.md`, SYSTEM POWER): the module must be
-down in that time. **Read-only root** (overlayfs, writable tmpfs) on the module means a power cut is harmless even
+The key is read on the card itself (switched 12 V, debounced 200 ms), not from CAN: at key-off the dash and the bus go
+down after 3 s, and the card carries on alone on its latch. On the module, **ALIVE is driven by the kernel** (high from
+boot, low only at the final power-off) and **SHUTDOWN_REQ is a power key** (a clean power-off even with the agent hung):
+`firmware/ai_agent/deploy/README.md`. **Read-only root** (overlayfs, writable tmpfs) on the module means a power cut is harmless even
 when the clean shutdown is missed. The card's 470 µF and the buck's input capacitance hold the module for a few hundred
 milliseconds, enough for the ESP32 to end the session; they are not a ride-through.
 
@@ -204,7 +214,7 @@ town name, never the position more precise than that, never the VIN or an identi
 
 | Pins | Signal | Used |
 | --- | --- | --- |
-| 1 / 2 | +5 V | ESP32-S3, CAN transceiver, 3.3 V regulator |
+| 1 / 2 | +5 V | the CAN transceiver's VDD only |
 | 3 / 4, 7, 19 / 20 | GND | logic ground |
 | 5 / 6 | CANH / CANL | MCP2562, never terminated |
 | 11 | slot ID | 10 k to 3.3 V, ADC |
@@ -212,7 +222,9 @@ town name, never the position more precise than that, never the VIN or an identi
 | 17 | I2S MIC | input: the microphone / aux data |
 | 18 | I2S RET | 3-state output through the 74LVC125 and 33 Ω |
 | 25–27 / 28–30 | AUX 12 V / AUX GND | the module's buck |
-| 8, 9, 10, 12–14, 21–24 | switched 12 V, 3.3 V, constant 12 V, WAKE, LAMP, REV, audio bus, MCLK | not connected |
+| 8 | switched 12 V | the key: turns the power latch on, and read on GPIO2 |
+| 10 | constant 12 V | the ESP32 side's supply, through the latch (about 50 mA with the key on, leakage with it off) |
+| 9, 12–14, 21–24 | 3.3 V, WAKE, LAMP, REV, audio bus, MCLK | not connected |
 
 Goes in **any slot** (nothing tall: the module and heatsink stand about 17 mm). Node `0x14 + (slot − 1)`, product `0x0007`.
 

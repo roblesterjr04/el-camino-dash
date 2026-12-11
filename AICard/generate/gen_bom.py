@@ -14,7 +14,12 @@ TMP = os.environ.get('TMPDIR', '/tmp')
 
 PART = {  # value -> suggested part (the schematic's values are descriptive)
     'ESP32-S3-WROOM-1U-N16R8': 'Espressif ESP32-S3-WROOM-1U-N16R8 (16 MB flash, 8 MB octal PSRAM, IPEX)',
-    'AP7361C-33E': 'Diodes AP7361C-33E-13 (3.3 V, 1 A LDO, SOT-223)',
+    'LMR16006YQ3': 'TI LMR16006YQ3DDCR (3.3 V fixed buck, 4-60 V in, 0.6 A, SOT-23-6)',
+    '6.8u 0.6A': 'Bourns SRN4018-6R8M (6.8 uH, 4 x 4 mm; Isat >= 1 A: check)',
+    'SS16': 'onsemi / MCC SS16 (1 A, 60 V Schottky, SMA)',
+    'BZT52C12': 'Nexperia BZT52C12 (12 V zener, SOD-123)',
+    '1N4148W': 'Diodes 1N4148W-7-F (SOD-123)',
+    'BSS138': 'onsemi BSS138 (N-FET, 50 V, logic level, SOT-23)',
     'MCP2562-E/SN': 'Microchip MCP2562-E/SN',
     'USBLC6-2SC6': 'ST USBLC6-2SC6',
     '74LVC125APW': 'Nexperia 74LVC125APW (TSSOP-14)',
@@ -38,7 +43,9 @@ NOTES = {
     'M2.5': 'The hole positions are provisional until the module is measured',
     '10k NTC': 'Beta 3950: the firmware converts with it (ai_pins.h AI_NTC_BETA)',
     'TPS54560BDDA': 'Same circuit as the main board and the LTE card; check the loop with the 470 uF and the real load',
-    'DMP6350S': 'Q1: 60 V rating for load-dump on AUX 12 V; Vgs limited to half the supply by the 47k / 47k divider',
+    'DMP6350S': 'Q1: AUX 12 V to the module buck enable, Vgs half the supply (47k / 47k). Q3: the power latch on the slot constant 12 V, Vgs clamped by D5 (12 V)',
+    'LMR16006YQ3': 'The ESP32 side 3.3 V from the latched constant 12 V; check the inductor against TI\'s table for the YQ (high-frequency) version',
+    'BSS138': 'Q4: the power latch, driven by the key (through 150k + D6) or the ESP32 HOLD line (D7); needs Vth <= 1.5 V',
 }
 
 

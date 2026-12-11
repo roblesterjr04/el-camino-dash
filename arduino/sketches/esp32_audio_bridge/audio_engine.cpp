@@ -20,7 +20,10 @@ namespace {
 
 constexpr uint32_t kRate = 48000;
 constexpr size_t kBlock = 240;   // frames per pass: 5 ms
-constexpr int kDmaDescs = 6;     // 30 ms of output queued
+// 20 ms of output queued. DMA buffers must sit in internal RAM, which Bluetooth needs too: the audio card opens
+// four channels (front out, ADC in, rear out, RET in; a port's TX and RX share this count), so each descriptor
+// costs 4 x 1920 bytes. At 6 the card was left ~10 KB and A2DP aborted on connect (fixed_queue_new).
+constexpr int kDmaDescs = 4;
 constexpr float kFull = 2147483648.0f;  // a 32-bit slot's full scale
 
 // Bluetooth: the ring between A2DP and the engine, at the phone's rate. The engine keeps it near kBtTarget by

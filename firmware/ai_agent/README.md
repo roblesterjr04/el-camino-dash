@@ -57,6 +57,10 @@ The pieces are standard; none of these steps has been run for this card yet.
    Qwen2.5-1.5B-Instruct Q4_K_M and `ggml-base.en-q5_1`; `--bench` tells you whether a bigger model is affordable.
 3. Install [`piper`](https://github.com/rhasspy/piper) and a voice (`en_US-lessac-medium`, 22,050 Hz); set `[tts]`.
 4. Copy this directory to `/opt/elc-ai`, `config.example.toml` to `/etc/elc-ai/config.toml`, `deploy/elc-ai.service` to
-   `/etc/systemd/system/`. Set `[gpio]` so the service drives ALIVE (header pin 29) high, and low when it stops.
-5. Optional: put the manual as `.txt` / `.md` files in `[manual] dir`; for online lookups `pip install anthropic` and put
+   `/etc/systemd/system/`.
+5. **The two power lines** (pins 29 and 31, [`deploy/README.md`](deploy/README.md)): ALIVE driven by the kernel's
+   `gpio-poweroff` (high from boot, low only at the final power-off: the card cuts the module's power 1 s after it falls),
+   SHUTDOWN_REQ read by `gpio-shutdown` / `gpio-keys` as a power key (a clean power-off even when this service is hung).
+   Check both with a meter or scope before the module goes in the car.
+6. Optional: put the manual as `.txt` / `.md` files in `[manual] dir`; for online lookups `pip install anthropic` and put
    `ANTHROPIC_API_KEY=…` in `/etc/elc-ai/env`, then `enabled = true`.
