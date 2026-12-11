@@ -112,3 +112,16 @@ uint32_t phone_changes();
 
 /** Multi-line description for the serial console. */
 void phone_print_status();
+
+/** The Bluetooth link to a phone went down (ACL disconnect), for the center's log. */
+struct PhoneLinkDown {
+  uint8_t reason = 0;      // HCI reason code (0x08 link timeout, 0x13 the phone ended it, 0x16 this card ended it...)
+  uint32_t up_ms = 0;      // how long the link had been up (0 = not known)
+  uint32_t at_ms = 0;      // millis() when it went down
+  uint8_t missed = 0;      // earlier drops overwritten before this one was taken
+  char name[kPhoneTextMax + 1] = {0};  // the phone's name from the paired list ("" = not in it)
+};
+/** Loop task: the latest link drop not taken yet. False when there is none. */
+bool phone_take_link_down(PhoneLinkDown *out);
+/** A short name for an HCI disconnect reason ("link timeout"), or nullptr for one without a name here. */
+const char *phone_link_reason_name(uint8_t reason);

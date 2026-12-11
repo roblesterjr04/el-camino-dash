@@ -125,6 +125,13 @@ unplanned: a brownout, a crash or a watchdog). The center prints it on its seria
 ...`. A drop of the phone with no such line was a Bluetooth link loss, not a restart. The previous run's uptime and
 heap come from RTC memory, which a power-up (and possibly a brownout) clears: then the line says `last run not kept`.
 
+**Link drops.** Every time the Bluetooth link to a phone goes down, the card also sends a LOG warning to the center,
+such as `link down 0x08 link timeout (signal lost); heap 41200, min 18432 B; up 0:41:07, 0s ago; Rob's iPhone`: the
+HCI reason (0x08 the signal was lost, 0x13 the phone ended it, 0x16 the card ended it), the internal heap free now and
+at its lowest since boot, and how long the link had been up. It waits until the center is heard; a drop that comes
+while one is waiting adds `+earlier drops` to that line. Read together with the boot line: a drop with no boot line
+after it was the link, not a restart; a low `min` points at memory.
+
 ## How it talks to the rest of the system
 
 - **Node number.** On the audio card (`ELC_CAN_CARD_SLOT_PIN` set) from the slot ID pin: `0x14 + slot - 1`; with no

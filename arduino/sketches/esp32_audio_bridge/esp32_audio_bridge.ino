@@ -856,6 +856,35 @@ static void can_send_boot_log() {
   if (s_sent) Serial.println("boot line sent to the center's log");
 }
 
+/** Each Bluetooth link drop as a LOG line (a warning), with the heap: why the phone went, and whether memory was
+ *  short. Held until the center is heard and the TX queue takes the whole transfer; a drop that comes while one is
+ *  held is counted in the next ("+1 earlier"). */
+static void can_send_link_log() {
+  static PhoneLinkDown s_down;
+  static bool s_have = false;
+  if (!s_have) {
+    if (!phone_take_link_down(&s_down)) return;
+    s_have = true;
+  }
+  if (!s_can.nodeAlive(ELC_CAN_NODE_CENTER, 3000)) return;
+  ElcLogLine l;
+  l.level = ELC_LOG_WARN;
+  const char *why = phone_link_reason_name(s_down.reason);
+  const uint32_t t = s_down.up_ms / 1000u;
+  // the heap before the phone's name: a long name is what gets cut at 120 bytes
+  snprintf(l.text, sizeof(l.text), "link down 0x%02X %s; heap %u, min %u B; up %lu:%02lu:%02lu, %lus ago%s; %s",
+           (unsigned)s_down.reason, why ? why : "", (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+           (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL), (unsigned long)(t / 3600),
+           (unsigned long)(t / 60 % 60), (unsigned long)(t % 60), (unsigned long)((millis() - s_down.at_ms) / 1000u),
+           s_down.missed ? ", +earlier drops" : "", s_down.name);
+  ElcChWriter w;
+  elc_log_encode(l, w);
+  if (s_can.txFree() < (w.size() + 2 + 6) / 7 + 1) return;  // frames of the transfer, and one place to spare
+  if (!s_chan.send(ELC_CH_LOG, w)) return;
+  s_have = false;
+  Serial.printf("sent to the center's log: %s\n", l.text);
+}
+
 /** Now-playing text (on change and every second, so a late listener fills in) and transport (every call). */
 static void can_publish() {
   char text[kMaxTrackLen + 1];
@@ -1199,6 +1228,7 @@ void loop() {
   can_publish_phone();
   can_send_chimes_done();
   can_send_boot_log();
+  can_send_link_log();
   can_serve_art();
   static uint32_t s_phone_ms = 0;
   if (millis() - s_phone_ms >= 50u) {
