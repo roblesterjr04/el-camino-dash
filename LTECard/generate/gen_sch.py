@@ -5,9 +5,16 @@ Needs the stock KiCad symbol libraries (KICAD_SYMBOLS, default /usr/share/kicad/
 Every connection is a net label or power symbol on a short stub at the pin, so the file is
 a netlist you can read; move things around in eeschema as you like.
 
-The LTE board is a SIMCom A7670G-LABE mini core board, joined to the card by the 7-wire cable of its kit (single
-Dupont ends) on J2, a 1 x 12 pin header that offers every signal the card can use. Which of them the mini board has on
-its 7-pin connector is NOT known yet: check its pinout (docs/hardware/lte_card.md) before ordering.
+The LTE board is a breakout of a SIMCom A7670G (the A7670G-LABE mini core board, on the 7-wire cable of its kit) or a
+SIM7600 (a SIM7600G-H breakout), or another board with a UART, on J2: a 1 x 12 pin header that offers every signal the
+card can use, each named on the silkscreen, so a cable's wires go on by name. The card adapts to the board:
+- supply (LTE_V on J2 VIN): JP1 sets the buck to 3.3 V (open), 3.8 V (A: a bare module's VBAT) or 5.0 V (B: a breakout
+  with its own regulator). GPIO6 reads LTE_V.
+- logic level: every signal goes through a level translator (U6 out, U7 in, SN74AVC4T245) whose module side runs from
+  J2 VREF (LTE_VIO): the board's own I/O reference (1.8 V or 3.3 V) or, with JP2 bridged, the card's 3.3 V. GPIO7 reads
+  it. GPIO8 (LTE_OE) keeps both translators off until the firmware has powered the board.
+- PWRKEY: open-drain to AUX GND through Q3 (JP3 as made, pads A-C: bare modules and most breakouts, active low) or
+  push-pull from U6 (JP3 B-C: boards whose input is active high). RST: open-drain through Q4.
 """
 import os
 import re
@@ -25,9 +32,9 @@ from sexp import parse, grab_symbol  # noqa: E402
 # VREF is the card's 3.3 V for a board with a level-shifter reference pin (VTTL / VIO / VREF): it is NOT a supply.
 # PWRKEY / RST / STA go through 1k series resistors; PWRKEY has a 100k pull-down (low while the ESP32 is in reset).
 J2_PINS = ['VIN', 'GND', 'TXD', 'RXD', 'PWRKEY', 'RST', 'DTR', 'RI', 'STA', 'RTS', 'CTS', 'VREF']
-J2_NETS = {'VIN': 'LTE_5V', 'GND': 'AUX_GND', 'TXD': 'LTE_TXD', 'RXD': 'LTE_RXD', 'PWRKEY': 'LTE_PWRKEY',
+J2_NETS = {'VIN': 'LTE_V', 'GND': 'AUX_GND', 'TXD': 'LTE_TXD', 'RXD': 'LTE_RXD', 'PWRKEY': 'LTE_PWRKEY',
            'RST': 'LTE_RST', 'DTR': 'LTE_DTR', 'RI': 'LTE_RI', 'STA': 'LTE_STA', 'RTS': 'LTE_RTS', 'CTS': 'LTE_CTS',
-           'VREF': '+3V3'}
+           'VREF': 'LTE_VIO'}
 assert len(J2_PINS) == 12 and set(J2_PINS) == set(J2_NETS)
 
 SYMDIR = os.environ.get('KICAD_SYMBOLS', next((d for d in ('/Applications/KiCad/KiCad.app/Contents/SharedSupport/symbols',
@@ -227,6 +234,10 @@ ESD = stock('Power_Protection', 'USBLC6-2P6', 'USBLC6-2SC6', 'USBLC6-2SC6')
 BUCK = stock('Regulator_Switching', 'TPS54560BDDA')
 QP = stock('Device', 'Q_PMOS_GSD')
 QN = stock('Device', 'Q_NMOS_GSD')
+LVT = stock('Logic_LevelTranslator', 'SN74AVC4T245PW')
+JP2 = stock('Jumper', 'SolderJumper_2_Open')
+JP3 = stock('Jumper', 'SolderJumper_3_Open')
+JP3B = stock('Jumper', 'SolderJumper_3_Bridged12')
 LDO = stock('Regulator_Linear', 'SPX2920M3-3.3_SOT223', 'AP7361C-33E', 'AP7361C-33E')
 for n in ('GND', '+5V', '+3V3', 'PWR_FLAG'):
     stock('power', n)
@@ -237,6 +248,10 @@ FP_C0805 = 'Capacitor_SMD:C_0805_2012Metric'
 FP_C1210 = 'Capacitor_SMD:C_1210_3225Metric'
 FP_LED = 'LED_SMD:LED_0603_1608Metric'
 FP_SOT23 = 'Package_TO_SOT_SMD:SOT-23'
+FP_TSSOP16 = 'Package_SO:TSSOP-16_4.4x5mm_P0.65mm'
+FP_JP2_OPEN = 'Jumper:SolderJumper-2_P1.3mm_Open_Pad1.0x1.5mm'
+FP_JP3_OPEN = 'Jumper:SolderJumper-3_P1.3mm_Open_Pad1.0x1.5mm_NumberLabels'
+FP_JP3_B12 = 'Jumper:SolderJumper-3_P1.3mm_Bridged12_Pad1.0x1.5mm'
 
 cnt = {}
 
@@ -260,7 +275,7 @@ def c_(v, a, b, x, y, fp=None, d=None):
     return ref
 
 
-text(15, 12, 'LTE GATEWAY CARD  -  ESP32-S3-WROOM-1-N16R8 + SIMCom A7670G mini core board (Cat-1, on a cable) + MCP2562 CAN', 3)
+text(15, 12, 'LTE GATEWAY CARD  -  ESP32-S3-WROOM-1-N16R8 + an A7670G / SIM7600 LTE breakout (on a cable) + MCP2562 CAN', 3)
 text(15, 20, 'Card for a DigiDash slot, 80 x 60 mm, standing on edge (docs/hardware/accessory_ports.md, docs/hardware/lte_card.md). '
      'Any slot. CAN node 0x06. ESP32 and CAN from the slot 5 V; the LTE board from AUX 12 V through the card\'s buck.', 1.6)
 
@@ -287,7 +302,7 @@ place('power:PWR_FLAG', '#FLG04', 'PWR_FLAG', '', 70, 95, {'1': 'AUX_GND'}, show
 # --- 3.3 V
 G('power')
 text(15, 105, '3.3 V: AP7361C-33 (1 A) from the slot 5 V: the ESP32-S3 (about 500 mA peak with Wi-Fi), the MCP2562 I/O side, '
-     'VREF on J2 (for an LTE board with a level-shifter reference pin).', 1.4)
+     'the level translators\' card side, and J2 VREF when JP2 is bridged.', 1.4)
 c_('10u', '+5V', 'GND', 25, 125, d='U3 in')
 place(LDO, 'U3', 'AP7361C-33E', 'Package_TO_SOT_SMD:SOT-223-3_TabPin2', 55, 120, {'1': '+5V', '2': 'GND', '3': '+3V3'},
       descr='3.3 V 1 A LDO, from the slot 5 V')
@@ -298,16 +313,19 @@ G('esp')
 # GPIO map. Avoided: strapping pins GPIO0 (BOOT only), 3, 45, 46; GPIO35-37 (octal PSRAM on the N16R8);
 # GPIO19 / 20 are the native USB; GPIO43 / 44 (TXD0 / RXD0) the debug serial.
 ESP_NETS = {
-    'IO41': 'LTE_RXD',      # UART1 TX  -> LTE board RXD
-    'IO42': 'LTE_TXD',      # UART1 RX  <- LTE board TXD
-    'IO40': 'LTE_RTS',      # UART1 RTS -> LTE board RTS (module input)
-    'IO39': 'LTE_CTS',      # UART1 CTS <- LTE board CTS (module output)
-    'IO38': 'LTE_DTR',      # DTR, held low (awake)
-    'IO21': 'LTE_RI',       # RI in (can wake the ESP32: RTC-capable is not needed, GPIO wake works from light sleep)
-    'IO11': 'PWRKEY_IO',    # PWRKEY out (through 1k), 100k pull-down (low while the ESP32 is in reset)
-    'IO12': 'RST_IO',       # RST out (through 1k)
-    'IO13': 'STA_IO',       # STA in (through 1k)
-    'IO14': 'BUCK_ON',      # high enables the LTE 5 V buck (fail-safe: low or high-Z = off)
+    'IO41': 'LTE_RXD_A',      # UART1 TX  -> LTE board RXD
+    'IO42': 'LTE_TXD_A',      # UART1 RX  <- LTE board TXD
+    'IO40': 'LTE_RTS_A',      # UART1 RTS -> LTE board RTS (module input)
+    'IO39': 'LTE_CTS_A',      # UART1 CTS <- LTE board CTS (module output)
+    'IO38': 'LTE_DTR_A',      # DTR, held low (awake)
+    'IO21': 'LTE_RI_A',       # RI in (can wake the ESP32: RTC-capable is not needed, GPIO wake works from light sleep)
+    'IO11': 'PWRKEY_IO',    # PWRKEY: Q3 gate (high = PWRKEY pulled low) and U6 (push-pull, for an active-high board)
+    'IO12': 'RST_IO',       # RST: Q4 gate (high = RST pulled low)
+    'IO13': 'STA_IO',       # STA in, through U7
+    'IO14': 'BUCK_ON',      # high enables the LTE buck (fail-safe: low or high-Z = off)
+    'IO6': 'LTE_VSENSE',    # ADC1_CH5: LTE_V through 100k / 47k (1.6 V at 5.0 V, 1.2 V at 3.8 V, 1.07 V at 3.34 V)
+    'IO7': 'VIO_SENSE',     # ADC1_CH6: LTE_VIO through 100k / 100k (0 = no reference: bridge JP2 or check the cable)
+    'IO8': 'LTE_OE',        # low enables the level translators (100k pull-up: off while the ESP32 is in reset)
     'IO9': 'CAN_TXD', 'IO10': 'CAN_RX',
     'IO4': 'SLOT_ID',       # ADC1_CH3
     'IO5': 'AUX_SENSE',     # ADC1_CH4: AUX 12 V through 220k / 47k (2.5 V at 14.4 V)
@@ -322,9 +340,9 @@ place(ESP, 'U1', 'ESP32-S3-WROOM-1-N16R8', 'RF_Module:ESP32-S3-WROOM-1', 230, 90
       descr='Espressif ESP32-S3-WROOM-1-N16R8 (16 MB flash, 8 MB octal PSRAM), PCB antenna on the top edge at the left corner')
 c_('22u', '+3V3', 'GND', 195, 140, d='Module supply, at pin 2')
 c_('100n', '+3V3', 'GND', 210, 140, d='Module supply, at pin 2')
-text(190, 40, 'ESP32-S3: UART1 to the LTE board TX GPIO41, RX GPIO42, RTS GPIO40, CTS GPIO39 (GPIO matrix); DTR GPIO38 (out), RI GPIO21 (in).\n'
-     'LTE control through 1k: PWRKEY GPIO11 (out, 100k pull-down), RST GPIO12 (out), STA GPIO13 (in). LTE power: BUCK_ON GPIO14.\n'
-     'CAN (TWAI) TX GPIO9, RX GPIO10. Slot ID GPIO4 (ADC1), AUX present GPIO5 (ADC1). LEDs GPIO1 (LTE), GPIO2 (Wi-Fi).\n'
+text(190, 40, 'ESP32-S3: UART1 to the LTE board (through U6 / U7) TX GPIO41, RX GPIO42, RTS GPIO40, CTS GPIO39; DTR GPIO38 (out), RI GPIO21 (in).\n'
+     'LTE control: PWRKEY GPIO11 (Q3, or U6 by JP3), RST GPIO12 (Q4), STA GPIO13 (in, U7). LTE power: BUCK_ON GPIO14. Translators on: LTE_OE GPIO8 low.\n'
+     'CAN (TWAI) TX GPIO9, RX GPIO10. ADC1: slot ID GPIO4, AUX present GPIO5, LTE_V GPIO6, LTE_VIO GPIO7. LEDs GPIO1 (LTE), GPIO2 (Wi-Fi).\n'
      'Native USB GPIO19 / 20 (USB-C), debug serial TXD0 / RXD0. Not used: straps GPIO3 / 45 / 46, PSRAM GPIO35-37.', 1.4)
 
 G('boot')
@@ -368,11 +386,12 @@ place(LED, 'D1', 'LTE green', FP_LED, 50, 380, {'2': 'LED_LTE_A', '1': 'GND'}, d
 r_('1k', 'LED_WIFI', 'LED_WIFI_A', 70, 380)
 place(LED, 'D2', 'Wi-Fi blue', FP_LED, 90, 380, {'2': 'LED_WIFI_A', '1': 'GND'}, descr='Wi-Fi access point LED')
 
-# --- LTE 5 V buck (AUX domain: every ground here is AUX_GND)
+# --- LTE buck (AUX domain: every ground here is AUX_GND)
 G('buck')
-text(300, 220, 'LTE 5 V: TPS54560B from AUX 12 V (slot pins 25-27), the main board\'s 5 V circuit (TI datasheet typical application,\n'
-     '400 kHz, 5.0 V) with a smaller inductor (6.8 uH, 7 x 7 mm). Load: the LTE board, about 2 A in LTE transmit bursts.\n'
-     'If the mini board\'s power pin is the module\'s own supply (VBAT, 3.4-4.2 V) and not a 5 V input: R13 (feedback bottom) 14.3k gives 3.8 V.\n'
+text(300, 220, 'LTE_V: TPS54560B from AUX 12 V (slot pins 25-27), the main board\'s 5 V circuit (TI datasheet typical application,\n'
+     '400 kHz) with a smaller inductor (6.8 uH, 7 x 7 mm). Load: the LTE board, about 2 A in LTE transmit bursts.\n'
+     'JP1 SETS THE VOLTAGE: open 3.34 V (R13 alone, the safe default); A 3.80 V (R25 in parallel: a bare module\'s VBAT, 3.4-4.2 V);\n'
+     'B 5.02 V (R26 in parallel: a breakout with its own regulator, as the A7670G mini board and most SIM7600 boards). NEVER BOTH (5.5 V).\n'
      'All of its grounds are AUX_GND (slot pins 28-30), the AUX return: the LTE current never flows in the logic ground.\n'
      'AUX 12 V IS CONSTANT (on with the key off), so the ESP32 switches the buck: the EN divider (442k / 90.9k, starts above about 6.5 V,\n'
      '5.1 V zener, EN abs. max 8.4 V) is fed from AUX 12 V through a P-FET (Q1) that GPIO14 (BUCK_ON) turns on through Q2. Fail-safe: with the\n'
@@ -388,36 +407,36 @@ r_('243k', 'BUCK_RT', 'AUX_GND', 360, 290, 'RT: 400 kHz (R3)')
 r_('442k', 'EN_SRC', 'BUCK_EN', 300, 280, 'EN divider top (R1): starts above about 6.5 V; fed through Q1')
 r_('90.9k', 'BUCK_EN', 'AUX_GND', 315, 280, 'EN divider bottom (R2)')
 place(DZ, 'D4', 'BZT52C5V1', 'Diode_SMD:D_SOD-123', 330, 290, {'1': 'BUCK_EN', '2': 'AUX_GND'}, descr='EN clamp, 5.1 V')
-place(L, 'L1', '6.8u', 'Inductor_SMD:L_Bourns_SRP7028A_7.3x6.6mm', 450, 265, {'1': 'BUCK_SW', '2': 'LTE_5V'},
+place(L, 'L1', '6.8u', 'Inductor_SMD:L_Bourns_SRP7028A_7.3x6.6mm', 450, 265, {'1': 'BUCK_SW', '2': 'LTE_V'},
       descr='6.8 uH shielded, 7 x 7 mm, Isat >= 5 A, Irms >= 3 A (Bourns SRP7028A-6R8M or equal: check the ratings)')
 place(DS, 'D3', 'B360B', 'Diode_SMD:D_SMB', 430, 290, {'1': 'BUCK_SW', '2': 'AUX_GND'},
       descr='Catch diode, 3 A 60 V Schottky, SMB')
 for k in range(3):
-    c_('47u 10V', 'LTE_5V', 'AUX_GND', 475 + 15 * k, 275, d='Buck output (C6, C7, C9)')
-r_('53.6k', 'LTE_5V', 'BUCK_FB', 420, 310, 'Feedback top (R5): 5.0 V')
-r_('10.2k', 'BUCK_FB', 'AUX_GND', 435, 310, 'Feedback bottom (R6)')
+    c_('47u 10V', 'LTE_V', 'AUX_GND', 475 + 15 * k, 275, d='Buck output (C6, C7, C9)')
+r_('53.6k', 'LTE_V', 'BUCK_FB', 420, 310, 'Feedback top (R5)')
+r_('16.9k', 'BUCK_FB', 'AUX_GND', 435, 310, 'Feedback bottom: 3.34 V alone (JP1 open); JP1 adds R25 (3.80 V) or R26 (5.02 V) in parallel')
 r_('16.9k', 'BUCK_COMP', 'BUCK_CZ', 360, 310, 'Compensation (R4)')
 c_('4.7n', 'BUCK_CZ', 'AUX_GND', 375, 310, d='Compensation (C5)')
 c_('47p', 'BUCK_COMP', 'AUX_GND', 390, 310, d='Compensation (C8)')
-place('power:PWR_FLAG', '#FLG05', 'PWR_FLAG', '', 500, 300, {'1': 'LTE_5V'}, show_value=False)
+place('power:PWR_FLAG', '#FLG05', 'PWR_FLAG', '', 500, 300, {'1': 'LTE_V'}, show_value=False)
 
 # --- LTE mini board header
 G('lte')
-text(300, 40, 'LTE BOARD: SIMCom A7670G-LABE mini core board (Cat-1, bands 2 / 4 / 5 / 12 / 13 / 66), off the card or taped down in the area\n'
-     'beside J2, joined by the 7-wire cable of its kit: each Dupont end on the J2 pin of the same name. WHICH 7 SIGNALS THE MINI BOARD HAS IS NOT\n'
-     'KNOWN YET: check its pinout, its supply (5 V on VIN, or 3.8 V: see the buck) and its UART level (3.3 V, or 1.8 V: then it needs a level\n'
-     'shifter, which the card does not have). VIN <- LTE_5V from the card\'s buck, + 470 uF bulk at J2. GND = AUX_GND. VREF = 3.3 V, a reference only.', 1.4)
+text(300, 40, 'LTE BOARD: an A7670G-LABE mini core board (Cat-1) or a SIM7600 breakout (Cat-4), or another board with a UART, off the card or\n'
+     'taped down in the area beside J2, on a cable: each wire on the J2 pin of the same name (the board need not have them all). VIN <- LTE_V\n'
+     '(set by JP1) + 470 uF bulk at J2. GND = AUX_GND. VREF = LTE_VIO, the board\'s I/O reference (an input), or the card\'s 3.3 V with JP2.\n'
+     'Every signal but PWRKEY / RST goes through U6 / U7 at LTE_VIO, so 1.8 V and 3.3 V boards both work.', 1.4)
 place(HDR[12], 'J2', 'LTE board', 'Connector_PinHeader_2.54mm:PinHeader_1x12_P2.54mm_Vertical', 320, 110,
       {str(k + 1): J2_NETS[n] for k, n in enumerate(J2_PINS)},
       descr='Male pin header 1 x 12, 2.54 mm, vertical: the LTE mini board\'s cable, one Dupont socket per wire. ' + ' '.join(J2_PINS))
 text(310, 75, 'J2: ' + ', '.join('%d %s' % (k + 1, n) for k, n in enumerate(J2_PINS)), 1.27)
-place(CP, nid('C'), '470u 10V', 'Capacitor_SMD:CP_Elec_8x10', 430, 120, {'1': 'LTE_5V', '2': 'AUX_GND'},
+place(CP, nid('C'), '470u 10V', 'Capacitor_SMD:CP_Elec_8x10', 430, 120, {'1': 'LTE_V', '2': 'AUX_GND'},
       descr='Bulk at J2\'s VIN (LTE transmit bursts about 2 A): aluminium, 10 V or more, low ESR, 8 x 10 mm')
 c_('100n', '+3V3', 'GND', 445, 120, d='VREF, at J2')
-r_('1k', 'PWRKEY_IO', 'LTE_PWRKEY', 420, 150, 'PWRKEY series (polarity and pull-up on the mini board not known yet)')
-r_('100k', 'PWRKEY_IO', 'GND', 420, 170, 'PWRKEY held low while the ESP32 is in reset')
-r_('1k', 'RST_IO', 'LTE_RST', 440, 150, 'RST series')
-r_('1k', 'LTE_STA', 'STA_IO', 460, 150, 'STA series (input)')
+r_('1k', 'PWRKEY_IO', 'PWRKEY_G', 420, 150, 'GPIO11 to Q3 gate (PWRKEY open-drain)')
+r_('100k', 'PWRKEY_G', 'AUX_GND', 420, 170, 'Q3 gate low while the ESP32 is off or resetting')
+r_('1k', 'RST_IO', 'RST_G', 440, 150, 'GPIO12 to Q4 gate (RST open-drain)')
+r_('100k', 'LTE_STA', 'GND', 460, 150, 'STA pull-down (the board may not have it on its cable)')
 text(410, 185, 'AUX PRESENT: AUX 12 V -> 220k / 47k -> GPIO5 (2.5 V at 14.4 V), the buck\'s input, so the ESP32 sees AUX before it turns the buck on.\n'
      'About 55 uA from AUX with the key off.', 1.4)
 r_('220k', 'AUX12', 'AUX_SENSE', 420, 200, 'AUX present divider top (reads AUX 12 V, the buck input)')
@@ -435,13 +454,59 @@ place(QN, 'Q2', '2N7002', FP_SOT23, 360, 330, {'1': 'BUCK_ON_G', '2': 'AUX_GND',
 r_('1k', 'BUCK_ON', 'BUCK_ON_G', 380, 330, 'GPIO14 to Q2 gate')
 r_('100k', 'BUCK_ON_G', 'AUX_GND', 400, 330, 'Q2 gate low while the ESP32 is off or resetting')
 
+# --- the LTE board interface (rev B, 2026-12-11): supply select, level translators, open-drain PWRKEY / RST, senses.
+# Added last so the other references keep their numbers. Group 'iface' is placed near J2.
+G('buck')
+place(JP3, 'JP1', 'LTE_V 3.8 / 5.0', FP_JP3_OPEN, 450, 330, {'1': 'FB_38', '2': 'BUCK_FB', '3': 'FB_50'},
+      descr='LTE_V: open 3.34 V, A-C 3.80 V, B-C 5.02 V. Bridge ONE side only')
+r_('93.1k', 'FB_38', 'AUX_GND', 470, 330, 'Feedback bottom in parallel through JP1 A: 3.80 V')
+r_('25.5k', 'FB_50', 'AUX_GND', 490, 330, 'Feedback bottom in parallel through JP1 B: 5.02 V')
+G('iface')
+text(300, 360, 'LTE BOARD INTERFACE: U6 (card to board: RXD, RTS, DTR, PWRKEY push-pull) and U7 (board to card: TXD, CTS, RI, STA),\n'
+     'SN74AVC4T245, A side 3.3 V, B side LTE_VIO (1.2-3.6 V). Both off (high-Z) until GPIO8 goes low, and whenever either supply is 0,\n'
+     'so nothing drives an unpowered board. LTE_VIO is J2 VREF (the board\'s own reference) or 3.3 V with JP2 bridged.\n'
+     'PWRKEY: Q3 pulls it to AUX GND (JP3 as made, A-C); cut A-C and bridge B-C for a board whose PWRKEY is active high (driven by U6).\n'
+     'RST: Q4 pulls it to AUX GND. Unused inputs are pulled: TXD and RI up to LTE_VIO, CTS and STA down.', 1.4)
+place(LVT, 'U6', 'SN74AVC4T245PW', FP_TSSOP16, 320, 400,
+      {'1': '+3V3', '2': '+3V3', '3': '+3V3', '4': 'LTE_RXD_A', '5': 'LTE_RTS_A', '6': 'LTE_DTR_A', '7': 'PWRKEY_IO',
+       '8': 'GND', '9': 'GND', '10': 'PWRKEY_PP', '11': 'LTE_DTR', '12': 'LTE_RTS', '13': 'LTE_RXD',
+       '14': 'LTE_OE', '15': 'LTE_OE', '16': 'LTE_VIO'},
+      descr='Level translator, card to LTE board (DIR high: A to B)')
+place(LVT, 'U7', 'SN74AVC4T245PW', FP_TSSOP16, 380, 400,
+      {'1': '+3V3', '2': 'GND', '3': 'GND', '4': 'LTE_TXD_A', '5': 'LTE_CTS_A', '6': 'LTE_RI_A', '7': 'STA_IO',
+       '8': 'GND', '9': 'GND', '10': 'LTE_STA', '11': 'LTE_RI', '12': 'LTE_CTS', '13': 'LTE_TXD',
+       '14': 'LTE_OE', '15': 'LTE_OE', '16': 'LTE_VIO'},
+      descr='Level translator, LTE board to card (DIR low: B to A)')
+for u in ('U6', 'U7'):
+    c_('100n', '+3V3', 'GND', 340 if u == 'U6' else 400, 430, d=u + ' VCCA')
+    c_('100n', 'LTE_VIO', 'GND', 350 if u == 'U6' else 410, 430, d=u + ' VCCB')
+r_('100k', '+3V3', 'LTE_OE', 420, 400, 'Translators off until the ESP32 drives GPIO8 low')
+place('power:PWR_FLAG', '#FLG06', 'PWR_FLAG', '', 500, 400, {'1': 'LTE_VIO'}, show_value=False)   # from J2 VREF (or JP2)
+place(JP2, 'JP2', 'VIO = 3V3', FP_JP2_OPEN, 440, 400, {'1': '+3V3', '2': 'LTE_VIO'},
+      descr='Bridge for a board without an I/O reference on its cable (its UART at 3.3 V)')
+r_('100k', 'LTE_VIO', 'VIO_SENSE', 460, 400, 'LTE_VIO sense top (also keeps an unconnected VREF at 0)')
+r_('100k', 'VIO_SENSE', 'GND', 480, 400, 'LTE_VIO sense bottom')
+r_('100k', 'LTE_V', 'LTE_VSENSE', 460, 420, 'LTE_V sense top')
+r_('47k', 'LTE_VSENSE', 'GND', 480, 420, 'LTE_V sense bottom')
+c_('100n', 'LTE_VSENSE', 'GND', 500, 420, d='LTE_V sense filter')
+r_('100k', 'LTE_TXD', 'LTE_VIO', 320, 440, 'TXD idle high')
+r_('100k', 'LTE_RI', 'LTE_VIO', 335, 440, 'RI idle high')
+r_('100k', 'LTE_CTS', 'GND', 350, 440, 'CTS low (clear) when the board has none')
+place(QN, 'Q3', '2N7002', FP_SOT23, 380, 460, {'1': 'PWRKEY_G', '2': 'AUX_GND', '3': 'PWRKEY_OD'},
+      descr='PWRKEY open-drain: GPIO11 high pulls PWRKEY low')
+place(QN, 'Q4', '2N7002', FP_SOT23, 400, 460, {'1': 'RST_G', '2': 'AUX_GND', '3': 'LTE_RST'},
+      descr='RST open-drain: GPIO12 high pulls RST low')
+r_('100k', 'RST_G', 'AUX_GND', 420, 460, 'Q4 gate low while the ESP32 is off or resetting')
+place(JP3B, 'JP3', 'PWRKEY drive', FP_JP3_B12, 440, 460, {'1': 'PWRKEY_OD', '2': 'LTE_PWRKEY', '3': 'PWRKEY_PP'},
+      descr='PWRKEY: A-C (as made) open-drain through Q3; B-C push-pull from U6 for an active-high board')
+
 # ----------------------------------------------------------------------------- write
 out = ['(kicad_sch (version 20230121) (generator eeschema)',
        '  (uuid "%s")' % SHEET,
        '  (paper "A2")',
-       '  (title_block (title "DigiDash LTE gateway card") (date "2026-12-06") (rev "B")',
-       '    (comment 1 "ESP32-S3-WROOM-1-N16R8 + SIMCom A7670G mini core board on a cable (J2) + MCP2562, LTE 5 V buck from constant AUX 12 V, switched by the ESP32")',
-       '    (comment 2 "Card for a DigiDash slot (2x15, on edge), any slot. Which LTE board signals are on its cable: NOT CHECKED YET"))',
+       '  (title_block (title "DigiDash LTE gateway card") (date "2026-12-11") (rev "B")',
+       '    (comment 1 "ESP32-S3-WROOM-1-N16R8 + an A7670G / SIM7600 LTE breakout on a cable (J2) + MCP2562; LTE buck (3.3 / 3.8 / 5.0 V by JP1) from constant AUX 12 V, switched by the ESP32")',
+       '    (comment 2 "Card for a DigiDash slot (2x15, on edge), any slot. Level translators (U6, U7) to the LTE board at its own I/O voltage (J2 VREF, or 3.3 V with JP2)"))',
        '  (lib_symbols']
 for t in lib_text.values():
     out.append('\n'.join('    ' + ln for ln in t.split('\n')))

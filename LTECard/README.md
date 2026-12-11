@@ -4,45 +4,53 @@ A **slot card** for the DigiDash rev 2 board: **80 × 60 mm**, standing on edge 
 on the bottom edge (`docs/hardware/accessory_ports.md`, rev 2 section). Spec: [`docs/hardware/lte_card.md`](../docs/hardware/lte_card.md).
 It goes in **any slot**. On it:
 - an **ESP32-S3-WROOM-1-N16R8** module (16 MB flash, 8 MB octal PSRAM), antenna at the top-left corner
-- **J2**, a 1 × 12 pin header for the cable of a **SIMCom A7670G-LABE mini core board** (LTE Cat-1, US bands 2 / 4 / 5 /
-  12 / 13 / 66), with a clear area beside it where the mini board can be taped down
-- a **TPS54560B buck** making the LTE board's 5 V from **AUX 12 V** (slot pins 25–30), with 470 µF bulk at J2's VIN.
-  AUX is **constant** (on with the key off), so the **ESP32 switches the buck** (GPIO14, through Q1 / Q2, as on the AI
-  card): with the ESP32 off, the LTE board has no power
+- **J2**, a 1 × 12 pin header for the cable of an **LTE breakout board**: the **SIMCom A7670G-LABE mini core board**
+  (LTE Cat-1, US bands 2 / 4 / 5 / 12 / 13 / 66), a **SIM7600** breakout (Cat-4, SIM7600G-H for the US bands), or another
+  board with a UART. A clear area beside it takes the board on foam tape
+- a **TPS54560B buck** making the LTE board's supply, **LTE_V**, from **AUX 12 V** (slot pins 25–30), with 470 µF bulk
+  at J2's VIN. Solder jumper **JP1** sets it: **3.3 V** (open, as made), **3.8 V** or **5.0 V**. AUX is **constant** (on
+  with the key off), so the **ESP32 switches the buck** (GPIO14, through Q1 / Q2, as on the AI card): with the ESP32
+  off, the LTE board has no power
+- **level translators** (two SN74AVC4T245) on every signal to the LTE board, at the board's own I/O voltage (J2
+  VREF, 1.2–3.6 V, or the card's 3.3 V with **JP2**), and open-drain PWRKEY / RST (**JP3** turns PWRKEY push-pull for a
+  board whose input is active high)
 - an **MCP2562** CAN transceiver and an **AP7361C-33** 3.3 V regulator, both from the slot's 5 V
 - **USB-C** (mid-mount, left edge) to the ESP32-S3's native USB, **BOOT** and **RESET** buttons, a **debug serial**
   header, two LEDs
 
 CAN node from its slot (`0x14 + (slot − 1)`). Firmware: `docs/hardware/lte_card.md`, "Firmware".
 
-> ## Check the mini board before ordering
+> ## Setting the card for an LTE board
 >
-> **Rev B (2026-12-06):** the LTE board is now an **A7670G-LABE mini core board**, joined by the **7-wire cable of its
-> kit** (a connector on the board end, one Dupont end per wire). It replaces rev A's core board on two sockets, whose
-> suffix (and so whether it has the US bands) was never confirmed. J2 offers **every signal the card can use**,
-> labelled on the silkscreen, so each wire goes on the pin of the same name whatever the mini board's pin order. **The schematic is rev B; the PCB and the
-> fab files in `fab/` are still rev A** until `gen_pcb.py` is re-run (see [Status](#status)).
+> The card takes different LTE boards. Three solder jumpers set it. **As made it is in its safest state**: 3.3 V
+> supply, no I/O reference, PWRKEY open-drain. A board that needs more simply does not start.
 >
-> With the mini board in hand (or its documentation), check:
+> | | JP1: supply (LTE_V on J2 VIN) | JP2: I/O reference | JP3: PWRKEY |
+> | --- | --- | --- | --- |
+> | As made | open: **3.34 V** | open: VREF from the board | 1-2 (made): open-drain, pulled low to power on |
+> | A7670G-LABE mini board, SIM7600 breakouts with a 5 V input | bridge **2-3: 5.0 V** | bridge if the cable has no VREF / VIO wire | as made |
+> | A bare module's VBAT (3.4–4.2 V) | bridge **1-2: 3.8 V** | open: wire the module's VDD_EXT (1.8 V) to VREF | as made |
+> | A board whose PWRKEY is active high | as the board needs | as the board needs | cut 1-2, bridge **2-3** |
 >
-> 1. **Which 7 signals its connector has.** J2 has VIN, GND, TXD, RXD, PWRKEY, RST, DTR, RI, STA, RTS, CTS, VREF. The
->    minimum is VIN, GND, TXD, RXD and PWRKEY. Without RTS / CTS, PPP runs without flow control (fine at 115 200 baud).
->    A signal it has that J2 does not (NET, for one): edit `J2_PINS` / `J2_NETS` in `generate/gen_sch.py` (GPIO14 is
->    now the buck enable; GPIO15–18 are free).
-> 2. **Its supply.** VIN on J2 is 5.0 V from the card's buck. If the mini board's power pin is the module's own supply
->    (VBAT, 3.4–4.2 V) instead of a 5 V input, change **R13** (buck feedback bottom) from 10.2k to **14.3k** for 3.8 V.
-> 3. **Its UART level.** The ESP32 is 3.3 V. A board with a level shifter is fine (wire its reference pin, VTTL / VIO, to
->    **VREF**). A board that brings out the module's 1.8 V lines directly needs a level shifter, which the card does not
->    have. **Never** put VREF on a power input: it is a reference only.
-> 4. **PWRKEY's polarity.** On the module it is an active-low pulse; some boards invert it with a transistor. The card
->    drives it through 1k with a 100k pull-down, so either works from the firmware.
-> 5. **The cable's Dupont ends.** J2 is a male header for female ends. If the ends are male, fit a 1 × 12 female socket
->    in J2's holes (same pitch and positions).
-> 6. **Its size and antennas.** The area beside J2 is about 38 × 31 mm. If the mini board does not fit, mount it on the
->    case and run the cable to J2. Find which IPEX socket is the main LTE antenna.
+> - **JP1: never bridge both sides** (5.5 V). The legend is on the silkscreen. The firmware reads LTE_V (GPIO6) right
+>   after it turns the buck on and turns it off again if the voltage is not the one set in the menu. That limits a
+>   mistake to a few milliseconds; it does not undo one, so set JP1 before the board is first connected.
+> - **JP2 / VREF:** VREF on J2 is an **input**: the board's own I/O voltage (its VDD_EXT, VIO, VTTL or VCCIO pin). With
+>   no wire on VREF, bridge JP2 and the card's side runs at 3.3 V. The firmware reads LTE_VIO (GPIO7) and says so in
+>   the menu if it is missing. Both translators stay off until the firmware turns them on (GPIO8), so nothing is driven
+>   into an unpowered board.
+> - **Wiring:** each wire of the board's cable on the J2 pin of the same name (silkscreen). A board need not have them
+>   all: the minimum is VIN, GND, TXD, RXD and PWRKEY. Without RTS / CTS, PPP runs without flow control (fine at
+>   115 200 baud). TXD is the board's output.
 >
-> Best first: wire the mini board to an ESP32-S3 dev kit on the bench, run it from a 5 V supply that gives 2 A, and get
-> it registered with `AT+CPSI?` before ordering the card.
+> **Check before ordering the card** (with the board, or its documentation): which signals its cable carries, its
+> supply and I/O voltage (to set JP1 / JP2), PWRKEY's polarity (JP3), whether the cable's Dupont ends are female (J2
+> is a male header; for male ends fit a 1 × 12 female socket), its size against the 38 × 31 mm area beside J2, and which
+> IPEX socket is the main LTE antenna. Best first: wire the board to an ESP32-S3 dev kit on the bench, run it from a
+> supply that gives 2 A, and get it registered with `AT+CPSI?`.
+>
+> **The A7670G-LABE kit's cable has 7 wires**; J2 has 12 pins so that every board's set of signals has a place. The
+> other five pins stay empty.
 
 | Files | |
 | --- | --- |
@@ -53,16 +61,22 @@ CAN node from its slot (`0x14 + (slot − 1)`). Firmware: `docs/hardware/lte_car
 ## What's on it
 
 ```
-AUX 12 V (pins 25-27) ─ 3 × 2.2 µF 100 V ─ TPS54560B (400 kHz) ─ 6.8 µH ─ LTE_5V ─┬─ 3 × 47 µF
-AUX GND  (pins 28-30) ─────── all of the buck's grounds, J2 GND ───────────────┘    └─ 470 µF ─ J2 VIN (pin 1)
+AUX 12 V (pins 25-27) ─ 3 × 2.2 µF 100 V ─ TPS54560B (400 kHz) ─ 6.8 µH ─ LTE_V ─┬─ 3 × 47 µF
+AUX GND  (pins 28-30) ─────── all of the buck's grounds, J2 GND ────────────────┘    └─ 470 µF ─ J2 VIN (pin 1)
+LTE_V ─ 53.6k ─ FB ─ 16.9k ─ AUX GND (3.34 V); JP1 1-2 adds 93.1k (3.80 V), JP1 2-3 adds 25.5k (5.02 V)
 AUX 12 V ─ Q1 DMP6350S (P-FET) ─ EN_SRC ─ 442k / 90.9k + 5.1 V zener ─ buck EN     Q1 gate: 47k to AUX 12 V, 47k to Q2
 GPIO14 BUCK_ON ─ 1k ─ Q2 2N7002 (100k gate pull-down) ─ pulls Q1's gate: GPIO14 high = LTE powered, anything else = off
 AUX 12 V ─ 220k / 47k ─ GPIO5 (AUX present: 2.5 V at 14.4 V; about 55 µA with the key off)
-+5 V (pins 1, 2) ─ AP7361C-33 ─ +3V3 ─ ESP32-S3, MCP2562 VIO, J2 VREF (a level-shifter reference, not a supply)
-ESP32-S3 UART1 TX GPIO41 ──► J2 RXD       RX GPIO42 ◄── J2 TXD       RTS GPIO40 ──► J2 RTS      CTS GPIO39 ◄── J2 CTS
-         DTR GPIO38 ──► J2 DTR            RI GPIO21 ◄── J2 RI        (no pull-ups on the UART lines)
-         PWRKEY GPIO11 ─ 1k ─► J2 PWRKEY (100k pull-down)   RST GPIO12 ─ 1k ─► J2 RST
-         STA GPIO13 ◄─ 1k ─ J2 STA                          BUCK_ON GPIO14 ──► Q2 (LTE power)
+LTE_V ─ 100k / 47k ─ GPIO6 (1.60 V at 5.0 V, 1.21 V at 3.8 V, 1.07 V at 3.34 V)
++5 V (pins 1, 2) ─ AP7361C-33 ─ +3V3 ─ ESP32-S3, MCP2562 VIO, the translators' A side (and LTE_VIO with JP2)
+J2 VREF = LTE_VIO ─ translators' B side; 100k / 100k ─ GPIO7 (0 V: no reference)
+U6 SN74AVC4T245 (A 3.3 V → B LTE_VIO): GPIO41 UART1 TX → J2 RXD, GPIO40 RTS → J2 RTS, GPIO38 DTR → J2 DTR,
+                                       GPIO11 → JP3 pad 3 (PWRKEY push-pull)
+U7 SN74AVC4T245 (B LTE_VIO → A 3.3 V): J2 TXD → GPIO42 UART1 RX, J2 CTS → GPIO39, J2 RI → GPIO21, J2 STA → GPIO13
+   both: OE from GPIO8 (100k pull-up: off until the firmware drives it low); off whenever either supply is 0
+   pulls on J2: TXD and RI 100k up to LTE_VIO, CTS and STA 100k down
+GPIO11 ─ 1k ─ Q3 2N7002 (100k gate pull-down) ─ JP3 pad 1 ─ JP3 (1-2 as made) ─ J2 PWRKEY: high = PWRKEY pulled low
+GPIO12 ─ 1k ─ Q4 2N7002 (100k gate pull-down) ─ J2 RST: high = RST pulled low
 CAN: GPIO9 TX / GPIO10 RX ── MCP2562 (VDD 5 V, VIO 3.3 V, STBY low, no termination) ── pins 5 / 6
 Slot ID (pin 11): 10k to 3.3 V here, the slot's resistor to GND on the main board ──► GPIO4 (ADC1)
 USB-C D+ / D- ── USBLC6-2SC6 ── GPIO20 / GPIO19 (native USB); CC1 / CC2 5.1k to GND; VBUS only to the clamp
@@ -72,16 +86,17 @@ USB-C D+ / D- ── USBLC6-2SC6 ── GPIO20 / GPIO19 (native USB); CC1 / CC2 
 
 | GPIO | Function | GPIO | Function |
 | --- | --- | --- | --- |
-| 41 | UART1 TX → J2 RXD | 9 | CAN TX (TWAI) |
-| 42 | UART1 RX ← J2 TXD | 10 | CAN RX (through 1k) |
-| 40 | UART1 RTS → J2 RTS | 4 | Slot ID (ADC1_CH3) |
-| 39 | UART1 CTS ← J2 CTS | 5 | AUX present (ADC1_CH4): AUX 12 V through 220k / 47k |
-| 38 | DTR out (hold low) | 1 | LED D1, LTE |
-| 21 | RI in | 2 | LED D2, Wi-Fi |
-| 11 | PWRKEY out (1k, 100k pull-down) | 19 / 20 | USB D− / D+ |
-| 12 | RST out (1k) | 43 / 44 | TXD0 / RXD0, debug serial J5 |
-| 13 | STA in (1k) | 0 | BOOT button (strap) |
-| 14 | BUCK_ON out: LTE power (high = on) | EN | RESET button, 10k / 1 µF |
+| 41 | UART1 TX → U6 → J2 RXD | 9 | CAN TX (TWAI) |
+| 42 | UART1 RX ← U7 ← J2 TXD | 10 | CAN RX (through 1k) |
+| 40 | UART1 RTS → U6 → J2 RTS | 4 | Slot ID (ADC1_CH3) |
+| 39 | UART1 CTS ← U7 ← J2 CTS | 5 | AUX present (ADC1_CH4): AUX 12 V through 220k / 47k |
+| 38 | DTR out (hold low), through U6 | 6 | LTE_V (ADC1_CH5), through 100k / 47k |
+| 21 | RI in, through U7 | 7 | LTE_VIO (ADC1_CH6), through 100k / 100k |
+| 11 | PWRKEY: Q3 (high = pulled low), and U6 for JP3 2-3 | 8 | LTE_OE: low turns U6 / U7 on (100k pull-up) |
+| 12 | RST: Q4 (high = pulled low) | 1 / 2 | LEDs D1 (LTE) / D2 (Wi-Fi) |
+| 13 | STA in, through U7 | 19 / 20 | USB D− / D+ |
+| 14 | BUCK_ON out: LTE power (high = on) | 43 / 44 | TXD0 / RXD0, debug serial J5 |
+| 0 | BOOT button (strap) | EN | RESET button, 10k / 1 µF |
 
 Not used: the strapping pins GPIO3, 45, 46 (and GPIO0 except for BOOT), the octal-PSRAM pins GPIO35–37, GPIO47 / 48.
 UART1 runs through the GPIO matrix (its default pins are the USB pins).
@@ -95,12 +110,13 @@ the main board's logic ground. So **the card does not join them**: there is no n
   its own pours on F, In2 and B over the buck area (stitched with AUX_GND vias), 0.8 mm tracks elsewhere.
 - **Logic side (GND):** the ESP32, CAN, USB, LDO. In1 is a solid GND plane under the whole card, the buck included
   (it is only a reference plane there: nothing of the AUX side connects to it).
-- Only logic signals cross between the two (UART, control lines through 1k, the AUX-present divider). The offset
+- Only logic signals cross between the two (the UART and the other translated lines, the gates of Q2–Q4, the AUX-present
+  and LTE_V dividers). The translators' ground is GND; Q3 and Q4 pull PWRKEY / RST to AUX GND, the LTE board's own. The offset
   between the grounds is the voltage drop on the main board between the card and NT1 (tens of mV), well inside the
   logic margins.
 - **On the bench:** a card powered without the main board needs AUX GND and GND joined at the supply, or the core
   board's ground floats.
-- **The LTE board's other pins:** the mini board joins its ground to the module's, so no other wire of the cable may
+- **The LTE board's other pins:** the LTE board joins its ground to the module's, so no other wire of the cable may
   go to a GND of the logic side (J5 pin 1, a USB shell).
 
 ## Slot connector (J1)
@@ -117,7 +133,8 @@ the main board's logic ground. So **the card does not join them**: there is no n
 
 | Other connectors | | |
 | --- | --- | --- |
-| J2 | LTE mini board cable, 1 × 12 male header, vertical. Pin 1 at the bottom: 1 VIN, 2 GND, 3 TXD, 4 RXD, 5 PWRKEY, 6 RST, 7 DTR, 8 RI, 9 STA, 10 RTS, 11 CTS, 12 VREF (names on the silkscreen; TXD is the module's output) | each wire of the kit's cable on the pin of the same name |
+| J2 | LTE board cable, 1 × 12 male header, vertical. Pin 1 at the bottom: 1 VIN (LTE_V), 2 GND (AUX GND), 3 TXD, 4 RXD, 5 PWRKEY, 6 RST, 7 DTR, 8 RI, 9 STA, 10 RTS, 11 CTS, 12 VREF (an input: the board's I/O voltage). Names on the silkscreen; TXD is the board's output | each wire of the board's cable on the pin of the same name |
+| JP1 / JP2 / JP3 | solder jumpers: LTE_V, I/O reference, PWRKEY drive | see [Setting the card for an LTE board](#setting-the-card-for-an-lte-board) |
 | J4 | USB-C, mid-mount, left edge (Amphenol 12401948E412A) | native USB: flash and serial console. The card is powered from the slot |
 | J5 | debug serial, 1 × 3 right angle, left edge | 1 GND, 2 TX0 (to the adapter's RX), 3 RX0. 3.3 V logic, not a supply |
 | SW1 / SW2 | RESET / BOOT, beside the USB-C | Flash: hold BOOT, tap RESET (only needed if the USB-JTAG is not answering) |
@@ -133,7 +150,7 @@ the main board's logic ground. So **the card does not join them**: there is no n
   vias or parts on any layer, 15 mm to its right; nothing on the back under it). Keep metal away from that corner of
   the case. J2 starts right of the keep-out.
 - **Top right:** J2 (pin 1, VIN, at the bottom by the 470 µF) and right of it a clear area (about 38 × 31 mm, nothing
-  placed on F) where the mini board can sit on foam tape. The cable's Dupont ends on J2 stand about 17 mm, under the
+  placed on F) where the LTE board can sit on foam tape. The cable's Dupont ends on J2 stand about 17 mm, under the
   20 mm parts-side limit.
 - **Left edge:** LEDs (under the module), USB-C, RESET / BOOT, the debug header.
 - **Bottom:** the buck by the AUX pins (25–30), the 470 µF under J2's VIN pin, the CAN transceiver and
@@ -142,9 +159,10 @@ the main board's logic ground. So **the card does not join them**: there is no n
   and the edge.
 - **Layers:** F signal, In1 solid GND, In2 signal / pours, B signal. 0.2 mm tracks, 0.13 mm clearance, 0.6 / 0.3 mm
   vias (as the audio card). Net classes as on the main board: Power 0.3 mm (GND, +5V, +3V3); Aux 1.0 mm / 0.2 mm
-  (AUX12, LTE_5V); AuxGnd 0.8 mm / 0.2 mm (AUX_GND); Switch 1.0 mm / 0.2 mm (BUCK_SW).
-- **Antenna (LTE):** nothing RF on the card: an IPEX-to-SMA pigtail from the mini board's main LTE socket to the case
-  panel, then an external LTE antenna. The FPC antenna in the kit is for the bench.
+  (AUX12, LTE_V); AuxGnd 0.8 mm / 0.2 mm (AUX_GND); Switch 1.0 mm / 0.2 mm (BUCK_SW).
+- **Antenna (LTE):** nothing RF on the card: an IPEX-to-SMA pigtail from the LTE board's main LTE socket to the case
+  panel, then an external LTE antenna. The FPC antenna in the kit is for the bench. A SIM7600 board's second (diversity)
+  socket can take a second antenna or stay empty.
 
 ## Status
 

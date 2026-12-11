@@ -146,7 +146,7 @@ flowchart TB
     AC["Audio card<br/>Bluetooth, DACs, mic, EQ,<br/>I2S clock master"]
     RC["Radio card<br/>Si4735 AM/FM, RDS"]
     GC["GPS card<br/>remote GPS puck"]
-    LC["LTE card<br/>A7670G, LTE Cat-1"]
+    LC["LTE card<br/>A7670G or SIM7600"]
   end
 ```
 
@@ -181,7 +181,7 @@ history and status, is in [`HARDWARE.md`](HARDWARE.md).
 | [`AudioCarrier/`](AudioCarrier/) | Audio card: ESP32-DevKitC-VE in sockets, 2× PCM5102A DAC, PCM1808 ADC + mic preamp, RCA outputs |
 | [`RadioCard/`](RadioCard/) | AM/FM radio card: Si4735 tuner, STM32G0B1 |
 | [`GPSCard/`](GPSCard/), [`GPSCard2/`](GPSCard2/) | GPS card: STM32G0B1 (rev A, SMD) or PIC18F26Q83 (rev B, through-hole) |
-| [`LTECard/`](LTECard/) | LTE gateway card: ESP32-S3 + SIMCom A7670G mini core board on a cable |
+| [`LTECard/`](LTECard/) | LTE gateway card: ESP32-S3 + an A7670G or SIM7600 LTE board on a cable (3.3 / 3.8 / 5 V and its I/O level set by jumpers) |
 | [`AICard/`](AICard/) | AI voice card: ESP32-S3 front end + a Pi-header Linux compute module (speech, local and online models). Not ordered; the module's fit is provisional |
 | [`ConsoleBoardRS/`](ConsoleBoardRS/) | Console/radio: ESP32-S3, SSD1322 OLED, RetroSound knobs on RJ9, IR receiver |
 | [`ConsoleBoard/`](ConsoleBoard/) | Console/radio, earlier variant with keys and encoders on the board |
@@ -191,7 +191,7 @@ history and status, is in [`HARDWARE.md`](HARDWARE.md).
 
 <table>
 <tr>
-<td width="50%"><img src="assets/readme/board_lte.png" alt="LTE card, 3D render"><br><sub><b>LTE card</b>: ESP32-S3, AUX buck, the A7670G mini board's cable header (J2)</sub></td>
+<td width="50%"><img src="assets/readme/board_lte.png" alt="LTE card, 3D render"><br><sub><b>LTE card</b>: ESP32-S3, AUX buck, level translators, the LTE board's cable header (J2)</sub></td>
 <td width="50%"><img src="assets/readme/board_gps.png" alt="GPS card rev B, 3D render"><br><sub><b>GPS card rev B</b>: PIC18F26Q83, all through-hole</sub></td>
 </tr>
 <tr>

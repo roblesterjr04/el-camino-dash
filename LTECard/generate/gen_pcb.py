@@ -112,15 +112,15 @@ FIXED = {
     'C3': (4.3, 12.2, 90, 'B'),          # module supply 22 uF + 100 nF on the back, behind its 3V3 pin (2): there is no room
     'C4': (4.3, 8.9, 90, 'B'),           # between the module's left pads and the board edge
 }
-SIDE = {g: 'F' for g in ('port', 'power', 'esp', 'boot', 'usb', 'can', 'led', 'buck', 'lte', 'misc')}
+SIDE = {g: 'F' for g in ('port', 'power', 'esp', 'boot', 'usb', 'can', 'led', 'buck', 'lte', 'iface', 'misc')}
 ANCHOR = {'power': ['U3'], 'esp': ['U1'], 'boot': ['U1', 'SW1', 'SW2', 'J5'], 'usb': ['J4', 'U4'], 'can': ['U2'],
-          'led': ['D1', 'D2', 'U1'], 'buck': ['U5', 'L1', 'D3', 'BULK'], 'lte': ['J2', 'BULK', 'U1'],
+          'led': ['D1', 'D2', 'U1'], 'buck': ['U5', 'L1', 'D3', 'BULK'], 'lte': ['J2', 'BULK', 'U1'], 'iface': ['J2', 'U1'],
           'port': ['J1', 'U1']}
-GROUP_ORDER = ['buck', 'esp', 'usb', 'can', 'power', 'boot', 'lte', 'led', 'port', 'misc']
-POWER_NETS = {'+5V', '+3V3', '/AUX12', '/LTE_5V'}
+GROUP_ORDER = ['buck', 'esp', 'usb', 'can', 'power', 'boot', 'iface', 'lte', 'led', 'port', 'misc']
+POWER_NETS = {'+5V', '+3V3', '/AUX12', '/LTE_V'}
 GND_NETS = {'GND', '/AUX_GND'}
-BUCK_SMALL = {'/BUCK_BOOT', '/BUCK_RT', '/BUCK_COMP', '/BUCK_CZ', '/BUCK_FB', '/BUCK_EN', '/EN_SRC', '/Q1_G', '/Q2_D', '/BUCK_ON_G'}
-KEEP_SILK = {'J1', 'J2', 'J5', 'SW1', 'SW2', 'U1'}
+BUCK_SMALL = {'/BUCK_BOOT', '/BUCK_RT', '/BUCK_COMP', '/BUCK_CZ', '/BUCK_FB', '/BUCK_EN', '/EN_SRC', '/Q1_G', '/Q2_D', '/BUCK_ON_G', '/FB_38', '/FB_50'}
+KEEP_SILK = {'J1', 'J2', 'J5', 'SW1', 'SW2', 'U1', 'JP1', 'JP2', 'JP3'}
 HOLES = []                                # a slot card has no mounting holes: the slot and the case hold it
 HOLE_KEEP = 3.3                          # radius kept free of parts around them
 
@@ -448,7 +448,7 @@ def main():
     for a_, e_ in (((MINI_X0 + 6.5, MINI_Y0), (MINI_X1, MINI_Y0)), ((MINI_X1, MINI_Y0), (MINI_X1, MINI_Y1)),
                    ((MINI_X1, MINI_Y1), (MINI_X0 + 6.5, MINI_Y1)), ((MINI_X0 + 6.5, MINI_Y1), (MINI_X0 + 6.5, MINI_Y0))):
         line(*a_, *e_, pcbnew.F_Fab, 0.1)
-    silk('LTE MINI BOARD (A7670G)', (MINI_X0 + 6.5 + MINI_X1) / 2, (MINI_Y0 + MINI_Y1) / 2 - 1.2, 1.0)
+    silk('LTE BOARD (A7670G / SIM7600)', (MINI_X0 + 6.5 + MINI_X1) / 2, (MINI_Y0 + MINI_Y1) / 2 - 1.2, 1.0)
     silk('CABLE TO J2 BY PIN NAME', (MINI_X0 + 6.5 + MINI_X1) / 2, (MINI_Y0 + MINI_Y1) / 2 + 1.0, 0.8)
     silk('LTE', 2.6, 26.9, 0.7)
     silk('WIFI', 6.4, 26.9, 0.7)
@@ -458,6 +458,13 @@ def main():
     for k, s in enumerate(['G', 'TX', 'RX']):
         silk(s, tx + 2.3, ty - 2.54 * k, 0.7)
     silk('LTE GATEWAY', 66.0, 38.0, 1.0)
+    # the jumpers' settings, beside each (gen_sch.py: JP1 pads 1 A 3.8 V / 3 B 5.0 V, JP3 pads 1 Q3 / 3 U6)
+    for ref, lines_ in (('JP1', ['LTE V: OPEN 3.3', '1-2 3.8  2-3 5.0']), ('JP2', ['VIO=3V3']),
+                        ('JP3', ['PWRKEY 1-2 LOW', '2-3 HIGH'])):
+        bb = fps[ref].GetBoundingBox(False)
+        cx, top = (bb.GetCenter().x / 1e6 - OX), bb.GetTop() / 1e6 - OY
+        for k, ln in enumerate(reversed(lines_)):
+            silk(ln, cx, top - 0.7 - 1.0 * k, 0.7)
     silk('AUX GND', (AUX_REGION[0] + AUX_REGION[2]) / 2 - 6, 50.4, 0.7, pcbnew.B_SilkS)
 
     # ------------------------------------------------------------------ outline (the USB-C notch is in its footprint), zones
@@ -520,7 +527,7 @@ def rules(b):
 
 CLASSES = {      # name: (track width, clearance, [nets]), as on the main board (DigiDash2/generate/gen_pcb.py)
     'Power': (0.3, 0.13, ['GND', '+5V', '+3V3']),
-    'Aux': (1.0, 0.2, ['/AUX12', '/LTE_5V']),         # AUX 12 V in (about 1 A), LTE 5 V out (2 A bursts)
+    'Aux': (1.0, 0.2, ['/AUX12', '/LTE_V']),          # AUX 12 V in (about 1 A), LTE_V out (2 A bursts)
     'AuxGnd': (0.8, 0.2, ['/AUX_GND']),               # the AUX return, outside its pours
     'Switch': (1.0, 0.2, ['/BUCK_SW']),               # the buck's switch node: short and wide
 }
