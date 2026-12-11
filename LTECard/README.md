@@ -1,5 +1,14 @@
 # LTE gateway card
 
+<!-- board renders -->
+<table><tr>
+<td width="50%"><img src="images/render_iso.jpg" alt="LTECard, parts side (KiCad 3D render)"></td>
+<td width="50%"><img src="images/render_bottom.jpg" alt="LTECard, back: the three solder jumpers and their legends (KiCad 3D render)"></td>
+</tr></table>
+
+<sub>KiCad 3D renders of the generated board (parts side, back: the three solder jumpers and their legends), made with <code>kicad-cli pcb render</code>. Parts without a 3D model in KiCad's library (plug-in modules, the screens) are not shown.</sub>
+<!-- board renders -->
+
 A **slot card** for the DigiDash rev 2 board: **80 × 60 mm**, standing on edge in a 2×15 slot, its right-angle header
 on the bottom edge (`docs/hardware/accessory_ports.md`, rev 2 section). Spec: [`docs/hardware/lte_card.md`](../docs/hardware/lte_card.md).
 It goes in **any slot**. On it:
@@ -169,18 +178,18 @@ the main board's logic ground. So **the card does not join them**: there is no n
 
 ## Status
 
-**Rev B, 2026-12-11: schematic and PCB regenerated.** `gen_sch.py` writes the rev B schematic (67 parts: J3, the
-NET resistor and the rev A core board's unused pins gone; J2 is the mini board's header; Q1 / Q2 and four resistors
-switch the buck from GPIO14, because AUX is constant; the AUX-present divider now reads AUX 12 V). ERC in KiCad 10.0.8:
-**no errors**; the warnings are off-grid pins, library-table notices and the generated symbol library. `gen_pcb.py`
-placed and routed it with Freerouting 1.9.0 (659 tracks and vias, no hand edits); DRC with the schematic parity
-check: **0 errors, 0 unconnected**, warnings only (21 silkscreen-past-the-edge, 3 silkscreen overlaps, and 62
-footprint-library notices). `fab/` holds the rev B Gerbers. The BOM is rev B. **Not ordered:** check the mini board
-first (above).
+**Rev B, 2026-12-11: schematic and PCB regenerated.** Rev B joins the LTE board by a cable and takes different boards
+(the A7670G-LABE mini core board, SIM7600 breakouts): JP1 sets the supply (3.3 / 3.8 / 5.0 V), two SN74AVC4T245 level
+translators run the board's side at its own I/O voltage (J2 VREF, or 3.3 V with JP2), PWRKEY and RST are open-drain
+(Q3 / Q4; JP3 makes PWRKEY push-pull), and the ESP32 reads LTE_V and LTE_VIO. Also: Q1 / Q2 switch the buck from
+GPIO14, because AUX is constant. 85 parts. ERC in KiCad 10.0.8: **no errors**; the warnings are off-grid pins,
+library-table notices and the generated symbol library. `gen_pcb.py` placed and routed it with Freerouting 1.9.0 (no
+hand edits); DRC with the schematic parity check: **0 errors, 0 unconnected**, warnings only (21
+silkscreen-past-the-edge, 3 silkscreen overlaps, 1 label clipped by a pad, and footprint-library notices). `fab/` holds
+the rev B Gerbers. The BOM is rev B. **Not ordered:** check the LTE board first (above). The buck's compensation is
+the TI typical application's for 5 V: check it with a load step at the voltage you set.
 
-![LTE card rev B, 3D render of the routed PCB](../assets/readme/board_lte.png)
-
-The mini board is not modelled: it sits on foam tape in the labelled area on the right, and its cable lands on J2.
+The LTE board is not modelled in the renders: it sits on foam tape in the labelled area, and its cable lands on J2.
 
 Rev A (below) for the record.
 
