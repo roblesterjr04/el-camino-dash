@@ -123,6 +123,16 @@ def mill_pads(fp):
             p.SetShape(pcbnew.F_Cu, pcbnew.PAD_SHAPE_RECTANGLE)      # pin 1 stays square
 
 
+
+def narrow_pads(fp):
+    """The screen header: its outer row sits 4 mm from the board edge, boxed in by the inner row, so its signals leave
+    between the pins. Pads 1.3 mm along the rows (2.0 across) leave 1.24 mm: a FINE track (0.35 mm) with 0.4 mm either
+    side. The drill stays 1.0 mm; the ring is 0.15 mm at its narrowest, so drill these with a sharp bit."""
+    for p in fp.Pads():
+        p.SetShape(pcbnew.F_Cu, pcbnew.PAD_SHAPE_OVAL if p.GetNumber() != '1' else pcbnew.PAD_SHAPE_RECTANGLE)
+        p.SetSize(pcbnew.F_Cu, VECTOR2I(mm(2.0), mm(1.3)))
+
+
 # ---------------------------------------------------------------------------------------------- placement plan
 # (ref: (x, y, rotation, side)). The slots (J3, J4) and the screen header (J9) are placed and checked in main().
 FIXED = {
@@ -228,6 +238,8 @@ def main():
         value, fpid, sheet, descr = comps[ref]
         fp = load(fpid)
         mill_pads(fp)
+        if ref == 'J9':
+            narrow_pads(fp)
         fp.SetReference(ref)
         fp.SetValue(value)
         fp.GetField(pcbnew.FIELD_T_DATASHEET).SetText(sheet)     # as in the schematic, so the parity check is clean
@@ -519,7 +531,8 @@ def fab_origin(b):
     b.GetDesignSettings().SetAuxOrigin(VECTOR2I(mm(OX), mm(OY + H)))
 
 
-NETCLASSES = (('Default', 0.6), ('Power', 0.8), ('HighCurrent', 1.2), ('Ground', 1.0))
+NETCLASSES = (('Default', 0.6), ('Power', 0.8), ('HighCurrent', 1.2), ('Ground', 1.0), ('Fine', 0.35))
+FINE = ('/SCR_CAN_TX', '/SCR_REV', '/SCR_CAN_RX', '/SCR_ROLE', '/SCR_SENS_RX')   # the screen header's outer-row signals
 
 
 def rules(b):
@@ -528,7 +541,7 @@ def rules(b):
     ds = b.GetDesignSettings()
     ds.m_CopperEdgeClearance = mm(EDGE)
     ds.m_MinClearance = mm(CLEAR)
-    ds.m_TrackMinWidth = mm(0.5)
+    ds.m_TrackMinWidth = mm(0.35)
     ds.m_MinThroughDrill = mm(0.8)
     ds.m_ViasMinSize = mm(LINK_PAD)
     ds.m_MinViaAnnularWidth = mm(0.4)
@@ -554,6 +567,8 @@ def rules(b):
         ns.SetNetclassPatternAssignment(n, 'Power')
     for n in HIGH_CURRENT:
         ns.SetNetclassPatternAssignment(n, 'HighCurrent')
+    for n in FINE:
+        ns.SetNetclassPatternAssignment(n, 'Fine')
     ns.RecomputeEffectiveNetclasses()
     b.SynchronizeNetsAndNetClasses(True)
 
