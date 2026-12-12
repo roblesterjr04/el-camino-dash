@@ -1,0 +1,6 @@
+# Name,   Type, SubType,   Offset,   Size,     Flags
+# Doom on a 32 MB board: one 4 MB app, the rest holds an IWAD written by upload_wad.sh.
+nvs,      data, nvs,       0x9000,   0x5000,
+otadata,  data, ota,       0xe000,   0x2000,
+factory,  app,  factory,   0x10000,  0x400000,
+wad,      data, 0x40,      0x410000, 0x1BF0000,

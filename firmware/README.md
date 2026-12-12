@@ -81,6 +81,7 @@ the firmware that ships, and the bench reaches the bus through the USB CAN link 
 | `sensor_card_stm32/` | **Sensor card rev B** (`SensorCard2/`, STM32G0B1KBU6, the same CAN node 0x04; PlatformIO `ststm32`, STM32duino core + ST HAL for the ADC scan and FDCAN1): rev A's logic built from `sensor_card/src`, only the hardware layer is new. Not yet run on a card. See its `README.md`. Host tests: `test/host/run_tests.sh` (rev A's suite plus its own). |
 | `esp32s3_console/` | **Console board** (`ConsoleBoardRS/`, ESP32-S3, CAN node 0x13): the car's radio head unit. SSD1322 OLED and two RetroSound knobs (left Volume, right Select; each turns, pushes and has a ring that pushes left / right), no keys; the right ring is two soft keys labelled on the OLED. Its own OLED menu: Source, Radio, Phone (calls, pairing, paired phones), Accessories, Display, Trip A, Service. See its `README.md`. UI state machine host-tested: `test/host/run_tests.sh`. |
 | `esp32_p4_display_litmus/` | Panel bring-up (solid color / HELLO). |
+| `esp32_p4_doom/` | Doom on one round display (bench toy): doomgeneric fetched at build time, touch and serial controls, IWAD from the TF card or a flash partition. See its `README.md`. |
 
 ## Panel targets
 

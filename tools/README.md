@@ -12,6 +12,7 @@ Everything here runs on a Mac or Linux computer; nothing here is flashed to a bo
 | [`screenshot.py`](#screenshotpy) | Bench & simulation | Saves what a round display shows as a PNG, over its USB console |
 | [`fw_update.py`](#fw_updatepy) | Bench & service | Sends an `.elcfw` firmware file over CAN to every board of its build (or one node), from a USB-CAN adapter or a board's USB link |
 | [`gauge_preview/`](gauge_preview/) | Previews | Renders the gauge faces, call card and menu on the host with the firmware's own code |
+| [`doom_preview/`](doom_preview/) | Previews | Runs the Doom firmware's engine and scaler headless on the host and saves round-panel frames |
 | [`console_preview/`](console_preview/) | Previews | Renders the console OLED's screens on the host with the console firmware's own code |
 | [`oled_sim/`](oled_sim/) | Previews (legacy) | Window that draws the old encoder controller's OLED from its UART lines (Raspberry Pi era) |
 | [`fab_export.py`](#fab_exportpy) | Fabrication | Gerbers, drill, placement, centroid and JLCPCB CPL for a board |
@@ -231,6 +232,8 @@ PlatformIO build of the matching firmware first, to fetch LVGL.
 
 - [`gauge_preview/`](gauge_preview/): the round displays' faces in every theme, the call card and the menu.
 - [`console_preview/`](console_preview/): the console's 256 × 64 OLED screens, lit amber like the panel.
+- [`doom_preview/`](doom_preview/): Doom as [`esp32_p4_doom`](../firmware/esp32_p4_doom/) draws it on a round panel
+  (needs one PlatformIO build of that firmware, to fetch doomgeneric).
 - [`oled_sim/`](oled_sim/) (legacy): a live window for the old RP2040 encoder controller's OLED protocol from the
   Raspberry Pi version. The ESP32-S3 console replaced it; use `console_preview` for the current console.
 

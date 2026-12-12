@@ -33,3 +33,7 @@ _autosave-*
 
 # Freerouting (downloaded from its GitHub releases; see each board README)
 freerouting-*.jar
+
+# Doom IWADs (copyrighted or large; see firmware/esp32_p4_doom/README.md)
+*.wad
+*.WAD
