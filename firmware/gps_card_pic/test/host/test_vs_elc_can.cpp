@@ -52,6 +52,8 @@ void elc_sensor_encode_define(const c_sensor_define *d, c_writer *w);
 void elc_sensor_encode_value(uint8_t sensor, int32_t value, uint8_t status, c_writer *w);
 void elc_net_begin(uint8_t node, const c_net_cfg *cfg);
 void elc_net_poll(uint32_t now_ms);
+void gps_ui_describe(uint8_t what);
+void gps_ui_poll(uint32_t now_ms);
 }
 
 static int g_fail = 0, g_checks = 0;
@@ -137,10 +139,10 @@ static void test_sensor() {
   CHECK(w.n == vw.size() && !memcmp(w.b, vw.data(), w.n));
 }
 
-static c_frame g_sent[16];
+static c_frame g_sent[64];
 static int g_n = 0;
 static bool cap(const c_frame *f) {
-  if (g_n < 16) g_sent[g_n++] = *f;
+  if (g_n < 64) g_sent[g_n++] = *f;
   return true;
 }
 
@@ -177,6 +179,49 @@ static void test_announce() {
   CHECK(a.slot() == 3 && !(a.flags & 1) && !strcmp(a.name, "GPS card") && a.generation == 1);
 }
 
+// the menu page (gps_ui.c): four read-only lines the center and console decode, then their values
+static void test_ui() {
+  c_net_cfg cfg;
+  memset(&cfg, 0, sizeof(cfg));
+  cfg.type = ELC_TYPE_SENSOR;
+  cfg.product = ELC_PRODUCT_GPS;
+  cfg.slot = 3;
+  cfg.name = "GPS card";
+  cfg.tx = cap;
+  elc_net_begin(0x16, &cfg);
+  g_n = 0;
+  gps_ui_describe(0x08);  // ELC_NET_Q_ITEMS
+  gps_ui_poll(100);
+  ElcChRx rx;
+  ElcChTransfer t;
+  int items = 0, values = 0, texts = 0;
+  char status[65] = {0};
+  for (int k = 0; k < g_n; k++) {
+    ElcCanFrame f;
+    f.id = g_sent[k].id;
+    f.len = g_sent[k].len;
+    memcpy(f.data, g_sent[k].data, 8);
+    if (!rx.feed(f, 100 + (uint32_t)k, t)) continue;
+    CHECK(t.base == ELC_CH_UI && t.src == 0x16);
+    ElcUiItem it;
+    ElcUiValue v;
+    ElcUiText x;
+    if (elc_ui_decode(t, it)) {
+      CHECK(it.item == items && it.parent == ELC_UI_TOP && (it.flags & ELC_UI_F_RO));
+      if (it.item == 0) CHECK(!strcmp(it.label, "GPS status") && it.kind == ELC_UI_TEXTOUT);
+      if (it.item == 2) CHECK(!strcmp(it.label, "Latitude") && it.exponent == -5 && !strcmp(it.unit, "deg"));
+      items++;
+    } else if (elc_ui_decode(t, x)) {
+      strcpy(status, x.text);
+      texts++;
+    } else if (elc_ui_decode(t, v)) {
+      values++;
+    }
+  }
+  CHECK(items == 4 && texts == 1 && values == 3);
+  CHECK(!strcmp(status, "No puck"));
+}
+
 static void test_slots() {
   for (uint16_t mv = 0; mv < 3400; mv++) CHECK(elc_slot_from_mv(mv) == elc_can_card_slot_from_mv(mv));
   for (uint8_t s = 0; s < 9; s++) CHECK(elc_node_for_slot(s) == elc_can_node_for_card_slot(s));
@@ -187,6 +232,7 @@ int main() {
   test_heartbeat();
   test_sensor();
   test_announce();
+  test_ui();
   test_slots();
   printf("%s: %d checks against elc_can, %d failed\n", g_fail ? "FAILED" : "ok", g_checks, g_fail);
   return g_fail ? 1 : 0;

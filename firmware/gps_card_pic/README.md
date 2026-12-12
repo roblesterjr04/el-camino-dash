@@ -11,6 +11,8 @@ For the GPSCard2 board (`GPSCard2/`): PIC18F26Q83 in a DIP-28 socket, MCP2562 CA
 - Sends the heartbeat 0x700 + node once a second.
 - Speaks the channel protocol, so the center sees the card. It sends ANNOUNCE (product 0x0005, "GPS card") and four
   SENSOR values: speed, heading, altitude, satellites. It answers QUERY, IDENTIFY (fast LED blink) and RESTART.
+- Has a read-only menu page, so it shows in the center's accessories and the console's menu: GPS status (No puck,
+  Searching, 2D fix, 3D fix), satellites, latitude and longitude. The values refresh each second while the page is open.
 - Takes its node from the slot resistor: 0x14 + slot − 1. With no valid slot (not in a main board), it stays off the
   bus.
 - **LED:**
@@ -33,6 +35,7 @@ with 120 Ω termination.
 |---|---|
 | `src/nmea.c` | NMEA parser and epochs (host-tested) |
 | `src/gps_out.c` | frames 0x222–0x226, sensors, scheduling, puck baud search, LED (host-tested) |
+| `src/gps_ui.c` | the read-only menu page: status, satellites, latitude, longitude (host-tested) |
 | `src/main.c` | the wiring |
 | `src/hw_pic.c` | the card's own pins: UART1 to the puck, the LED |
 | `../pic_common/elc_can.c` | heartbeat, channel framing, ANNOUNCE, QUERY, SENSOR and UI encoding (host-tested against `firmware/elc_can`); shared with the radio card |

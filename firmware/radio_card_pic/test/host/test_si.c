@@ -65,10 +65,14 @@ bool si_hw_read(uint8_t *b, uint8_t n) {
   memset(b, 0, n);
   b[0] = 0x80;  // CTS
   switch (C.last[0]) {
+    case 0x14:  // GET_INT_STATUS
+      if (C.stc) b[0] |= 0x01;
+      break;
     case 0x22:
-    case 0x42:
+    case 0x42:  // like the chip: INTACK clears STCINT before the status byte, so it never shows STC here
       if (!C.stc) break;
-      b[0] |= 0x01;
+      if (C.last[1] & 0x01) C.stc = false;
+      else b[0] |= 0x01;
       if (n > 5) {
         b[1] = 0x01;  // valid
         b[2] = (uint8_t)(C.freq >> 8);
@@ -124,7 +128,7 @@ static void test_start_fm(void) {
   si_event ev;
   uint16_t v;
   int at_tune = -1, i;
-  static const uint8_t power_up[3] = {0x01, 0x40, 0xB0}, tune[5] = {0x20, 0x00, 0x27, 0x7E, 0x00};
+  static const uint8_t power_up[3] = {0x01, 0x40, 0xB5}, tune[5] = {0x20, 0x00, 0x27, 0x7E, 0x00};
   clear();
   si_start(0, 0, 101100, 20, 3, true, 1000);
   EQ(C.resets, 1);
@@ -163,7 +167,8 @@ static void test_start_fm(void) {
   EQ(ev.khz, 101100);
   CHECK(ev.valid);
   EQ(ev.rssi, 49);
-  CHECK(C.w[i][0] == 0x22 && C.w[i][1] == 0x01);  // FM_TUNE_STATUS with INTACK
+  CHECK(C.w[i][0] == 0x14);                        // GET_INT_STATUS: STC
+  CHECK(C.w[i + 1][0] == 0x22 && C.w[i + 1][1] == 0x01);  // then FM_TUNE_STATUS with INTACK
   CHECK(find_prop(0x0104, &v) > at_tune && v == 48000);
   EQ(si_state(), SI_READY);
 }
@@ -230,7 +235,7 @@ static void test_ready(void) {
 static void test_am_and_failure(void) {
   si_event ev;
   uint16_t v;
-  static const uint8_t power_up[3] = {0x01, 0x41, 0xB0}, tune[6] = {0x40, 0x00, 0x04, 0x2E, 0x00, 0x00};
+  static const uint8_t power_up[3] = {0x01, 0x41, 0xB5}, tune[6] = {0x40, 0x00, 0x04, 0x2E, 0x00, 0x00};
   static const uint8_t seek[6] = {0x41, 0x0C, 0, 0, 0, 0};
   int i, tuned = 0;
   clear();

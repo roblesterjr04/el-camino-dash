@@ -8,6 +8,7 @@
 #define CMD_POWER_UP 0x01u
 #define CMD_POWER_DOWN 0x11u
 #define CMD_SET_PROPERTY 0x12u
+#define CMD_GET_INT_STATUS 0x14u
 #define CMD_FM_TUNE_FREQ 0x20u
 #define CMD_FM_SEEK_START 0x21u
 #define CMD_FM_TUNE_STATUS 0x22u
@@ -162,7 +163,7 @@ void si_start(uint8_t band, uint8_t region, uint32_t khz, uint8_t rssi_min, uint
   si_hw_delay_us(250);
   b[0] = CMD_POWER_UP;
   b[1] = (uint8_t)(0x40u | (band == SI_AM ? 1u : 0u));  // GPO2 as the interrupt output; XOSCEN 0: no crystal
-  b[2] = 0xB0;                                          // digital audio out
+  b[2] = 0xB5;  // analog (LOUT / ROUT) + digital on DCLK / DFS / DOUT; 0xB0 puts digital on LOUT / ROUT
   if (!si_hw_write(b, 3)) {
     fail();
     return;
@@ -231,6 +232,15 @@ uint8_t si_state(void) { return s.state; }
 /** STC: the tune or seek is done (read with INTACK). */
 static bool tune_done(uint32_t now, si_event *ev) {
   uint8_t b[2], r[8];
+  // GET_INT_STATUS first: TUNE_STATUS with INTACK clears STCINT before its status byte is sent, so its own
+  // status never shows STC (seen in the cluster 2026-12-12: status 0x80, the tune "timed out")
+  b[0] = CMD_GET_INT_STATUS;
+  if (!cmd(b, 1, r, 1)) {
+    fail();
+    ev->what = SI_EV_FAILED;
+    return true;
+  }
+  if (!(r[0] & ST_STC)) return false;
   b[0] = s.band == SI_FM ? CMD_FM_TUNE_STATUS : CMD_AM_TUNE_STATUS;
   b[1] = 0x01;  // INTACK
   if (!cmd(b, 2, r, 7)) {
@@ -238,7 +248,6 @@ static bool tune_done(uint32_t now, si_event *ev) {
     ev->what = SI_EV_FAILED;
     return true;
   }
-  if (!(r[0] & ST_STC)) return false;
   s.khz = ((uint32_t)r[2] << 8 | r[3]) * (s.band == SI_FM ? 10u : 1u);
   ev->what = SI_EV_TUNED;
   ev->khz = s.khz;
@@ -310,7 +319,7 @@ bool si_poll(uint32_t now, si_event *ev) {
         s.rds_at = now;
         b[0] = CMD_FM_RDS_STATUS;
         b[1] = 0x01;  // INTACK; takes the oldest group out of the FIFO
-        if (!cmd(b, 2, r, 12)) break;
+        if (!cmd(b, 2, r, 13)) break;  // 13 bytes: BLE is the last
         // a group came with this answer: RDSFIFOUSED, or RDSRECV for the last one out (AN332 is unclear which;
         // a group seen twice does no harm)
         if (r[3] || (r[1] & 0x01)) {
