@@ -40,6 +40,7 @@ For a newcomer, in this order:
 | --- | --- |
 | [`main_board_guide.md`](hardware/main_board_guide.md) | **Designing your own main board**: the slot interface every card relies on, CAN, slot IDs, power, screens, bring-up |
 | [`accessory_ports.md`](hardware/accessory_ports.md) | Rev 2's six card slots (2×15 socket, pinout, 80 × 60 mm card envelope, slot ID, I2S rail, AUX 12 V) and rev 1's accessory ports and cable ports |
+| [`aldl_card.md`](hardware/aldl_card.md) | The ALDL card: live data and trouble codes from a 1982–1995 GM engine computer |
 | [`cable_harnesses.md`](hardware/cable_harnesses.md) | Every cable the dash needs: board connector, mating housing, terminals, wire gauge |
 | [`digidash_rev2_plan.md`](hardware/digidash_rev2_plan.md) | Why and how the main board was redrawn from rev 1 to rev 2: SMD conversion, sensor pack to a card, video decoder on the board |
 | [`gps_card.md`](hardware/gps_card.md) | The GPS card: remote puck, its connector, and the position / time messages it sends on CAN |

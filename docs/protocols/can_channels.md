@@ -738,6 +738,7 @@ To claim a number for a new card, add the next free row in a pull request (issue
 | `0x0007` | AI voice card |
 | `0x0008` | sensor card (the sensor pack, node `0x04`; calibration on its UI page: `sensor_calibration.md`) |
 | `0x0009` | AM/FM radio card (`docs/hardware/radio_card.md`) |
+| `0x000A` | ALDL card: GM pre-OBD-II engine computer (`docs/hardware/aldl_card.md`) |
 
 ### Quantities
 
@@ -754,6 +755,8 @@ To claim a number for a new card, add the next free row in a pull request (issue
 | 8 | lambda | λ | | 18 | humidity | % RH |
 | 9 | air-fuel ratio | :1 (gasoline) | | 19 | duration | s |
 | | | | | 20 | fuel economy | km/L |
+| | | | | 21 | pressure, absolute | kPa (absolute) |
+| | | | | 22 | mass flow | g/s |
 
 ### Keys
 

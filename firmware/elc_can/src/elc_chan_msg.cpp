@@ -107,7 +107,7 @@ bool elc_sensor_decode(const ElcChTransfer &t, ElcSensorValue &v) {
 
 const char *elc_quantity_unit(uint8_t q) {
   static const char *const k[] = {"", ("\xC2\xB0" "C"), "kPa", "V", "A", "rpm", "km/h", "%", "\xCE\xBB", ":1", "m",
-                                  "L", "L/h", "\xC2\xB0", "", "", "Hz", "g", "%RH", "s", "km/L"};
+                                  "L", "L/h", "\xC2\xB0", "", "", "Hz", "g", "%RH", "s", "km/L", "kPa", "g/s"};
   return q < sizeof(k) / sizeof(k[0]) ? k[q] : "";
 }
 
