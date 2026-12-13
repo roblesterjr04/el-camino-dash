@@ -451,6 +451,41 @@ static void test_accessory_refresh() {
   item(1, "Chime volume");
   item(3, "Balance");
   CHECK(accessory_can_items(0x10, ELC_UI_TOP, false, rows, 8) == 2);
+
+  // a page with an item lost on the way is asked for again, every 5 s, until it is whole or five times
+  ElcUiItem group, child;
+  group.item = 5;
+  group.parent = ELC_UI_TOP;
+  group.kind = ELC_UI_GROUP;
+  std::snprintf(group.label, sizeof(group.label), "Equalizer");
+  child.item = 6;
+  child.parent = 5;
+  child.kind = ELC_UI_NUMBER;
+  std::snprintf(child.label, sizeof(child.label), "31 Hz");
+  auto send_item = [&](const ElcUiItem &it, uint32_t at) {
+    ElcChWriter w;
+    elc_ui_encode(it, w);
+    accessory_can_transfer(as_transfer(ELC_CH_UI, 0x10, w), at);
+  };
+  auto asks = [&](uint32_t at) {
+    bus.frames.clear();
+    accessory_can_poll(at);
+    return queried();
+  };
+  CHECK(!asks(10000));     // whole: not asked
+  send_item(child, 10000);  // its group was lost
+  CHECK(!asks(10500));     // the rest may still be coming
+  CHECK(asks(11500));
+  CHECK(!asks(12000));
+  CHECK(asks(17000));
+  send_item(group, 17100);
+  CHECK(!asks(30000));  // repaired
+  announce(ELC_TYPE_AUDIO_BRIDGE);  // a new page, all of it but the group
+  item(1, "Chime volume");
+  send_item(child, 40000);
+  int n = 0;
+  for (uint32_t at = 42000; at < 142000; at += 1000) n += asks(at);
+  CHECK(n == 5);
 }
 
 int main() {

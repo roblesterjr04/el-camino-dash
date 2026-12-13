@@ -3,7 +3,9 @@
 #include <elc_can.h>
 #include <elc_can_codec.h>
 
+#include <algorithm>
 #include <cstdio>
+#include <initializer_list>
 #include <string>
 #include <vector>
 #include <cstring>
@@ -438,6 +440,33 @@ static void test_console_menu_and_time() {
   CHECK(elc_can_decode_time(f, u) && u.utc == t.utc && u.offset_min == -300 && u.flags == t.flags);
 }
 
+/** The GPS card's frames, as firmware/gps_card_pic/src/gps_out.c packs them (docs/hardware/gps_card.md). */
+static void test_gps_card() {
+  std::printf("GPS card: time, position, fix\n");
+  auto mk = [](uint16_t id, std::initializer_list<uint8_t> b) {
+    ElcCanFrame f;
+    f.id = id;
+    f.len = (uint8_t)b.size();
+    std::copy(b.begin(), b.end(), f.data);
+    return f;
+  };
+  ElcCanGpsTime t;
+  const uint32_t utc = 1797033600u;
+  ElcCanFrame f = mk(0x225, {(uint8_t)utc, (uint8_t)(utc >> 8), (uint8_t)(utc >> 16), (uint8_t)(utc >> 24), 0x84, 0x03, 1, 7});
+  CHECK(elc_can_decode_gps_time(f, t) && t.valid && t.utc == utc && t.ms == 900);
+  f.data[6] = 2;  // leap seconds known, time not valid
+  CHECK(elc_can_decode_gps_time(f, t) && !t.valid);
+  f.len = 7;
+  CHECK(!elc_can_decode_gps_time(f, t));
+  double lat = 0, lon = 0;
+  f = mk(0x222, {0x80, 0x50, 0x41, 0x18, 0x80, 0xAF, 0xBE, 0xE7});  // 40.6933632, -40.6933632
+  CHECK(elc_can_decode_gps_position(f, &lat, &lon) && lat > 40.69 && lat < 40.70 && lon < -40.69 && lon > -40.70);
+  uint8_t fix = 0;
+  f = mk(0x223, {0, 0, 0, 0, 0, 0, 3, 9});
+  CHECK(elc_can_decode_gps_fix(f, &fix) && fix == 3);
+  CHECK(!elc_can_decode_gps_time(f, t) && !elc_can_decode_gps_position(f, &lat, &lon));
+}
+
 /** Feeds a byte string; collects the text and the records' payloads. */
 static int usb_feed(ElcUsbParser &p, const uint8_t *b, size_t n, std::string *text, uint8_t rec[][32], size_t *rec_n) {
   int records = 0;
@@ -523,6 +552,7 @@ static void test_usb_link() {
 int main() {
   test_usb_link();
   test_console_menu_and_time();
+  test_gps_card();
   test_sensor_round_trip();
   test_cluster_and_heartbeat();
   test_slot_ranges();

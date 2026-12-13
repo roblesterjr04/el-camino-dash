@@ -13,6 +13,8 @@ struct AccNode {
   AccItem *items = nullptr;  // grows 16, 32, 64 as items arrive (the console has little RAM)
   int n = 0, cap = 0;
   uint32_t sig = 0;
+  uint8_t repairs = 0;   // times asked again for missing items since its last ANNOUNCE
+  uint32_t item_ms = 0;  // when its last ITEM came
 };
 
 ElcChannels *s_ch = nullptr;
@@ -25,6 +27,8 @@ uint32_t s_now = 0;  // the time of the last poll or transfer
 
 const uint32_t kViewMs = 1000;      // VIEW keepalive (the accessory streams live items while it is under 3 s old)
 const uint32_t kQueryMs = 5000;     // ask a node for its items at most this often
+const uint8_t kMaxRepairs = 5;      // a page that stays incomplete is asked for again this often, no more
+const uint32_t kRepairQuietMs = 1000;  // not while its items are still coming in
 const uint32_t kPendingMs = 1500;   // a SET with no RESULT after this is shown as not answered
 
 uint32_t mix(uint32_t h, uint32_t v) { return (h ^ v) * 16777619u; }
@@ -36,6 +40,22 @@ AccNode *find(uint8_t node) {
   return nullptr;
 }
 
+/** Part of its page was lost on the way: a value for an item never described, or an item in a group that is missing. */
+bool page_has_holes(const AccNode &n) {
+  for (int i = 0; i < n.n; i++) {
+    const AccItem &it = n.items[i];
+    if (!it.defined) {
+      if (it.has_value || it.has_text) return true;
+      continue;
+    }
+    if (it.d.parent == ELC_UI_TOP) continue;
+    bool parent = false;
+    for (int k = 0; k < n.n && !parent; k++) parent = n.items[k].defined && n.items[k].d.item == it.d.parent;
+    if (!parent) return true;
+  }
+  return false;
+}
+
 AccNode *find_or_add(uint8_t node) {
   AccNode *n = find(node);
   if (n) return n;
@@ -44,6 +64,7 @@ AccNode *find_or_add(uint8_t node) {
       x.node = node;
       x.n = 0;
       x.sig = 1;
+      x.repairs = 0;
       return &x;
     }
   }
@@ -85,9 +106,10 @@ void accessory_can_transfer(const ElcChTransfer &t, uint32_t now_ms) {
       // its descriptions changed, or it is another board or firmware at this node: forget them (removed items go)
       n->generation = a.generation;
       n->ident = ident;
-      for (int i = 0; i < n->n; i++) n->items[i].defined = false;
+      for (int i = 0; i < n->n; i++) n->items[i].defined = n->items[i].has_value = n->items[i].has_text = false;
       n->sig = mix(n->sig, 0xA11);
     }
+    n->repairs = 0;
     // A node announces at boot (and on QUERY): ask again every time, so a board re-flashed with the same firmware
     // number and generation (a new page) still shows its new items. Items it still has are updated in place.
     if (s_ch) {
@@ -113,6 +135,7 @@ void accessory_can_transfer(const ElcChTransfer &t, uint32_t now_ms) {
     it->d = d;
     it->defined = true;
     s_rx_items++;
+    n->item_ms = now_ms;
     n->sig = mix(mix(n->sig, d.item), 0x17E);
   } else if (op == ELC_UI_VALUE || op == ELC_UI_TEXT || op == ELC_UI_RESULT) {
     AccNode *n = find_or_add(t.src);
@@ -155,13 +178,15 @@ void accessory_can_poll(uint32_t now_ms) {
   // that say they produce UI, and any node we heard UI values from.
   for (uint8_t node = 1; node < 32; node++) {
     const ElcChannels::Node &nd = s_ch->nodeInfo(node);
-    const AccNode *n = find(node);
+    AccNode *n = find(node);
     const bool producer = nd.announced && (nd.a.produces & elc_ch_bit(ELC_CH_UI));
     if ((!producer && !n) || node == s_ch->node()) continue;
     bool have = false;
     for (int i = 0; n && i < n->n && !have; i++) have = n->items[i].defined;
-    if (have) continue;
+    const bool holes = have && n->repairs < kMaxRepairs && now_ms - n->item_ms >= kRepairQuietMs && page_has_holes(*n);
+    if (have && !holes) continue;
     if (s_query_ms[node] && now_ms - s_query_ms[node] < kQueryMs) continue;
+    if (holes) n->repairs++;
     s_query_ms[node] = now_ms ? now_ms : 1;
     s_ch->query(node, nd.announced ? ELC_NET_Q_UI : (uint8_t)(ELC_NET_Q_UI | ELC_NET_Q_ANNOUNCE));
   }

@@ -75,7 +75,16 @@ void center_inject_drag(int16_t x, int16_t y1, int16_t y2, uint32_t ms) {
 static Arduino_GFX *gfx = nullptr;
 static Preferences s_prefs;
 
+/** Boot timing on the serial console: what each step of setup() took, and when the first frame was drawn. */
+static void boot_mark(const char *what) {
+  static uint32_t s_last = 0;
+  const uint32_t now = millis();
+  Serial.printf("boot: %s +%lu ms (at %lu ms)\n", what, (unsigned long)(now - s_last), (unsigned long)now);
+  s_last = now;
+}
+
 void center_setup() {
+  boot_mark("start");
   // Sensor UART before long display/touch init so packets are not missed during boot. The center is the one board
   // that sends the keepalive back (GPIO4; on the DigiDash board J1 leaves that pin open, which is the strap too).
   s_link.begin(Serial1, SENSOR_UART_RX, SENSOR_UART_TX);
@@ -91,6 +100,7 @@ void center_setup() {
     }
   }
   elc_boot_splash_framebuffer_write(panel);
+  boot_mark("panel");
   // LVGL owns the panel from here. Gauges are LVGL faces; the full-screen legacy pages (sensor log,
   // GPS data) still draw into the legacy layer it returns.
   gfx = p4_screen_begin(panel);
@@ -107,6 +117,7 @@ void center_setup() {
   center_sd_settings_begin();
   center_sd_settings_import(s_prefs);
   center_sd_settings_sync(s_prefs);
+  boot_mark("settings and SD");
 
   p4_touch_begin();
   center_audio_link_begin();
@@ -114,10 +125,9 @@ void center_setup() {
 
   center_time_begin(s_prefs);
   center_gps_begin(s_prefs);
-  center_ble_begin();
-  center_ble_set_info_line("ElCamino center");
   center_ui_begin(gfx, &s_prefs);
   center_camera_begin();
+  boot_mark("camera");
 
   cluster_i2c_master_begin();
   center_can_begin();
@@ -338,6 +348,12 @@ void center_loop() {
   fw_overlay_poll(elc_fw_esp32_target(), now);  // over everything while an update arrives
   p4_screen_note_app_us((uint32_t)(esp_timer_get_time() - draw_t0));
   p4_screen_frame();
+  static bool s_first = true;
+  if (s_first) {
+    s_first = false;
+    boot_mark("first frame");
+    center_ble_begin("ElCamino center");  // after the face is up: it takes seconds
+  }
 
   poll_sensor_link();
 

@@ -326,6 +326,27 @@ bool elc_can_decode_time(const ElcCanFrame &f, ElcCanTime &out) {
   return true;
 }
 
+bool elc_can_decode_gps_time(const ElcCanFrame &f, ElcCanGpsTime &out) {
+  if (f.id != ELC_CAN_ID_GPS_TIME || f.len < 8) return false;
+  out.utc = get32(f.data);
+  out.ms = get16(f.data + 4);
+  out.valid = (f.data[6] & 0x01) != 0 && out.utc != 0 && out.ms < 1000;
+  return true;
+}
+
+bool elc_can_decode_gps_position(const ElcCanFrame &f, double *lat, double *lon) {
+  if (f.id != ELC_CAN_ID_GPS_POSITION || f.len < 8) return false;
+  *lat = (double)(int32_t)get32(f.data) * 1e-7;
+  *lon = (double)(int32_t)get32(f.data + 4) * 1e-7;
+  return true;
+}
+
+bool elc_can_decode_gps_fix(const ElcCanFrame &f, uint8_t *fix_type) {
+  if (f.id != ELC_CAN_ID_GPS_MOTION || f.len < 8) return false;
+  *fix_type = f.data[6];
+  return true;
+}
+
 // ---- phone ----
 
 void elc_can_encode_phone_status(uint8_t slot, const ElcCanPhoneStatus &s, ElcCanFrame &out) {

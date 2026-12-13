@@ -254,16 +254,20 @@ border-radius:6px;color:#111}progress{width:100%;height:18px}#log{white-space:pr
 <li><b>display-waveshare3c4.elcfw</b>: the center screen</li></ul>
 <p><small>Keep the ignition on and the car still. A screen shows its progress and restarts when done; if the new firmware
 does not start well it goes back to the old one by itself.</small></p>
-<input type="file" id="f" accept=".elcfw"><br><button id="b">Upload</button>
+<input type="file" id="f"><br><button id="b">Upload</button>
 <p><progress id="p" max="1000" value="0"></progress></p><div id="log"></div>
 <script>
-const $=id=>document.getElementById(id);let polling=null;
+// no /status while a file goes: the console serves one request at a time, so those would only pile up behind it
+const $=id=>document.getElementById(id);
 function poll(){fetch('/status').then(r=>r.json()).then(s=>{$('p').value=s.progress;$('log').textContent=s.text}).catch(()=>{})}
 $('b').onclick=()=>{const f=$('f').files[0];if(!f){return}
  const x=new XMLHttpRequest(),d=new FormData();d.append('file',f,f.name);
- $('b').disabled=true;$('log').textContent='Sending '+f.name+' ...';polling=setInterval(poll,700);
- x.onload=()=>{clearInterval(polling);poll();$('log').textContent=x.responseText;$('b').disabled=false};
- x.onerror=()=>{clearInterval(polling);$('log').textContent='The connection dropped (the console restarts after its own update).';$('b').disabled=false};
+ $('b').disabled=true;$('p').value=0;$('log').textContent='Sending '+f.name+' ...';
+ x.upload.onprogress=e=>{if(!e.lengthComputable)return;const q=e.loaded/e.total;$('p').value=q*1000;
+  $('log').textContent=q<1?'Sending '+f.name+': '+Math.floor(q*100)+'% (a screen takes about 5 minutes)'
+   :'Sent. Waiting for the boards to check and write it ...'};
+ x.onload=()=>{$('p').value=x.status==200?1000:0;$('log').textContent=x.responseText;$('b').disabled=false};
+ x.onerror=()=>{$('log').textContent='The connection dropped. After a console update that is normal: it restarts. Otherwise stay on the ElCamino network and try again.';$('b').disabled=false};
  x.open('POST','/update');x.send(d)};
 poll();
 </script></body></html>)HTML";

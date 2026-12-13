@@ -81,6 +81,11 @@ spare cable port):
 
 - Frames are sent **single-shot** (no hardware retransmit). Every message repeats, so a lost frame is replaced by the
   next one, and a node with no transceiver (bench) or alone on the bus does not keep retransmitting.
+  Two exceptions, retried by the controller: BULK data, and the channel protocol's transfer frames while another node was
+  heard in the last 1.5 s (one lost frame loses the whole transfer, and transfers do not repeat by themselves).
+- An ESP32 node may send a **burst** of up to about 200 frames at once, such as its whole settings page: what does not
+  fit in the controller driver's 16-frame queue waits in a software queue (192 frames) and follows in order. At
+  500 kbit/s 100 frames take at least 25 ms. A receiver must empty its own queue (128 frames) within that kind of time.
 - Receivers accept everything and ignore IDs they do not know. Adding a message never needs the other boards reflashed.
 - A controller that goes bus-off is recovered automatically (retry every second).
 - `can` on any display's serial console prints counters and the nodes heard.

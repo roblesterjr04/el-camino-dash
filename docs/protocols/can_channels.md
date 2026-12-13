@@ -164,8 +164,9 @@ A receiver keeps one reassembly buffer per (channel ID) it cares about, i.e. per
   whenever it loses arbitration. Transfer frames are sent **with retry: up to 4 attempts within 20 ms**, then
   given up (the transfer is abandoned, and the state rule above repairs it). Either hardware retransmission cut
   off by that deadline, or a software resend after an arbitration-loss or error, is acceptable, as long as frames of a
-  transfer leave in order. The legacy periodic frames stay single-shot. *(To confirm on the bench before firmware:
-  how the ESP32 TWAI reports arbitration loss in single-shot mode.)*
+  transfer leave in order. The legacy periodic frames stay single-shot. The ESP32 nodes (`elc_can.cpp`) use hardware
+  retransmission, without the 20 ms deadline, but only while another node was heard in the last 1.5 s; after 3 s of
+  silence the waiting frames are dropped.
 - **Raw** channels (AUDIO_STREAM, BULK_DATA) have no tail byte: they are paced streams with their own sequence
   numbers, sent single-shot, with loss handled by the stream (below).
 
@@ -887,8 +888,8 @@ by bulk and stream traffic anyway, because those have the higher IDs.
 
 ## Open questions
 
-- **Retry**: how the TWAI controller reports arbitration loss with single-shot set, and whether bounded hardware
-  retransmission is simpler than resending in software. Measure on the bench before step 1.
+- **Retry**: the ESP32 nodes use hardware retransmission (see Sending). Not yet measured on a busy bus: how long a
+  low-priority transfer waits.
 
 ## Decided
 

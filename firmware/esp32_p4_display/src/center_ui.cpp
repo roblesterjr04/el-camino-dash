@@ -702,7 +702,7 @@ void center_ui_loop() {
     s_reverse_sent = reverse;
     ElcCanCenterStatus st;
     st.flags = (uint8_t)((center_gps_have_position_fix() ? ELC_CAN_STATUS_GPS_FIX : 0) |
-                         (center_gps_last_uart_byte_ms() && now - center_gps_last_uart_byte_ms() < 3000 ? ELC_CAN_STATUS_GPS_NMEA : 0) |
+                         (center_gps_card_heard() || (center_gps_last_uart_byte_ms() && now - center_gps_last_uart_byte_ms() < 3000) ? ELC_CAN_STATUS_GPS_NMEA : 0) |
                          (center_audio_link_ok() ? ELC_CAN_STATUS_AUDIO : 0) |
                          (center_sensor_link().demo() ? ELC_CAN_STATUS_DEMO : 0) |
                          (reverse ? ELC_CAN_STATUS_REVERSE : 0));

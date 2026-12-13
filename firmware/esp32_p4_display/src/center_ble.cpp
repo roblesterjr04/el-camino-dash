@@ -13,6 +13,7 @@ static BLECharacteristic *s_chr = nullptr;
 static char s_line[128];
 static bool s_connected = false;
 static uint32_t s_last_adv_ms = 0;
+static bool s_ready = false;  // set by the start task when the stack is up (release / acquire)
 
 static const char *kSvc = "4fafc201-1fb5-459e-8fcc-c5c9c331914b";
 static const char *kChr = "beb5483e-36e1-4688-b7f5-ea07361b26a8";
@@ -47,11 +48,13 @@ class CenterBleSrvCb : public BLEServerCallbacks {
   }
 };
 
-void center_ble_begin() {
-  strncpy(s_line, "ElCamino center", sizeof(s_line) - 1);
-  s_line[sizeof(s_line) - 1] = '\0';
-
-  BLEDevice::init(kGapName);
+static void ble_start(void *) {
+  const uint32_t t0 = millis();
+  if (!BLEDevice::init(kGapName)) {
+    Serial.printf("[ble] did not start (%lu ms)\n", (unsigned long)(millis() - t0));
+    vTaskDelete(nullptr);
+    return;
+  }
   s_srv = BLEDevice::createServer();
   s_srv->setCallbacks(new CenterBleSrvCb());
   BLEService *svc = s_srv->createService(kSvc);
@@ -68,9 +71,22 @@ void center_ble_begin() {
   adv->setMaxPreferred(0x12);
   BLEDevice::startAdvertising();
   s_last_adv_ms = millis();
+  __atomic_store_n(&s_ready, true, __ATOMIC_RELEASE);
+  Serial.printf("[ble] up in %lu ms\n", (unsigned long)(s_last_adv_ms - t0));
+  vTaskDelete(nullptr);
+}
+
+void center_ble_begin(const char *info) {
+  strncpy(s_line, info ? info : "", sizeof(s_line) - 1);
+  s_line[sizeof(s_line) - 1] = '\0';
+  // The radio is a second chip (the C6): resetting it and waiting for it takes seconds, so not in setup().
+  if (xTaskCreatePinnedToCore(ble_start, "ble_start", 8192, nullptr, 1, nullptr, 0) != pdPASS) {
+    Serial.println("[ble] no memory for the start task");
+  }
 }
 
 void center_ble_loop() {
+  if (!__atomic_load_n(&s_ready, __ATOMIC_ACQUIRE)) return;
   const uint32_t now = millis();
   if (!s_connected && (now - s_last_adv_ms > 3000u)) {
     BLEDevice::startAdvertising();
@@ -80,25 +96,12 @@ void center_ble_loop() {
 
 bool center_ble_is_connected() { return s_connected; }
 
-void center_ble_set_info_line(const char *utf8) {
-  if (!utf8) {
-    return;
-  }
-  strncpy(s_line, utf8, sizeof(s_line) - 1);
-  s_line[sizeof(s_line) - 1] = '\0';
-  if (s_chr) {
-    s_chr->setValue(s_line);
-  }
-}
-
 #else
 
-void center_ble_begin() { Serial.println("[ble] BLEDevice.h not available — skip BLE"); }
+void center_ble_begin(const char *) { Serial.println("[ble] BLEDevice.h not available — skip BLE"); }
 
 void center_ble_loop() {}
 
 bool center_ble_is_connected() { return false; }
-
-void center_ble_set_info_line(const char *) {}
 
 #endif

@@ -74,7 +74,7 @@ bool center_wall_epoch_ms(uint64_t *out_ms) {
 }
 
 void center_time_from_bus(uint32_t utc, int16_t offset_min) {
-  if (center_gps_have_position_fix()) {
+  if (center_gps_sets_clock()) {
     return;  // GPS sets the clock
   }
   struct timeval now;

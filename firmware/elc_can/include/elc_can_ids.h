@@ -44,6 +44,11 @@ static const uint16_t ELC_CAN_ID_MENU_TEXT_SUB = 0x219;    // [serial << 4 | chu
 static const uint16_t ELC_CAN_ID_TIME = 0x220;        // UTC epoch s u32, local offset min s16, flags u8, reserved u8
 static const uint16_t ELC_CAN_ID_PLACE_TEXT = 0x221;  // reserved (was street name); nothing sends it
 
+// ---- the GPS card (docs/hardware/gps_card.md, CAN messages; also 0x224 quality and 0x226 status) ----
+static const uint16_t ELC_CAN_ID_GPS_POSITION = 0x222;  // latitude s32, longitude s32 (1e-7 deg)
+static const uint16_t ELC_CAN_ID_GPS_MOTION = 0x223;    // speed, heading, altitude, fix type u8 (0, 2, 3), satellites u8
+static const uint16_t ELC_CAN_ID_GPS_TIME = 0x225;      // UTC s u32, ms u16, flags u8 (bit0 valid), sequence u8
+
 // ---- accessory ranges: node 0x10 + n owns 0x400 + 0x40 * n .. + 0x3F (n = 0 .. 11, nodes 0x10 .. 0x1B) ----
 // The "slot" in these helpers and in the audio messages is that range index (node - 0x10), not the physical card
 // slot on the rev 2 board: a card in physical slot s is node 0x14 + s - 1, range index 4 + s - 1.

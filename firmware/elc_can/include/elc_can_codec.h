@@ -252,6 +252,18 @@ struct ElcCanTime {
 void elc_can_encode_time(const ElcCanTime &t, ElcCanFrame &out);
 bool elc_can_decode_time(const ElcCanFrame &f, ElcCanTime &out);
 
+// ---- the GPS card's frames (docs/hardware/gps_card.md): what the center needs of them ----
+struct ElcCanGpsTime {
+  uint32_t utc = 0;  // seconds since 1970
+  uint16_t ms = 0;
+  bool valid = false;
+};
+bool elc_can_decode_gps_time(const ElcCanFrame &f, ElcCanGpsTime &out);
+/** 0x222, in degrees. Zeros without a fix: believe it only when the 0x223 after it says there is one. */
+bool elc_can_decode_gps_position(const ElcCanFrame &f, double *lat, double *lon);
+/** 0x223's fix type: 0 none, 2 2D, 3 3D. */
+bool elc_can_decode_gps_fix(const ElcCanFrame &f, uint8_t *fix_type);
+
 // ---- phone (HFP calls, pairing) on the audio bridge ----
 //
 // The bridge sends PHONE_STATUS on change and every second, PHONE_TEXT for names and the caller, and PHONE_PAIRING

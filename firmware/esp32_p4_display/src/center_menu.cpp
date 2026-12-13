@@ -73,8 +73,9 @@ void h_service_row(int row, char *b, size_t n, int *level) {
     case 3: {
       const bool fix = center_gps_have_position_fix();
       const uint32_t gb = center_gps_last_uart_byte_ms();
-      snprintf(b, n, "%s", fix ? "Fix" : (gb && millis() - gb < 3000 ? "No fix" : "No NMEA"));
-      *level = fix ? 0 : (gb ? 1 : 2);
+      const bool card = center_gps_card_heard();  // the GPS card on CAN; else the UART receiver
+      snprintf(b, n, "%s", fix ? "Fix" : (card || (gb && millis() - gb < 3000) ? "No fix" : "No data"));
+      *level = fix ? 0 : (card || gb ? 1 : 2);
       break;
     }
     case 4: {
