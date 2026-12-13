@@ -18,7 +18,6 @@
 
 #include "FreeSansBold10pt7b.h"
 #include "FreeSansBold12pt7b.h"
-#include "center_ble.h"
 #include "center_can.h"
 #include "center_audio_link.h"
 #include "center_camera.h"

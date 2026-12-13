@@ -1,7 +1,7 @@
 # esp32_p4_display: the round screens' firmware
 
 One firmware image for all three round screens. At boot each board reads its position strap and runs as the **left**
-screen (speedometer, CAN node `0x02`), the **center** (tach, clock, media, efficiency; GPS, SD card, BLE, rear camera,
+screen (speedometer, CAN node `0x02`), the **center** (tach, clock, media, efficiency; GPS, SD card, rear camera,
 the cluster settings, the alert manager; CAN node `0x01`, cluster I2C master) or the **right** screen (fuel, oil,
 coolant, charge; CAN node `0x03`). PlatformIO environments differ by panel only, never by position.
 
@@ -87,7 +87,6 @@ a screen warns on its console if it hears a heartbeat with its own node number.
 | `src/center_gps.{h,cpp}` | NMEA on UART2: RMC / ZDA set the clock (`settimeofday`), position fix from RMC / GGA, the raw lines for the GPS data page |
 | `src/center_time.{h,cpp}` | Local zone from the POSIX string in NVS `tz` (default `GMT0`); time from the bus while GPS has no fix |
 | `src/center_sd_settings.{h,cpp}` | TF card: imports `/elcamino/settings.json` into NVS for keys NVS does not have yet, and writes it back |
-| `src/center_ble.{h,cpp}` | BLE GATT info line (GAP name `ElCamino`), through the board's ESP32-C6 co-processor |
 | `src/center_shell.{h,cpp}` | The center's serial console |
 | `src/center_i2c_host.{h,cpp}` | An I2C scan helper for the touch bus (not called anywhere at present) |
 | `variants/esp32p4/pins_arduino.h` | Pin variant for the 3.4C env: SDMMC slot 1 pins, the C6's SDIO pins |

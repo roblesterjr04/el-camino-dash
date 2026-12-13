@@ -195,7 +195,7 @@ straps and are not used for the camera.
 
 ### Ambient illumination (center input, side screens follow over CAN)
 
-**One digital input, on the center only**, internal pull-up: **LOW** → dim backlight, **HIGH** (open) → full. DigiDash3 drives the center's **GPIO 24** (J1, silk **“24”** on the Waveshare 2×20 header) from the dash-light feed (J7 pin 6) through Q1. The left and right screens do not read their own GPIO 24 (it is not wired to them): they dim from bit3 of the center's `0x210` CAN frame, which the center re-sends as soon as the input changes. **GPIO 23** is not labeled on that header and is not used. Do **not** use **GPIO 15** (SDIO to the C6 co-processor on the 3.4C board; BLE only, Wi-Fi unused). Override in firmware: `-DELC_ILLUMINATION_GPIO=…` / `-1` to disable.
+**One digital input, on the center only**, internal pull-up: **LOW** → dim backlight, **HIGH** (open) → full. DigiDash3 drives the center's **GPIO 24** (J1, silk **“24”** on the Waveshare 2×20 header) from the dash-light feed (J7 pin 6) through Q1. The left and right screens do not read their own GPIO 24 (it is not wired to them): they dim from bit3 of the center's `0x210` CAN frame, which the center re-sends as soon as the input changes. **GPIO 23** is not labeled on that header and is not used. Do **not** use **GPIO 15** (SDIO to the C6 co-processor on the 3.4C board; the cluster uses neither its BLE nor its Wi-Fi). Override in firmware: `-DELC_ILLUMINATION_GPIO=…` / `-1` to disable.
 
 ### TSPS — bench theme GPIO (optional)
 

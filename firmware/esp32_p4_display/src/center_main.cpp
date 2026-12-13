@@ -21,7 +21,6 @@
 
 #include "center_audio_link.h"
 #include "center_camera.h"
-#include "center_ble.h"
 #include "center_can.h"
 #include "center_chan.h"
 #include "center_menu.h"
@@ -81,7 +80,7 @@ void center_setup() {
   s_link.begin(Serial1, SENSOR_UART_RX, SENSOR_UART_TX);
   s_link.setKeepalive(true);
 
-  Serial.println("el-camino-dash display: CENTER (GPS time, BLE, settings, CAN)");
+  Serial.println("el-camino-dash display: CENTER (GPS time, settings, CAN)");
 
   Arduino_GFX *panel = create_tsps_display();
   if (!panel) {
@@ -114,8 +113,6 @@ void center_setup() {
 
   center_time_begin(s_prefs);
   center_gps_begin(s_prefs);
-  center_ble_begin();
-  center_ble_set_info_line("ElCamino center");
   center_ui_begin(gfx, &s_prefs);
   center_camera_begin();
 
@@ -239,7 +236,6 @@ void center_loop() {
   }
   center_gps_loop();
   center_shell_poll(s_prefs);
-  center_ble_loop();
   center_ui_loop();
 
   poll_sensor_link();
