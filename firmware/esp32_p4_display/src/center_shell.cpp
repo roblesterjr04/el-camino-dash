@@ -13,6 +13,8 @@
 #include "center_alerts.h"
 #include "center_audio_link.h"
 #include "center_camera.h"
+#include "center_doom.h"
+#include "center_pad.h"
 #include "center_can.h"
 #include "center_menu.h"
 #include <elc_gauges.h>
@@ -63,6 +65,8 @@ static void handle_shell_line(Preferences &prefs, const String &line) {
         menu_can_command(line.c_str(), reply, sizeof(reply)) ||   // menu, menu rotate|press|back|open … (not "menu on")
         chan_screen_command(line.c_str(), reply, sizeof(reply)) ||  // chan, chan query
         center_alerts_command(line.c_str(), reply, sizeof(reply)) ||  // alerts, alerts ack [all]
+        center_doom_command(line.c_str(), reply, sizeof(reply)) ||    // doom, doom stop, doom status (ELC_DOOM builds)
+        center_pad_command(line.c_str(), reply, sizeof(reply)) ||     // pad, pad pair, pad forget (ELC_DOOM builds)
         elc_fw_esp32_command(line.c_str(), reply, sizeof(reply))) {  // fw, fw good
       Serial.println(reply);
       return;

@@ -29,6 +29,9 @@ bool center_camera_showing();
 
 /** The reverse input is on (debounced, with the short hold after leaving reverse), whatever the camera mode. */
 bool center_camera_reverse();
+/** True when the camera wants the screen (forced on, or the reverse input low), undebounced: a game on the screen
+ *  leaves before the camera takes it. */
+bool center_camera_wants_screen();
 
 void center_camera_set_mode(CameraMode mode);
 

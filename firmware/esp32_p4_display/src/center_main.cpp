@@ -23,6 +23,8 @@
 #include "center_camera.h"
 #include "center_can.h"
 #include "center_chan.h"
+#include "center_doom.h"
+#include "center_pad.h"
 #include "center_menu.h"
 #include "center_gps.h"
 #include "center_sd_settings.h"
@@ -113,6 +115,7 @@ void center_setup() {
 
   center_time_begin(s_prefs);
   center_gps_begin(s_prefs);
+  center_pad_begin();  // ELC_DOOM builds with a paired gamepad only
   center_ui_begin(gfx, &s_prefs);
   center_camera_begin();
 
@@ -240,6 +243,23 @@ void center_loop() {
 
   poll_sensor_link();
   const uint32_t now = millis();
+
+#if defined(ELC_DOOM) && ELC_DOOM
+  // Doom has the screen: one engine tic (which paces itself to 35 Hz), then what must keep running underneath: the
+  // camera (Doom has already left if reverse is engaged), the call card's state (Doom leaves when it shows), LVGL's
+  // timers (p4_screen_frame draws nothing in direct mode). No touch: the game takes no touch input.
+  center_pad_loop();  // a paired gamepad: its Start + Select starts Doom, and it plays
+  if (center_doom_running()) {
+    center_doom_loop(now);
+    center_audio_link_poll();
+    center_camera_loop(now);
+    phone_can_poll(center_ui_media_screen() == ELC_CAN_SCREEN_CENTER && !center_camera_showing(), now);
+    p4_screen_frame();
+    poll_sensor_link();
+    delay(1);
+    return;
+  }
+#endif
 
   static uint32_t s_last_rebroadcast_ms = 0;
   if (now - s_last_rebroadcast_ms >= CLUSTER_REBROADCAST_MS) {

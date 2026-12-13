@@ -267,6 +267,7 @@ ships (there are no separate bench builds). Details, gestures, console commands 
 | [`firmware/pic_common`](firmware/pic_common/) | library | CAN driver and channel protocol shared by the PIC cards |
 | [`firmware/esp32_p4_display_litmus`](firmware/esp32_p4_display_litmus/) | Any P4 panel | Panel bring-up test |
 | [`firmware/esp32_p4_doom`](firmware/esp32_p4_doom/) | One round display | Doom (bench toy; doomgeneric, GPL-2.0, fetched at build time) |
+| [`firmware/esp32_p4_display`](firmware/esp32_p4_display/#doom-on-the-center-screen-opt-in), env `display-waveshare3c4-doom` | Center display | Opt-in: the cluster firmware plus Doom, parked only, played with the IR remote, the console's knobs or a BLE gamepad (GPL-2.0 binary) |
 | [`arduino/sketches/`](arduino/sketches/) | various | Rev 1 sensor pack (ATmega328P), the audio bridge source, older experiments |
 
 The rev A radio and GPS cards (STM32), the LTE card and other cards do not have firmware yet. Their behaviour on CAN
@@ -563,5 +564,6 @@ Font License 1.1) and Material Icons (Apache 2.0); see [their README](firmware/e
 `firmware/esp32_p4_ui/include/FreeSansBold*.h` are Adafruit GFX conversions of GNU FreeFont (GPL with font exception).
 The Waveshare panel init tables in `firmware/esp32_p4_common/src/` carry their own SPDX headers (MIT and Apache 2.0).
 The BDF fonts in `tools/oled_sim/fonts/` keep the notices in their headers.
-[`firmware/esp32_p4_doom`](firmware/esp32_p4_doom/) fetches doomgeneric (GPL-2.0) at build time; a firmware image built
-from it is GPL-2.0 (see its README).
+[`firmware/esp32_p4_doom`](firmware/esp32_p4_doom/) and the display firmware's opt-in `display-waveshare3c4-doom` env
+fetch doomgeneric (GPL-2.0) at build time; a firmware image built from either is GPL-2.0 (see its README). The
+normal display envs contain none of it.

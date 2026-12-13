@@ -992,6 +992,11 @@ bool center_camera_showing() { return s_shown; }
 
 bool center_camera_reverse() { return s_rev; }
 
+bool center_camera_wants_screen() {
+  if (s_mode == CameraMode::On) return true;
+  return s_mode == CameraMode::Auto && kReverseGpio >= 0 && digitalRead(kReverseGpio) == LOW;
+}
+
 void center_camera_set_mode(CameraMode mode) { s_mode = mode; }
 
 void center_camera_status(char *out, size_t n) {

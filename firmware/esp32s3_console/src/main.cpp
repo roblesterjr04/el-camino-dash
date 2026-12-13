@@ -15,6 +15,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "console_game.h"
 #include "console_input.h"
 #include "console_pins.h"
 #include "console_ui.h"
@@ -36,6 +37,7 @@ LV_FONT_DECLARE(con_cl_small);
 static ElcCan s_can;
 static ElcChannels s_chan;
 static ConsoleUi s_ui(ELC_CAN_NODE_CONSOLE);
+static ConsoleGame s_game;
 static OledGfx s_gfx;
 static Preferences s_prefs;
 static char s_line[64];
@@ -403,6 +405,18 @@ void loop() {
       fw_portal_stop();
     }
     ev = ConsoleInputEvents();
+  }
+  {
+    // A game on the center (console_game.h): the start code at rest; while it runs, the input goes to it instead.
+    const bool game = s_ui.game_on(now);
+    ElcCanGameInput gi;
+    if (s_game.poll(ev, console_input_remote_down(), game, now, &gi)) {
+      ElcCanFrame f;
+      elc_can_encode_game_input(gi, f);
+      const bool ok = s_can.running() && s_can.send(f);
+      if (s_log_tx && (gi.flags & ELC_GAME_START)) Serial.printf("tx 0x4C0 game start request%s\n", ok ? "" : " (not sent)");
+    }
+    if (game) ev = ConsoleInputEvents();
   }
   if (ev.left_steps) s_ui.left_turn(ev.left_steps, now);
   if (ev.left_click) s_ui.left_click(now);

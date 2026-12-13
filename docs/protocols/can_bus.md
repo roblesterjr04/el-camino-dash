@@ -72,8 +72,8 @@ spare cable port):
   (`ELC_CAN_BITRATE_KBPS=250` on every node), which about doubles the branch length it tolerates.
 - **Power:** from the DigiDash +5 V rail (LM2576T-5, 3 A, shared with the three displays and the accessories). Budget about
   300 mA for the console (ESP32-S3 with Wi-Fi off + OLED at full white); the console makes its own 3.3 V.
-- Node `0x13`, node type 2, message range `0x4C0`–`0x4FF` (the fourth accessory range). The firmware sends
-  nothing there yet: it uses the shared IDs (`0x211`, `0x212`, `0x215`) and the channels.
+- Node `0x13`, node type 2, message range `0x4C0`–`0x4FF` (the fourth accessory range). It sends only `0x4C0` there
+  (game input, below); everything else uses the shared IDs (`0x211`, `0x212`, `0x215`) and the channels.
 - The console takes its readings (speed, rpm, fuel, temperature, oil, …) from the SENSOR channel of
   [`can_channels.md`](can_channels.md) (center, node `0x01`), not from `0x100`–`0x104`.
 
@@ -148,7 +148,8 @@ when nothing changed, so the asker sees the outcome). Settings:
 | 11 | right screen layout (Classic) | 0 four gauges, 1 fuel + lamps; the right screen follows `0x210` bit2 |
 
 `0x213` flags: bit0 reserved (was Wi-Fi connected), bit1 GPS fix, bit2 NMEA arriving, bit3 audio bridge heard,
-bit4 demo on, bit5 and bit6 reserved (were saved Wi-Fi network, joining), bit7 in reverse (the center shows the rear
+bit4 demo on, bit5 a game has the center screen (the console forwards its remote and knobs in `0x4C0`; only the
+opt-in `display-*-doom` firmware sets it), bit6 reserved (was joining Wi-Fi), bit7 in reverse (the center shows the rear
 camera). Reserved bits are sent as 0. The side screens build their menu's Service page from these. The cluster
 never uses Wi-Fi (apart from the console's firmware-update hotspot, opened by hand while parked).
 
@@ -313,11 +314,29 @@ pushes, and has an outer ring that pushes left or right. Every push and the righ
 - A change made elsewhere shows as a toast (theme, view, menu on, media on, source). Without the center's heartbeat for
   2.5 s it shows the bowtie.
 
+### Game input (`0x4C0`, console → center)
+
+Only used with the opt-in Doom firmware on the center (`display-waveshare3c4-doom`,
+[`firmware/esp32_p4_display/README.md`](../../firmware/esp32_p4_display/README.md)); a normal center ignores it.
+
+| Byte | Field |
+| --- | --- |
+| 0 | flags: bit0 start request (the remote's start code was entered; the center decides whether it may start), bit1 forwarding (the console is sending its input instead of acting on it) |
+| 1 | remote button held now: 0 none, 1 up, 2 down, 3 left, 4 right, 5 select, 6 menu, 7 play, 8 vol+, 9 vol−, 10 mute, 11 band, 12 display, 13 power, 14–22 digits 1–9, 23 Sirius SEL |
+| 2 | left knob detents since the last frame, s8, + clockwise |
+| 3 | right knob detents, s8 |
+| 4 | events since the last frame: bit0 left click, bit1 right click, bit2 / bit3 soft key left / right, bit4 / bit5 left / right hold, bit6 / bit7 left ring flicked left / right |
+| 5 | sequence number |
+
+The console sends it every 50 ms while `0x213` bit5 is set (and at once on a step or event), and a start request
+three times with one sequence number. The center counts steps and events once per sequence number and lets go of the
+remote's button when no frame comes for 300 ms.
+
 ## Reserved
 
 | Range | Use |
 | --- | --- |
 | `0x000`–`0x0FF`, `0x120`–`0x13F`, `0x240`–`0x3FF` | channels of the accessory protocol ([`can_channels.md`](can_channels.md) has the full map); do not use for anything else |
 | `0x227`–`0x22F` | more GPS card data, later |
-| `0x4C0`–`0x4FF` | console (OLED + knobs board), unused so far |
+| `0x4C1`–`0x4FF` | console (OLED + knobs board), unused so far (`0x4C0` is its game input) |
 | `0x500`–`0x6FF` | future; planned for accessory nodes `0x14`–`0x1B` (`docs/hardware/accessory_ports.md`) |

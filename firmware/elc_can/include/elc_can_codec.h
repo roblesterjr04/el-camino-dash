@@ -98,13 +98,39 @@ static const uint8_t ELC_CAN_STATUS_GPS_FIX = 0x02;
 static const uint8_t ELC_CAN_STATUS_GPS_NMEA = 0x04;    // NMEA arriving (fix or not)
 static const uint8_t ELC_CAN_STATUS_AUDIO = 0x08;       // audio bridge heard
 static const uint8_t ELC_CAN_STATUS_DEMO = 0x10;        // simulated drive cycle on
-// 0x20, 0x40 reserved (were saved Wi-Fi network, joining)
+static const uint8_t ELC_CAN_STATUS_GAME = 0x20;        // a game has the center screen: the console sends 0x4C0
+// 0x40 reserved (was joining Wi-Fi)
 static const uint8_t ELC_CAN_STATUS_REVERSE = 0x80;     // in reverse: the center shows the rear camera
 struct ElcCanCenterStatus {
   uint8_t flags = 0;  // bytes 1 and 2 are reserved (were Wi-Fi RSSI and name serial), sent as 0
 };
 void elc_can_encode_center_status(const ElcCanCenterStatus &s, ElcCanFrame &out);
 bool elc_can_decode_center_status(const ElcCanFrame &f, ElcCanCenterStatus &out);
+
+/**
+ * Game input (0x4C0, console -> center). Sent every 50 ms while the center's status has ELC_CAN_STATUS_GAME, and three
+ * times (same sequence) for a start request. Steps and events count once per sequence number: a receiver ignores a
+ * frame whose sequence it has already seen (the repeats of a start request).
+ */
+static const uint8_t ELC_GAME_START = 0x01;    // flags: the start code was entered (the center decides if it may)
+static const uint8_t ELC_GAME_FORWARD = 0x02;  // flags: the console is forwarding its input (not acting on it)
+// events
+static const uint8_t ELC_GAME_EV_LEFT_CLICK = 0x01, ELC_GAME_EV_RIGHT_CLICK = 0x02;
+static const uint8_t ELC_GAME_EV_KEY_L = 0x04, ELC_GAME_EV_KEY_R = 0x08;  // the soft keys (right ring) clicked
+static const uint8_t ELC_GAME_EV_LEFT_HOLD = 0x10, ELC_GAME_EV_RIGHT_HOLD = 0x20;
+static const uint8_t ELC_GAME_EV_RING_L = 0x40, ELC_GAME_EV_RING_R = 0x80;  // the left ring flicked
+struct ElcCanGameInput {
+  uint8_t flags = 0;
+  // The remote button held now (the console's RemoteKey: 1 up, 2 down, 3 left, 4 right, 5 select, 6 menu, 7 play,
+  // 8 vol+, 9 vol-, 10 mute, 11 band, 12 display, 13 power, 14-22 digits 1-9, 23 Sirius SEL), 0 none. An IR remote
+  // holds one button at a time.
+  uint8_t remote = 0;
+  int8_t left_steps = 0, right_steps = 0;  // knob detents since the last sequence number, + clockwise
+  uint8_t events = 0;                       // ELC_GAME_EV_*, since the last sequence number
+  uint8_t seq = 0;
+};
+void elc_can_encode_game_input(const ElcCanGameInput &g, ElcCanFrame &out);
+bool elc_can_decode_game_input(const ElcCanFrame &f, ElcCanGameInput &out);
 
 /** Short text in ELC_CAN_TEXT_CHUNKS frames of [serial << 4 | chunk] + 7 bytes (32 bytes max, zero padded). */
 static const size_t ELC_CAN_TEXT_MAX = 32;

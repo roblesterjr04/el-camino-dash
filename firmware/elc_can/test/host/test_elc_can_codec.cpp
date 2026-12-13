@@ -113,6 +113,22 @@ static void test_cluster_and_heartbeat() {
   ElcCanCenterStatus cr;
   CHECK(elc_can_decode_center_status(f, cr) && cr.flags == cs.flags);
 
+  ElcCanGameInput gi;
+  gi.flags = ELC_GAME_FORWARD;
+  gi.remote = 5;
+  gi.left_steps = -3;
+  gi.right_steps = 2;
+  gi.events = ELC_GAME_EV_RIGHT_CLICK | ELC_GAME_EV_RING_R;
+  gi.seq = 200;
+  elc_can_encode_game_input(gi, f);
+  CHECK(f.id == 0x4C0 && f.len == 6);
+  ElcCanGameInput go;
+  CHECK(elc_can_decode_game_input(f, go));
+  CHECK(go.flags == ELC_GAME_FORWARD && go.remote == 5 && go.left_steps == -3 && go.right_steps == 2);
+  CHECK(go.events == (ELC_GAME_EV_RIGHT_CLICK | ELC_GAME_EV_RING_R) && go.seq == 200);
+  f.len = 5;
+  CHECK(!elc_can_decode_game_input(f, go));  // short frame
+
   ElcCanFrame tf[ELC_CAN_TEXT_CHUNKS];
   elc_can_encode_text(ELC_CAN_ID_MENU_TEXT_MAIN, 4, "Theme Modern", tf);
   ElcCanTextDecoder td(ELC_CAN_ID_MENU_TEXT_MAIN);

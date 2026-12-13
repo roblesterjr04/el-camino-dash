@@ -10,6 +10,10 @@ gauge firmware on that board until you flash [`esp32_p4_display`](../esp32_p4_di
 
 Overview of all the firmware: [`../README.md`](../README.md).
 
+The cluster firmware has its own opt-in build with Doom on the center screen, played parked with the IR remote,
+the console's knobs or a BLE gamepad, without giving up the gauges:
+[`../esp32_p4_display/README.md`](../esp32_p4_display/README.md#doom-on-the-center-screen-opt-in).
+
 ## Status
 
 Builds for both envs. The engine, the scaler and the menu / movement / fire inputs have been run on a PC through

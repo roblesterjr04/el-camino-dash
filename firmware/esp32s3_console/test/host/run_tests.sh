@@ -13,3 +13,9 @@ c++ -std=c++17 -Wall -Wextra -Werror -Wno-unused-const-variable -O1 -fsanitize=a
   "$proj/src/console_ui.cpp" "$proj/src/ir_remote.cpp" "$here/test_console_ui.cpp" \
   -o "$out/test_console_ui"
 "$out/test_console_ui"
+
+c++ -std=c++17 -Wall -Wextra -Werror -O1 -fsanitize=address,undefined \
+  -I "$proj/src" -I "$can/include" \
+  "$can/src/elc_can_codec.cpp" "$proj/src/console_game.cpp" "$here/test_console_game.cpp" \
+  -o "$out/test_console_game"
+"$out/test_console_game"

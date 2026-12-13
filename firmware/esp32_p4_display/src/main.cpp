@@ -7,7 +7,11 @@
 // One firmware for the three round displays: the position strap on header pin 17 (display_role.h) says whether this
 // board is the left, center or right screen, read before anything else touches that pin.
 
+#if defined(ELC_DOOM) && ELC_DOOM
+SET_LOOP_TASK_STACK_SIZE(64 * 1024);  // Doom runs in the loop task; its renderer recurses through the BSP tree
+#else
 SET_LOOP_TASK_STACK_SIZE(24 * 1024);
+#endif
 
 static bool s_center = true;
 

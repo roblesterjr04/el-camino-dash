@@ -133,6 +133,8 @@ class ConsoleUi {
   ConsoleMode mode() const { return _mode; }
   uint8_t page() const { return _page; }
   bool alive(uint32_t now_ms) const;
+  /** The center's status says a game has its screen (0x213 bit5): the knobs and remote go to it (console_game.h). */
+  bool game_on(uint32_t now_ms) const { return alive(now_ms) && _cs_ms && (_cs.flags & ELC_CAN_STATUS_GAME); }
   const ConsoleSensors &sensors() const { return _s; }
   /** Menu → Service → Firmware update was confirmed: the board opens its update page (fw_portal). True once. */
   bool take_fw_request() {

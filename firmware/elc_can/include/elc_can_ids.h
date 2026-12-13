@@ -110,3 +110,6 @@ enum class ElcCanNodeType : uint8_t { Display = 0, AudioBridge = 1, Console = 2,
 // Console: node 0x13, so it owns 0x4C0..0x4FF, the fourth accessory range. elc_can_slot_of() never returns its range,
 // so the audio decoders never see it.
 static const uint16_t ELC_CAN_ID_CONSOLE_BASE = 0x4C0;
+// Game input (console -> center): the remote and knobs while the center runs a game (0x213 bit5), and the request to
+// start one. Layout in elc_can_codec.h (ElcCanGameInput) and docs/protocols/can_bus.md.
+static const uint16_t ELC_CAN_ID_GAME_INPUT = ELC_CAN_ID_CONSOLE_BASE + 0;

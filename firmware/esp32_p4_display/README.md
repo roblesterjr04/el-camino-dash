@@ -126,6 +126,66 @@ On the bench, with no CAN transceivers, run `python3 tools/can_relay.py` and the
 ([`docs/protocols/usb_link.md`](../../docs/protocols/usb_link.md)); it also supplies a simulated drive, the time and
 the slot cards that are not built yet.
 
+## Doom on the center screen (opt-in)
+
+An Easter egg that is **not** in the normal firmware. `display-waveshare3c4-doom` is `display-waveshare3c4` plus
+Doom ([doomgeneric](https://github.com/ozkl/doomgeneric), fetched at build time by
+[`../esp32_p4_doom/scripts/doomgeneric.py`](../esp32_p4_doom/scripts/doomgeneric.py)). Its binary is GPL-2.0, not
+MIT (see [`../esp32_p4_doom/README.md`](../esp32_p4_doom/README.md#license)). Everything else (gauges, camera, calls,
+updates) works as in the normal build; the code is `src/center_doom*`, `src/center_pad.cpp` and `src/pad_hid.cpp`,
+all compiled out of the other envs.
+
+```bash
+./flash.sh -e display-waveshare3c4-doom --upload-port /dev/cu.usbmodem…
+```
+
+Put an IWAD in the TF card's root (`doom1.wad` shareware, `freedoom1.wad`, `doom.wad`, `doom2.wad`, ...; the list is
+in [`../esp32_p4_doom/README.md`](../esp32_p4_doom/README.md#the-iwad)). The 3.4C is the board for it: 800×800 takes
+Doom at exactly 2× (640×400) and it has the TF slot. The 4" has neither, so it gets no `-doom` env.
+
+**The speed lock.** It starts only when parked: fresh sensor data under 1 mph (a bench that has never had sensor
+data counts as parked), not in reverse, no call card, demo drive off, no unacknowledged caution or warning. It goes
+back to the gauges by itself at 2 mph, when the sensor data stops, in reverse (before the camera takes the screen),
+when a call comes in, or on a new caution or warning. Stopping pauses the game; the next start carries on. An engine
+error stops it until the next restart.
+
+**Starting it:**
+
+- the IR remote (Apple or Sirius, through the console): **Up Up Down Down Left Right Left Right Select**, each
+  within 2 s of the last;
+- a paired Bluetooth gamepad: **Start + Select** (Menu + View on an Xbox pad) held 2 s;
+- the serial console: `doom`.
+
+**Controls.** Doom quits back to the gauges from its own menu (Quit Game, then yes), the console's right
+knob held, the pad's Home button or `doom stop`.
+
+| Doom | IR remote | Console knobs | Gamepad (Xbox layout) |
+| --- | --- | --- | --- |
+| move | Up / Down | left knob turn | left stick, d-pad |
+| turn | Left / Right | right knob turn | right stick (proportional), d-pad |
+| strafe | Vol + / − (Sirius) | | left stick sideways |
+| fire | Select | right knob push | RT or X |
+| use / open | Play, Sirius SEL | left knob push | A or Y |
+| run | | | LT, B or left stick push |
+| weapons | digits 1–7 (Sirius) | left ring flick: previous / next | LB / RB |
+| map | Display (Sirius) | | View |
+| menu | Menu | left soft key; right soft key = Enter | Menu |
+
+In Doom's menus the arrows move; Select, Play, the right push, the right soft key and A choose, and answer its
+questions (Quit Game, End Game) with yes; Menu / the left soft key / the pad's Menu go back or answer no.
+
+**Gamepad.** The center's ESP32-C6 does BLE only, so the pad must pair over BLE HID: an Xbox Series or One pad with
+current firmware, an 8BitDo in its BLE / Xbox mode, most "BLE gamepads". A Switch Pro Controller, Joy-Cons, a
+DualShock or a DualSense are Classic Bluetooth and cannot connect. `pad pair` scans 20 s for a pad in pairing mode
+and bonds to the strongest; after that the center reconnects whenever the pad wakes (it looks for 3 s every 8 s while
+disconnected). `pad forget`, `pad status`. Until a pad has been paired the radio is never started. The pad's report
+map is read at connection (`src/pad_hid.cpp`, host-tested by `test/host/run_tests.sh`), so any layout with
+sticks / hat / buttons works; the buttons above assume the Xbox / Android numbering.
+
+**Not yet run on a board.** It builds, and the engine, scaler and controls were checked in the desktop preview
+([`tools/doom_preview`](../../tools/doom_preview/)); the frame rate on the P4, the C6's BLE central role through
+esp-hosted and real pads' report maps are unmeasured.
+
 ## Configuration
 
 ### Build flags (`platformio.ini`, `[common]`)
@@ -162,6 +222,9 @@ The center copies `tz`, `view`, `ctheme`, `iface`, `media` and `rlayout` to `/el
 and, at boot, imports a key from it only when NVS does not have that key.
 
 ### Serial console (115200)
+
+The `-doom` env adds `doom`, `doom stop`, `doom status` and `pad`, `pad pair`, `pad forget` (see
+[Doom on the center screen](#doom-on-the-center-screen-opt-in)).
 
 The full list with what each command does is in [`../README.md`](../README.md); `help` prints it on the board.
 

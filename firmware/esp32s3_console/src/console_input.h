@@ -21,6 +21,8 @@ struct ConsoleInputEvents {
 void console_input_begin();
 /** Collects what happened since the last call. Call every loop pass. */
 void console_input_poll(ConsoleInputEvents &ev, uint32_t now_ms);
+/** The IR remote button held now (None when none; a button is up 200 ms after its last repeat). */
+RemoteKey console_input_remote_down();
 /** The knob lines now (mV, which line is which, what they read), for the serial console. */
 void console_input_describe(char *out, size_t n);
 /** On: print every knob line's band changes (raw and debounced, with mV) and each step and click decoded. */

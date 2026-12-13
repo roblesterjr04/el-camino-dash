@@ -142,6 +142,27 @@ bool elc_can_decode_center_status(const ElcCanFrame &f, ElcCanCenterStatus &out)
   return true;
 }
 
+void elc_can_encode_game_input(const ElcCanGameInput &g, ElcCanFrame &out) {
+  frame(out, ELC_CAN_ID_GAME_INPUT, 6);
+  out.data[0] = g.flags;
+  out.data[1] = g.remote;
+  out.data[2] = (uint8_t)g.left_steps;
+  out.data[3] = (uint8_t)g.right_steps;
+  out.data[4] = g.events;
+  out.data[5] = g.seq;
+}
+
+bool elc_can_decode_game_input(const ElcCanFrame &f, ElcCanGameInput &out) {
+  if (f.id != ELC_CAN_ID_GAME_INPUT || f.len < 6) return false;
+  out.flags = f.data[0];
+  out.remote = f.data[1];
+  out.left_steps = (int8_t)f.data[2];
+  out.right_steps = (int8_t)f.data[3];
+  out.events = f.data[4];
+  out.seq = f.data[5];
+  return true;
+}
+
 void elc_can_encode_text(uint16_t id, uint8_t serial, const char *text, ElcCanFrame out[ELC_CAN_TEXT_CHUNKS]) {
   char buf[ELC_CAN_TEXT_CHUNKS * 7] = {0};
   if (text) {

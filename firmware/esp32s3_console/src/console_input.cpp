@@ -460,6 +460,8 @@ static void knob_log_poll() {
   }
 }
 
+RemoteKey console_input_remote_down() { return s_remote.down(); }
+
 void console_input_poll(ConsoleInputEvents &ev, uint32_t now_ms) {
   if (s_knob_log) knob_log_poll();
   ev = ConsoleInputEvents();

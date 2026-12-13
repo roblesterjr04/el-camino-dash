@@ -13,6 +13,7 @@
 #include <phone_can.h>
 
 #include "center_camera.h"
+#include "center_doom.h"
 #include "center_gps.h"
 #include "center_ui.h"
 #include "center_time.h"
@@ -38,6 +39,11 @@ static void on_frame(const ElcCanFrame &f, void *) {
       s_req[(s_req_head + s_req_n) % 8] = r;
       s_req_n++;
     }
+    return;
+  }
+  ElcCanGameInput g;
+  if (elc_can_decode_game_input(f, g)) {  // the console's remote and knobs for Doom (ELC_DOOM builds only)
+    center_doom_game_input(g);
     return;
   }
   if (menu_can_frame(f)) {  // the console driving the menu (applied if the center is the interface screen)

@@ -21,6 +21,7 @@
 #include "center_can.h"
 #include "center_audio_link.h"
 #include "center_camera.h"
+#include "center_doom.h"
 #include "center_gps.h"
 #include "center_menu.h"
 #include "center_sd_settings.h"
@@ -693,10 +694,13 @@ void center_ui_loop() {
     center_ui_apply_setting(req);
   }
   static uint32_t s_status_ms = 0;
-  static bool s_reverse_sent = false;
-  // Reverse (the rear camera): in the 1 Hz status, and at once when it changes (the console shows R).
+  static bool s_reverse_sent = false, s_game_sent = false;
+  // Reverse (the rear camera): in the 1 Hz status, and at once when it changes (the console shows R). The same for
+  // a game on the screen (the console forwards its remote and knobs while it is set).
   const bool reverse = center_camera_showing() || center_camera_reverse();
-  if (now - s_status_ms >= 1000u || reverse != s_reverse_sent) {
+  const bool game = center_doom_running();
+  if (now - s_status_ms >= 1000u || reverse != s_reverse_sent || game != s_game_sent) {
+    s_game_sent = game;
     s_status_ms = now;
     s_reverse_sent = reverse;
     ElcCanCenterStatus st;
@@ -704,7 +708,7 @@ void center_ui_loop() {
                          (center_gps_last_uart_byte_ms() && now - center_gps_last_uart_byte_ms() < 3000 ? ELC_CAN_STATUS_GPS_NMEA : 0) |
                          (center_audio_link_ok() ? ELC_CAN_STATUS_AUDIO : 0) |
                          (center_sensor_link().demo() ? ELC_CAN_STATUS_DEMO : 0) |
-                         (reverse ? ELC_CAN_STATUS_REVERSE : 0));
+                         (reverse ? ELC_CAN_STATUS_REVERSE : 0) | (game ? ELC_CAN_STATUS_GAME : 0));
     center_can_send_status(st);
   }
   // Wall time for the console (0x220), 1 Hz, half a second after the status.
