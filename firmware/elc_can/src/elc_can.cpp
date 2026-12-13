@@ -60,6 +60,9 @@ uint8_t elc_can_read_card_slot(int adc_pin) {
 
 #if ELC_CAN_HAVE_TWAI
 
+// The patched TWAI HAL on the classic ESP32 (esp32_twai_hal_v1_fix.c); not linked on other chips.
+extern "C" uint32_t elc_twai_stray_tx_intr(void) __attribute__((weak));
+
 bool ElcCan::begin(int tx_pin, int rx_pin, uint8_t node, ElcCanNodeType type) {
   _node = node;
   _type = type;
@@ -166,6 +169,7 @@ void ElcCan::poll() {
     if (twai_get_status_info(&st) == ESP_OK) {
       _stats.tec = st.tx_error_counter;
       _stats.rec = st.rx_error_counter;
+      if (elc_twai_stray_tx_intr) _stats.stray_tx_intr = elc_twai_stray_tx_intr();
       if (st.state == TWAI_STATE_BUS_OFF && (!_recovering || now - _recover_ms >= kRecoverRetryMs)) {
         if (!_recovering) {
           _stats.bus_off++;

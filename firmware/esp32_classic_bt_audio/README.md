@@ -72,6 +72,7 @@ The sources are in [`arduino/sketches/esp32_audio_bridge`](../../arduino/sketche
 | `audio_dsp.{h,cpp}` | `Eq10`, `Resampler`, `Decimator`, `FrameRing`. No Arduino code; host-tested |
 | `chimes.{h,cpp}` | The alert chimes (sounds 2, 3, 4), synthesised. No Arduino code; host-tested |
 | `phone.{h,cpp}` | HFP client, pairing (numeric comparison, pairing window), the paired list in NVS |
+| `boot_log.{h,cpp}` | Why the card last restarted (reset reason, boot and unplanned-restart counts in NVS namespace `boots`, the previous run's uptime and lowest free internal heap in RTC memory): on Serial at boot, on `boot`, and once to the center as a LOG line; the saved event history of boots and link drops (`events`) |
 | `art_variants.{h,cpp}` | Smaller copies of the cover for CAN: a small JPEG and a 48×48 4-bit grey image (JPEGDEC + JPEGENC) |
 
 Here:
@@ -116,7 +117,35 @@ existed), namespace `phones` (the paired list, beside Bluedroid's own bond store
 Serial console (115200; `help`): `phone`, `pair [on|off]`, `confirm yes|no`, `answer`, `end`, `mute [on|off]`,
 `vol 0-15`, `connect <n>`, `disconnect`, `forget <n>`, `redial`, `voice [on|off]`, `waiting 0|1|2`,
 `route car|phone`, `play`, `next`, `prev`, `chime 2|3|4 [repeat]`, `chime stop`, `audio` (the engine and the sink),
+`boot` (why the card last restarted), `events [clear]` (the saved history of restarts and link drops),
 `source bt|radio|off|next`.
+
+**Restarts.** At boot the card prints a line such as `boot 12: brownout (supply dipped); unplanned 3 of 12; last run
+0:41:07, min heap 18432 B`, and sends it once to the center screen as a LOG line (a warning when the restart was
+unplanned: a brownout, a crash or a watchdog). The center prints it on its serial console as `[log 0x14 Audio card]
+...`. A drop of the phone with no such line was a Bluetooth link loss, not a restart. The previous run's uptime and
+heap come from RTC memory, which a power-up (and possibly a brownout) clears: then the line says `last run not kept`.
+
+**Link drops.** Every time the Bluetooth link to a phone goes down, the card also sends a LOG warning to the center,
+such as `link down 0x08 link timeout (signal lost); heap 41200, min 18432 B; up 0:41:07, 0s ago; Rob's iPhone`: the
+HCI reason (0x08 the signal was lost, 0x13 the phone ended it, 0x16 the card ended it), the internal heap free now and
+at its lowest since boot, and how long the link had been up. It waits until the center is heard; a drop that comes
+while one is waiting adds `+earlier drops` to that line. Read together with the boot line: a drop with no boot line
+after it was the link, not a restart; a low `min` points at memory.
+
+**Event history.** Every boot and every link drop is also saved in NVS (namespace `boots`, the last 20), so a run in
+the slot or in the car can be read afterwards with nothing else listening: power off, pull the card, plug in its USB
+and type `events`. A run of identical boots with nothing between them is one entry (`x3 (boots 10-12)`), so a
+brownout loop does not push the drops out. Example:
+
+```
+events, oldest first (3 kept, up to 20; `events clear` forgets them):
+  boot 14: power-up; last run not kept
+  boot 14, up 0:41:07: link down 0x08 link timeout (signal lost); link was up 0:40:59; heap 14724 free, 10436 lowest
+  boot 15: UNPLANNED brownout (supply dipped); last run 0:52:10, min heap 10436 B
+```
+
+Opening the USB serial port resets the card; that adds a `power-up` boot to the history, after the ones being read.
 
 ## How it talks to the rest of the system
 
