@@ -109,6 +109,19 @@ static void test_net_codecs() {
   CHECK(n == 21 + 11);  // op, version, type, product, fw, uid, generation, produces, consumes, flags + name
   ElcNetAnnounce d;
   CHECK(elc_net_decode_announce(b, n, d));
+  CHECK(d.build == 0);
+  // the build time rides behind the name's NUL: a receiver from before it still reads the name
+  a.build = 1797170706;
+  uint8_t nb[64];
+  const size_t bn = elc_net_encode_announce(a, nb, sizeof(nb));
+  ElcNetAnnounce bd;
+  CHECK(bn == n + 5 && !std::memcmp(nb, b, n) && nb[n] == 0);
+  CHECK(elc_net_decode_announce(nb, bn, bd) && bd.build == 1797170706 && !std::strcmp(bd.name, "Radio (sim)"));
+  char old_name[25];
+  ElcChReader old(nb + 21, bn - 21);
+  old.rest_text(old_name, sizeof(old_name));
+  CHECK(!std::strcmp(old_name, "Radio (sim)"));
+  a.build = 0;
   CHECK(d.type == 9 && d.product == 9 && d.uid == 0x5D0A0009 && d.generation == 2 && d.slot() == 2);
   CHECK(d.produces == a.produces && d.consumes == a.consumes && std::strcmp(d.name, "Radio (sim)") == 0);
   CHECK(!elc_net_decode_announce(b, 10, d));
@@ -488,7 +501,22 @@ static void test_accessory_refresh() {
   CHECK(n == 5);
 }
 
+static void test_build_text() {
+  char b[32];
+  elc_build_text(1797171224u, 1, -300, b, sizeof(b));
+  CHECK(!strcmp(b, "Dec 13, 9:13 AM"));
+  elc_build_text(1797171224u, 1, 0, b, sizeof(b));
+  CHECK(!strcmp(b, "Dec 13, 2:13 PM"));
+  elc_build_text(1835395200u, 1, 0, b, sizeof(b));  // 2028-02-29 00:00
+  CHECK(!strcmp(b, "Feb 29, 12:00 AM"));
+  elc_build_text(1830297600u, 1, -60, b, sizeof(b));  // into the year before: 2028-01-01 00:00 UTC
+  CHECK(!strcmp(b, "Dec 31, 11:00 PM"));
+  elc_build_text(0, 3, -300, b, sizeof(b));
+  CHECK(!strcmp(b, "Firmware 3"));
+}
+
 int main() {
+  test_build_text();
   test_crc_and_frames();
   test_reassembly();
   test_net_codecs();

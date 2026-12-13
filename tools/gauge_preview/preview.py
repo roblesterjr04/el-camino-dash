@@ -10,6 +10,8 @@ phone = the call card over the face, as `phone demo` on the consoles (incoming, 
 modifiers with +, e.g. active+muted+onphone); menu = the menu open on a page over the face (0 home, 2 … 6 phone),
 optionally with knob keys after a colon, separated by ; (r<n> rotate, p press, b back), e.g. 6:r2;p.
 
+BADGE=1 in the environment adds the TEST DATA badge.
+
     python3 tools/gauge_preview/preview.py phone.png 0,1,0,0,idle,6 2,1,0,0,pair,6 1,1,0,0,discover,6
 """
 import os

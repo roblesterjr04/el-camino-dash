@@ -151,7 +151,7 @@ Per env: `TSPS_WAVESHARE_3C4`, `TSPS_USE_JD9365`, `TSPS_PANEL_1024X600`, `TSPS_D
 | Namespace | Key | What |
 | --- | --- | --- |
 | `display` | `role` | bench position override (absent = the strap decides) |
-| `center` | `tz` | POSIX time zone (default `GMT0`) |
+| `center` | `tz` | POSIX time zone (default `GMT0`): Menu → Time zone, the console's Display page, or the `tz` command |
 | `center` | `view`, `ctheme` | center view, theme |
 | `center` | `iface`, `media`, `mshown` | interface screen, media screen, media shown on the media screen |
 | `center` | `rlayout` | right screen's Classic layout (1 = fuel + lamps) |

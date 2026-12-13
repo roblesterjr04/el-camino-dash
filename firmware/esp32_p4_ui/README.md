@@ -43,7 +43,7 @@ config), GFX Library for Arduino (`^1.6.0`; the app pins 1.6.5), [`elc_can`](../
 | `include/elc_fonts.h`, `src/fonts/*.c` | The generated LVGL fonts; sources, sizes and licences in [`src/fonts/README.md`](src/fonts/README.md) |
 | `include/FreeSansBold10pt7b.h`, `include/FreeSansBold12pt7b.h` | Adafruit-GFX-format bitmap fonts used by the center's older full-screen pages (`center_ui.cpp`) |
 | `include/ui_theme.h`, `src/ui_theme.cpp` | Colours and fonts of the overlays (menu, call card) per theme |
-| `include/ui_menu.h`, `src/ui_menu.cpp` | The cluster menu: the home wheel and the Brightness, Theme, Screens, Service, Phone and Accessories pages; touch and knob input; `ui_menu_describe()` for the console's texts; the hold-progress ring. Backed by a `UiMenuHost` |
+| `include/ui_menu.h`, `src/ui_menu.cpp` | The cluster menu: the home wheel and the Brightness, Theme, Screens, Time zone, Service, Phone and Accessories pages; touch and knob input; `ui_menu_describe()` for the console's texts; the hold-progress ring. Backed by a `UiMenuHost` |
 | `include/p4_touch.h`, `src/p4_touch.cpp` | Touch: GT911 at `0x5D` or `0x14`, or CST816 at `0x15`, auto-detected on SDA 7 / SCL 8; a lift counts after 40 ms |
 | `include/p4_round_mask.h`, `src/p4_round_mask.cpp` | Blacks out the corners of a square RGB565 buffer (the center's legacy pages) |
 | `include/gauge_link.h`, `src/gauge_link.cpp` | `gauge_fill_sensors()`: `GaugeData` from a `SensorLink` (speed from wheel RPM, the tank size from the sensor card's page) |
@@ -137,8 +137,8 @@ through `UiMenuHost` so the center and the side screens can each back it.
 
 ## Known issues
 
-- `include/menu_can.h` documents `menu open <page 0..6>`; `menu_can.cpp` accepts any page below `kUiMenuPages` (8),
-  so 7 (Accessories) works too.
+- `include/menu_can.h` documents `menu open <page 0..6>`; `menu_can.cpp` accepts any page below `kUiMenuPages` (9),
+  so 7 (Accessories) and 8 (Time zone) work too.
 - `include/cluster_peer.h` still names `0x214` as part of the center status; `0x214` is reserved and nothing sends it.
 - [`src/fonts/README.md`](src/fonts/README.md) says the icon code points are in `center_menu.cpp`; they are used in
   `src/ui_menu.cpp`, `src/phone_can.cpp` and the Classic and Modern faces.

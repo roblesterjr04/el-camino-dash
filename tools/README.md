@@ -10,6 +10,7 @@ Everything here runs on a Mac or Linux computer; nothing here is flashed to a bo
 | [`chan_sim.py`](#chan_simpy) | Bench & simulation | Channel-protocol framing and the base class every simulated card shares |
 | [`radio_sim.py`](#radio_simpy) | Bench & simulation | Simulated AM/FM radio card (used by `can_relay.py`) |
 | [`screenshot.py`](#screenshotpy) | Bench & simulation | Saves what a round display shows as a PNG, over its USB console |
+| [`can_test.py`](#can_testpy) | Bench & service | Sends made-up sensor readings (or any CAN frame) to the cluster through a board's USB port |
 | [`fw_update.py`](#fw_updatepy) | Bench & service | Sends an `.elcfw` firmware file over CAN to every board of its build (or one node), from a USB-CAN adapter or a board's USB link |
 | [`gauge_preview/`](gauge_preview/) | Previews | Renders the gauge faces, call card and menu on the host with the firmware's own code |
 | [`console_preview/`](console_preview/) | Previews | Renders the console OLED's screens on the host with the console firmware's own code |
@@ -51,6 +52,20 @@ python3 tools/fw_update.py --can socketcan:can0 --list
 python3 tools/fw_update.py --can socketcan:can0 display-waveshare4c.elcfw   # the left and right screens
 python3 tools/fw_update.py --usb /dev/cu.usbmodem1101 --dest 0x13 console.elcfw
 python3 tools/fw_update.py --test
+```
+
+### can_test.py
+
+Made-up sensor readings on the real bus, through one board's USB port (needs `pyserial`). Every screen shows them
+over the real sensors with a TEST DATA badge until it stops
+([how](../docs/protocols/can_bus.md#test-sensor-data)). It can also send any raw frame, once or repeating. The
+console's web page has the same readings on its Test tab.
+
+```bash
+python3 tools/can_test.py overheat                    # an example; `list` shows them all
+python3 tools/can_test.py speed=45 rpm=2400 oil=4     # held until Ctrl-C
+python3 tools/can_test.py                             # type commands while it runs
+python3 tools/can_test.py --test                      # self-test, no hardware
 ```
 
 ### can_relay.py

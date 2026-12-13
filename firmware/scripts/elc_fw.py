@@ -2,6 +2,8 @@
 
 As a PlatformIO script (extra_scripts = pre:../scripts/elc_fw.py):
   - defines ELC_FW_VARIANT as the environment's name, so the firmware knows which build it is, and
+  - each time the firmware is linked, puts the time in it (elc_build_time, elc_chan.h), which the board sends in its
+    ANNOUNCE: that is the version the console's web page shows. No code changed = no new link = the same version, and
   - after firmware.bin is linked, writes <env>.elcfw next to it: a 64-byte header (product, build, size, CRC-32, build
     time, git commit) followed by firmware.bin. That file is what the console's update page and tools/fw_update.py take.
   The product number comes from `custom_elc_product` in the environment (platformio.ini).
@@ -12,6 +14,7 @@ From the command line (the same file, by hand):
 """
 
 import argparse
+import re
 import struct
 import subprocess
 import sys
@@ -125,6 +128,24 @@ if env is not None:
         except Exception:  # noqa: BLE001 - option not set
             return default
 
+    _stamp = os.path.join(env.subst("$BUILD_DIR"), "elc_build_time")
+
+    def _write_stamp(source, target, env):  # noqa: ARG001 - SCons signature
+        os.makedirs(os.path.dirname(_stamp), exist_ok=True)
+        with open(_stamp + ".c", "w") as f:
+            f.write("#include <stdint.h>\nextern const uint32_t elc_build_time;\n"
+                    "const uint32_t elc_build_time = %uu;\n" % int(time.time()))
+        return env.Execute(env.VerboseAction('$CC $CFLAGS $CCFLAGS -c -o "%s.o" "%s.c"' % (_stamp, _stamp),
+                                             "Stamping the build time"))
+
+    def _build_time():
+        with open(_stamp + ".c") as f:
+            return int(re.search(r"= (\d+)u;", f.read()).group(1))
+
+    # Straight to the linker, so it wins over elc_chan.cpp's weak 0, and SCons does not rebuild for its sake.
+    env.Append(LINKFLAGS=[_stamp + ".o"])
+    env.AddPreAction("$BUILD_DIR/${PROGNAME}.elf", _write_stamp)
+
     def _fw_version():
         for d in env.get("CPPDEFINES", []):
             if isinstance(d, (list, tuple)) and d and d[0] == "ELC_CAN_FW_VERSION":
@@ -140,7 +161,7 @@ if env is not None:
         if not bin_path.endswith(".bin"):
             bin_path = env.subst("$BUILD_DIR/${PROGNAME}.bin")
         image = open(bin_path, "rb").read()
-        data = make_header(image, product, _pioenv, _fw_version(), commit=git_commit(env.subst("$PROJECT_DIR"))) + image
+        data = make_header(image, product, _pioenv, _fw_version(), _build_time(), commit=git_commit(env.subst("$PROJECT_DIR"))) + image
         out = os.path.join(env.subst("$BUILD_DIR"), _pioenv + ".elcfw")
         open(out, "wb").write(data)
         print("elc_fw: %s\n        %s" % (out, describe(parse_header(data))))

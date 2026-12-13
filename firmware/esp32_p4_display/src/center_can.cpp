@@ -50,6 +50,11 @@ static void on_frame(const ElcCanFrame &f, void *) {
     if (f.id == ELC_CAN_ID_SENSOR_ECON && s_sensors.complete()) center_sensor_from_bus(s_sensors.value());
     return;
   }
+  static ElcCanSensorDecoder s_test(ELC_CAN_SENSOR_TEST_OFFSET);
+  if (s_test.feed(f)) {
+    if (f.id == ELC_CAN_ID_SENSOR_ECON + ELC_CAN_SENSOR_TEST_OFFSET && s_test.complete()) center_sensor_test(s_test.value());
+    return;
+  }
   if (center_gps_can_frame(f)) {  // the GPS card: clock and position
     return;
   }

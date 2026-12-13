@@ -158,7 +158,7 @@ uint8_t ElcFwTarget::finishing() {
 void ElcFwTarget::aborted(uint8_t result) {
   if (_flash_open) _flash->abort();
   _flash_open = false;
-  if (!_why[0]) _why = result == ELC_BULK_ABORTED ? "aborted" : "stopped";
+  if (!_why[0]) _why = result == ELC_BULK_ABORTED ? "the file stopped arriving" : "stopped by the sender";
   _phase = Phase::Failed;
 }
 

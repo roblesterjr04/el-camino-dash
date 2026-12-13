@@ -84,6 +84,10 @@ void h_service_row(int row, char *b, size_t n, int *level) {
       *level = au ? 0 : 1;
       break;
     }
+    case 7:
+      snprintf(b, n, "This screen");
+      *level = 0;
+      break;
     default: {
       // The other screens: CAN heartbeat in the car, I2C ACK on a bench without transceivers.
       const bool left = row == 5;
@@ -121,6 +125,8 @@ UiMenuHost make_host() {
   h.service_row = h_service_row;
   h.demo = h_demo;
   h.set_demo = center_set_demo;
+  h.time = center_ui_time;
+  h.set_time_zone = center_ui_set_time_zone;
   h.open_center_page = center_menu_open_center_page;
   return h;
 }

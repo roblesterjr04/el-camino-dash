@@ -106,6 +106,10 @@ void phone_a2dp_connection(esp_a2d_connection_state_t state, const uint8_t *bda)
  */
 bool phone_command(uint8_t cmd, uint8_t arg, uint8_t list_serial, bool check_serial);
 
+/** Loop task: true drops the phone and takes none until false, which brings the last one back. A firmware update needs
+ *  the internal RAM the links use (~15 KB). */
+void phone_hold(bool on);
+
 void phone_get(PhoneState *out);
 /** Bumps on every change a listener should hear about at once. */
 uint32_t phone_changes();

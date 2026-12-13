@@ -18,19 +18,47 @@ test/host/run_tests.sh                           # UI state machine tests on the
 | `src/console_input.cpp` | The knobs: a 1 kHz ADC task (below), click on release, hold at 650 ms |
 | `src/console_pins.h` | Pins and input build flags |
 | `src/main.cpp` | CAN (`elc_can`), the loop and the serial console |
-| `src/fw_portal.{h,cpp}` | Firmware updates: the Wi-Fi hotspot and upload page, the console's own update, the screens' files sent over CAN |
+| `src/fw_portal.{h,cpp}` | Firmware updates: the Wi-Fi hotspot and upload page, the console's own update, the screens' and the audio card's files sent over CAN |
+| `src/web_page.h` | The web page itself: Diagnostics, Settings, Test, Firmware |
+| `src/sensor_test.{h,cpp}` | The Test tab's made-up sensor readings, as CAN frames. No Arduino code |
+| `src/console_web.{h,cpp}` | What its Diagnostics and Settings show and change, as JSON. No Arduino code |
 
 ## Firmware updates
 
 **Menu → Service → Firmware update** opens a Wi-Fi hotspot, `ElCamino-XXXX`, with a
 password made up each time and shown on the OLED. On a phone or laptop, join it, open http://192.168.4.1 and upload
 `.elcfw` files one at a time. The console writes its own file into its spare app slot and restarts. It sends a
-screen's file over CAN to every screen of that build, which shows its progress and restarts. The OLED shows the
+screen's file over CAN to every screen of that build, which shows its progress and restarts, and the audio card's file to the audio card. The OLED shows the
 progress and then each screen's result. Back on the right ring, or a hold on either knob, closes the hotspot (not while
-a file is still going or a phone or laptop is joined). It also closes after 10 minutes with nothing uploaded. With no CAN bus (the
+a file is still going or a phone or laptop is joined). It also closes after 10 minutes without a request: the page asks every 2 s while it is in front on the phone, so it stays open then. With no CAN bus (the
 OLED says WAITING FOR CAN), a hold on the right knob opens the same hotspot. The console
 takes its own update over CAN too, from `tools/fw_update.py`. A new image is kept after 20 s; a reset before that brings
 the old one back. Steps and safeguards: [the top README](../../README.md#firmware-updates-without-usb).
+
+### Diagnostics, Settings and Test on the same page
+
+The page opens on **Diagnostics**: active warnings (the ones the boards publish on ALERT; the console's own when the
+center publishes none), every board on the bus with when its firmware was built (cards that do not say show their firmware number) and how long it has been up or silent, CAN
+counters, sensor readings, GPS and clock, audio, and the console's last restart and memory. It refreshes every 2 s.
+
+**Settings** has everything on the OLED menu's Display page, time zone included, and the audio card's equaliser. A
+change goes out the same way as one made with the knobs, so the center (or the audio card) saves it and all the screens
+follow. Settings the center keeps are greyed while it is not heard. Both stop while a file uploads.
+
+**Test** sends made-up sensor readings: pick an example (overheating, low oil pressure, every gauge sweeping ...) or move
+the sliders, then Start. Every screen shows them over the real sensors with a TEST DATA badge
+([how](../../docs/protocols/can_bus.md#test-sensor-data)). It stops on Stop, when the page has not been in front for
+30 s, when a file uploads or when the hotspot closes, and does not start while the car moves. From a computer:
+`tools/can_test.py`.
+
+| Request | What |
+| --- | --- |
+| `GET /diag`, `GET /settings`, `GET /test` | JSON for the sections |
+| `POST /set` (`id`, `v`) | one change, by its id in `/settings` (`theme`, `zone`, `eq`, `eq0`..`eq9` ...) or `/test` with `t.` in front (`t.on`, `t.scene`, `t.speed` ...); 400 and the reason when refused |
+| `GET /status`, `POST /update` | the firmware upload |
+
+To work on the page without a console: `python3 tools/console_preview/web.py`, then http://localhost:8064 (the
+firmware's own `console_web.cpp` with a simulated car).
 
 ## Controls
 
@@ -107,9 +135,9 @@ Custom curve while another preset plays). The values are the audio card's own it
 | Phone | the connected phone, Pair new phone / Stop pairing, voice assistant, redial, the paired phones (Connect or Disconnect, Forget with a confirmation) |
 | Sound | the audio card's page (its preset shows on the row): chime volume, fader, balance, and the **Equalizer** |
 | Accessories | every accessory's page from the UI channel (the audio card, GPS, the gateway…) |
-| Display | center view, theme, brightness, dim with lights, menu screen, media screen, right layout, OLED contrast (the grey levels: Auto follows the cluster brightness, Bright, Night), OLED drive (the panel current, 10-100 % of the SSD1322's maximum in 5s, default 60 %: up for daylight behind a smoked cover, at the cost of panel life). All live, undone with Undo |
+| Display | center view, theme, brightness, dim with lights, menu screen, media screen, right layout, time zone (by name, with its daylight saving rule; sent on OK), OLED contrast (the grey levels: Auto follows the cluster brightness, Bright, Night), OLED drive (the panel current, 10-100 % of the SSD1322's maximum in 5s, default 60 %: up for daylight behind a smoked cover, at the cost of panel life). All but the time zone live, undone with Undo |
 | Trip | Trip A, and resetting it |
-| Service | the center, the sensors, the audio bridge, the audio card and its source, the radio, the channel nodes |
+| Service | the center, the sensors, the audio bridge, the audio card and its source, the radio, the channel nodes, Firmware update, and every board's firmware version (when it was built) |
 
 ## The knobs
 

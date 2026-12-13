@@ -1,6 +1,7 @@
 #include "elc_can.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #if defined(ARDUINO_ARCH_ESP32)
@@ -12,6 +13,9 @@
 #define ELC_CAN_HAVE_TWAI 1
 #include <driver/gpio.h>
 #include <driver/twai.h>
+#if defined(BOARD_HAS_PSRAM)
+#include <esp_heap_caps.h>
+#endif
 #else
 #define ELC_CAN_HAVE_TWAI 0
 #endif
@@ -70,6 +74,12 @@ bool ElcCan::begin(int tx_pin, int rx_pin, uint8_t node, ElcCanNodeType type) {
   if (tx_pin < 0 || rx_pin < 0) {
     return false;
   }
+  if (!_q) {
+#if defined(BOARD_HAS_PSRAM)
+    _q = (ElcCanFrame *)heap_caps_calloc(kSoftTxLen, sizeof(ElcCanFrame), MALLOC_CAP_SPIRAM);  // internal RAM is short
+#endif
+    if (!_q) _q = (ElcCanFrame *)calloc(kSoftTxLen, sizeof(ElcCanFrame));
+  }
   twai_general_config_t g = TWAI_GENERAL_CONFIG_DEFAULT((gpio_num_t)tx_pin, (gpio_num_t)rx_pin, TWAI_MODE_NORMAL);
   g.tx_queue_len = kTxQueueLen;
   g.rx_queue_len = 128;  // album art streams at ~1250 frames/s: room for a slow loop pass
@@ -97,11 +107,12 @@ static bool twai_put(const ElcCanFrame &f, bool others_heard) {
   twai_message_t m = {};
   m.identifier = f.id;
   m.data_length_code = f.len > 8 ? 8 : f.len;
-  // Single shot (elc_can.h), except BULK data and, while another node is heard, the channel protocol: the controller
+  // Single shot (elc_can.h), except BULK data and, while another node is heard, the channel protocol and the heartbeat
+  // (the lowest priority on the bus, so the first to lose arbitration, and only one a second): the controller
   // retries those until they are acknowledged. A single-shot frame that loses arbitration is gone, and one lost frame
   // loses its whole transfer (a menu item, a firmware offer). Alone on the bus nobody acknowledges: no retries then.
   // (elc_ch_base() is 0 for the raw channels, BULK data and audio streams.)
-  const bool retry = (f.id & ~0x1F) == ELC_CH_BULK_DATA || (others_heard && elc_ch_base(f.id));
+  const bool retry = (f.id & ~0x1F) == ELC_CH_BULK_DATA || (others_heard && (elc_ch_base(f.id) || (f.id & ~0x1F) == ELC_CAN_ID_HEARTBEAT_BASE));
   m.ss = retry ? 0 : 1;
   memcpy(m.data, f.data, m.data_length_code);
   return twai_transmit(&m, 0) == ESP_OK;
@@ -124,7 +135,7 @@ bool ElcCan::bus_send(const ElcCanFrame &f, bool may_wait) {
   drain();
   // Straight to the driver only when nothing waits ahead of it: frames leave in the order they were sent
   if (!_qn && twai_put(f, othersHeard())) return true;
-  if (!may_wait || _qn >= kSoftTxLen) return false;
+  if (!may_wait || !_q || _qn >= kSoftTxLen) return false;
   _q[(_qh + _qn) % kSoftTxLen] = f;
   _qn++;
   return true;

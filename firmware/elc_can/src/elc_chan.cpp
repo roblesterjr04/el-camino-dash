@@ -206,10 +206,29 @@ size_t ElcChReader::field(char *out, size_t cap) {
 
 // ---- NET
 
+// elc_fw.py links an object with the real number over this one.
+extern const uint32_t elc_build_time __attribute__((weak)) = 0;
+
+void elc_build_text(uint32_t build, uint16_t fw, int offset_min, char *out, size_t n) {
+  if (!build) {
+    snprintf(out, n, "Firmware %u", (unsigned)fw);
+    return;
+  }
+  static const char *const kMon[12] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+  const uint32_t t = build + (uint32_t)((int32_t)offset_min * 60), m = t / 60u % 1440u, h = m / 60u;
+  // the date of a day number (civil_from_days, for years after 1970)
+  const uint32_t z = t / 86400u + 719468u, doe = z % 146097u;
+  const uint32_t yoe = (doe - doe / 1460u + doe / 36524u - doe / 146096u) / 365u;
+  const uint32_t doy = doe - (365u * yoe + yoe / 4u - yoe / 100u), mp = (5u * doy + 2u) / 153u;
+  snprintf(out, n, "%s %u, %u:%02u %s", kMon[(mp + 2u) % 12u], (unsigned)(doy - (153u * mp + 2u) / 5u + 1u),
+           (unsigned)(h % 12u ? h % 12u : 12u), (unsigned)(m % 60u), h < 12u ? "AM" : "PM");
+}
+
 size_t elc_net_encode_announce(const ElcNetAnnounce &a, uint8_t *out, size_t cap) {
   ElcChWriter w;
   w.u8(ELC_NET_ANNOUNCE).u8(a.version).u8(a.type).u16(a.product).u16(a.fw).u32(a.uid).u8(a.generation)
       .u32(a.produces).u32(a.consumes).u8(a.flags).text(a.name, 24);
+  if (a.build) w.u8(0).u32(a.build);  // older receivers read the name up to the NUL
   if (!w.ok() || w.size() > cap) return 0;
   memcpy(out, w.data(), w.size());
   return w.size();
@@ -228,7 +247,8 @@ bool elc_net_decode_announce(const uint8_t *p, size_t n, ElcNetAnnounce &out) {
   out.consumes = r.u32();
   out.flags = r.u8();
   if (!r.ok()) return false;
-  r.rest_text(out.name, sizeof(out.name));
+  r.field(out.name, sizeof(out.name));
+  out.build = r.left() >= 4 ? r.u32() : 0;
   return true;
 }
 
@@ -255,6 +275,9 @@ bool elc_net_decode_rail(const uint8_t *p, size_t n, ElcNetRail &out) {
 void ElcChannels::begin(uint8_t node, const ElcNetAnnounce &me, SendFn send, void *send_ctx) {
   _node = node & 0x1F;
   _me = me;
+  // Read through a volatile pointer: the compiler sees the weak 0 above and would use it here, whatever is linked over it.
+  const uint32_t *const volatile built = &elc_build_time;
+  if (!_me.build) _me.build = *built;
   _me.produces |= elc_ch_bit(ELC_CH_NET);
   _me.consumes |= elc_ch_bit(ELC_CH_NET);
   _send = send;

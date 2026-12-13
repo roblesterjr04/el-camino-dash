@@ -6,8 +6,9 @@
 //   - the console's own file is written to its spare app slot, and the console restarts into it;
 //   - a screen's file goes out over CAN as a BULK firmware WRITE (elc_fw.h) to every screen of that build at once (the
 //     4" build reaches the left and right screens together), and each restarts into it when its copy checks out.
-// The hotspot exists only while this page is open on the console: it closes on Back and after 10 minutes with nothing
-// uploaded. This is the one time the cluster uses Wi-Fi.
+// The same page (web_page.h) has Diagnostics and Settings (console_web.h).
+// The hotspot exists only while this page is open on the console: it closes on Back and after 10 minutes without a
+// request (a page left in front on the phone keeps asking, so it stays open). This is the one time the cluster uses Wi-Fi.
 
 #include <stddef.h>
 #include <stdint.h>
@@ -16,10 +17,15 @@
 
 class ElcCan;
 class ElcChannels;
+class ConsoleWeb;
+struct ConsoleWebBoard;
 
 struct FwPortalConfig {
   ElcCan *can = nullptr;
   ElcChannels *chan = nullptr;
+  /** The page's Diagnostics and Settings, and what the board fills in for them. */
+  ConsoleWeb *web = nullptr;
+  void (*board)(ConsoleWebBoard &b) = nullptr;
   /** Draws the OLED while a long upload keeps the loop busy (the portal calls it about 10 times a second). */
   void (*redraw)(uint32_t now_ms) = nullptr;
 };

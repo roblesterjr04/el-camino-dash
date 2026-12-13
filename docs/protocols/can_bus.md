@@ -81,8 +81,10 @@ spare cable port):
 
 - Frames are sent **single-shot** (no hardware retransmit). Every message repeats, so a lost frame is replaced by the
   next one, and a node with no transceiver (bench) or alone on the bus does not keep retransmitting.
-  Two exceptions, retried by the controller: BULK data, and the channel protocol's transfer frames while another node was
-  heard in the last 1.5 s (one lost frame loses the whole transfer, and transfers do not repeat by themselves).
+  Exceptions, retried by the controller: BULK data, and, while another node was heard in the last 1.5 s, the channel
+  protocol's transfer frames (one lost frame loses the whole transfer, and transfers do not repeat by themselves) and
+  heartbeats (the lowest priority, so the first to lose arbitration). The sensor cards retry every frame that loses
+  arbitration: rev A up to 4 times, rev B (STM32) for up to 20 ms.
 - An ESP32 node may send a **burst** of up to about 200 frames at once, such as its whole settings page: what does not
   fit in the controller driver's 16-frame queue waits in a software queue (192 frames) and follows in order. At
   500 kbit/s 100 frames take at least 25 ms. A receiver must empty its own queue (128 frames) within that kind of time.
@@ -101,6 +103,7 @@ All multi-byte fields are little-endian.
 | `0x102` | center | 20 Hz | ambient ADC u16, flags u8, fault word u16, sequence u8 (6 bytes) |
 | `0x103` | center | 20 Hz | odometer tenths u32 (`0xFFFFFFFF` unknown), distance to empty tenths u32 |
 | `0x104` | center | 20 Hz | instant MPG ×10 u16, trip MPG ×10 u16, bit0 = has fuel economy (5 bytes) |
+| `0x108`–`0x10C` | console, or `tools/can_test.py` | 10 Hz while testing | test sensor data: the layouts of `0x100`–`0x104` (see *Test sensor data*) |
 | `0x210` | center | on change + every 5 s | cluster state: theme u8 (0 Classic, 1 Fallout, 2 Modern), center sub-view u8, interface screen u8, media screen u8, brightness % u8 (10–100), flags u8 (see below) |
 | `0x211` | a display / console | on demand | album art request: slot u8, art id u8, first chunk u16, variant u8 (see below) |
 | `0x212` | a display / console | on demand | setting request: setting u8, value u8, from node u8 (see below) |
@@ -108,15 +111,28 @@ All multi-byte fields are little-endian.
 | `0x214` | — | — | reserved (was the Wi-Fi network name); nothing sends it |
 | `0x215` | console (or any node) | on demand | phone command to an audio bridge: slot u8, command u8, arg u8, from node u8, list serial u8 (see *Phone*) |
 | `0x216` | any node | on input | menu input for the interface screen: event u8 (1 rotate, 2 press, 3 back, 4 open a page), value s8, from node u8. The screens act on it; the console has its own menu and does not send it |
-| `0x217` | interface screen | on change + 1 s while open | menu state: open u8, screen u8, page u8 (0 home, 2 brightness, 3 theme, 4 screens, 5 service, 6 phone, 7 accessories; 1 reserved, was Wi-Fi, and ignored), opened by u8 (0 touch, 1 console), text serial u8 |
+| `0x217` | interface screen | on change + 1 s while open | menu state: open u8, screen u8, page u8 (0 home, 2 brightness, 3 theme, 4 screens, 5 service, 6 phone, 7 accessories, 8 time zone; 1 reserved, was Wi-Fi, and ignored), opened by u8 (0 touch, 1 console), text serial u8 |
 | `0x218` / `0x219` | interface screen | with `0x217` | menu texts for a node that drives the menu with `0x216`: the focused item or page / its value or state, 5 frames of `[serial << 4 \| chunk]` + 7 bytes each |
-| `0x220` | center | 1 Hz | time: UTC s u32, local offset min s16, flags u8 (bit0 valid, bit1 GPS fix, bit2 reserved, was network time), reserved u8 (was the `0x221` serial, sent as 0) |
+| `0x220` | center | 1 Hz | time: UTC s u32, local offset min s16, flags u8 (bit0 valid, bit1 GPS fix, bit2 reserved, was network time), time zone u8 (as setting 12; 0 = another zone, or an older center) |
 | `0x221` | — | — | reserved (was the street name); nothing sends it |
 | `0x222`–`0x226` | GPS card (node from its slot) | 5 Hz / 1 Hz | position, motion, quality, time (sent on the PPS edge), status: layouts in [`gps_card.md`](../hardware/gps_card.md#can-messages) |
 | `0x400 + 0x40·slot + msg` | accessory (slot = node − `0x10`) | accessory-specific | see below |
 | `0x700 + node` | every node | 1 Hz | node type u8, firmware version u16, uptime s u32, flags u8 (bit0 = speaks the channel protocol, `can_channels.md`: set by the round screens, the console and the sensor card; 0 on the audio bridge) |
 
 Sensor fields have the same meaning as in `sensor_uart.md`. `0x100`–`0x104` are for the three screens; other nodes read the converted readings on the SENSOR channel (`can_channels.md`). Node types: 0 display, 1 audio bridge, 2 console.
+
+### Test sensor data
+
+Made-up readings for trying the gauges and warnings, sent by the console's web page (Test tab) or by
+`tools/can_test.py` through a board's USB port. They have IDs of their own, 8 above the real ones, because the center
+goes on sending `0x100`–`0x104` and two nodes must never send the same ID.
+
+- A screen that has all five shows them instead of its sensor UART, the demo drive and `0x100`–`0x104`, with a
+  **TEST DATA** badge. It drops them once none came for 1 s.
+- The center also passes them on as `0x100`–`0x104` and on the SENSOR channel, and its warnings work on them, so the
+  console and the accessories show the same.
+- The odometer is sent as unknown (`0xFFFFFFFF`): the screens keep the real one.
+- Send from one place at a time. With a test speed above zero the screens refuse firmware updates, as when driving.
 
 ### Cluster settings
 
@@ -151,6 +167,7 @@ when nothing changed, so the asker sees the outcome). Settings:
 | 9 | reserved (was: join the saved Wi-Fi network); ignored | — |
 | 10 | action: open a center-only page on the center | 2 sensor log, 3 GPS data, 4 phone (1 reserved, was Wi-Fi; ignored) |
 | 11 | right screen layout (Classic) | 0 four gauges, 1 fuel + lamps; the right screen follows `0x210` bit2 |
+| 12 | time zone | 1 Eastern, 2 Central, 3 Mountain, 4 Arizona, 5 Pacific, 6 Alaska, 7 Hawaii, 8 Atlantic, 9 UTC (`elc_time_zones.h`); the center saves its daylight saving rule and answers with `0x220` |
 
 `0x213` flags: bit0 reserved (was Wi-Fi connected), bit1 GPS fix, bit2 NMEA arriving, bit3 audio bridge heard,
 bit4 demo on, bit5 and bit6 reserved (were saved Wi-Fi network, joining), bit7 in reverse (the center shows the rear

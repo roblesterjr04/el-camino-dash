@@ -27,6 +27,7 @@ recompiled when their source is newer; the C++ sources on every run.
 | --- | --- |
 | `build.sh` | Compiles the font objects and the console sources into `build/render` |
 | `render.cpp` | The scenarios: the CAN frames and knob input fed to `ConsoleUi`, then one frame written as a PGM |
+| `web.py` | The console's web page (Diagnostics, Settings, Test) on http://localhost:8064 with a simulated car; needs no `build.sh` |
 | `preview.py` | Runs the renderer for each scenario, lights the frames amber, and tiles them with their names |
 
 ## Usage

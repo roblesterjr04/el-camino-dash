@@ -153,7 +153,7 @@ Ideas for cards nobody has built yet: transmission or oil temperature, wideband 
 - **More.** GPS time and location with a POSIX time zone, a reversing camera on the center screen (TVP5150 decoder),
   per-screen touch menus, settings kept in NVS and on SD. The cluster never uses Wi-Fi, apart from the console's
   firmware-update hotspot, which you open by hand while the car is parked.
-- **Firmware updates without USB.** New firmware for the screens and the console goes in from a phone or a laptop
+- **Firmware updates without USB.** New firmware for the screens, the console and the audio card goes in from a phone or a laptop
   with every board still in the dash: see [Firmware updates without USB](#firmware-updates-without-usb).
 
 ## System overview: the El Camino reference build
@@ -382,7 +382,7 @@ Each firmware README has the details (programmers, environments, console command
 
 ## Firmware updates without USB
 
-Once the cluster is in the dash, the boards' USB ports cannot be reached. The screens and the console take new
+Once the cluster is in the dash, the boards' USB ports cannot be reached. The screens, the console and the audio card take new
 firmware over the CAN bus instead, and nothing has to come out. Flash each board over USB once with firmware that has
 this feature; after that, every update can go in this way.
 
@@ -412,8 +412,11 @@ sequenceDiagram
 | Left and right screens (4") | `cd firmware/esp32_p4_display && pio run -e display-waveshare4c` | `.pio/build/display-waveshare4c/display-waveshare4c.elcfw` |
 | Center screen (3.4") | `cd firmware/esp32_p4_display && pio run -e display-waveshare3c4` | `.pio/build/display-waveshare3c4/display-waveshare3c4.elcfw` |
 | Console/radio | `cd firmware/esp32s3_console && pio run` | `.pio/build/console/console.elcfw` |
+| Audio card | `cd firmware/esp32_classic_bt_audio && pio run -e audiocarrier` | `.pio/build/audiocarrier/audiocarrier.elcfw` |
 
-`python3 firmware/scripts/elc_fw.py show <file>` prints what a file is for.
+`python3 firmware/scripts/elc_fw.py show <file>` prints what a file is for and when it was built. That time is the
+firmware's version: the console's web page shows it for the file you pick, and for each board under Diagnostics, so you
+can see whether an update took.
 
 **2a. From a phone or laptop, over the console's Wi-Fi (the everyday way).** Park the car with the ignition on, then
 choose **Menu → Service → Firmware update → OK** on the console. It opens a Wi-Fi hotspot named `ElCamino-XXXX`
@@ -423,10 +426,16 @@ time:
 - `console.elcfw` updates the console. It restarts into the new firmware, which closes the page.
 - `display-waveshare4c.elcfw` updates the left and right screens together. `display-waveshare3c4.elcfw` updates the
   center screen.
+- `audiocarrier.elcfw` updates the audio card. It drops the phone while the file arrives and
+  takes it back after the restart.
 
 Each screen being updated shows its progress, then restarts. The page lists each screen's result. The hotspot closes
-when you press Back on the console, or after 10 minutes with nothing uploaded. It is the only time
+when you press Back on the console, or after 10 minutes with the page not in use. It is the only time
 the cluster uses Wi-Fi.
+
+The same page also has **Diagnostics** (warnings, boards, CAN, sensors, GPS) and **Settings** (display settings, time
+zone, equaliser) and **Test** (made-up sensor readings for trying the gauges and warnings): see
+[the console's README](firmware/esp32s3_console/README.md#diagnostics-settings-and-test-on-the-same-page).
 
 **2b. From a laptop on the CAN bus (the bench, or recovery).** Connect a USB-CAN adapter to the main board's CAN tap
 (J16), or to any point on the bus. On the bench, a board on USB can act as the gateway instead:
@@ -445,7 +454,7 @@ python3 tools/fw_update.py --usb /dev/cu.usbmodem1101 --dest 0x13 console.elcfw 
   and been checked.
 - A new image starts **on trial**. If it crashes or resets in its first 20 s, the board goes back to the old firmware
   by itself. Turning the ignition off in those 20 s also counts as a failure, so wait for the gauges to come back.
-- The center refuses an update while the reversing camera shows.
+- The center refuses an update while the reversing camera shows, and the audio card during a phone call.
 
 How it works on the wire, for a card that wants to take updates too: [the firmware profile](docs/protocols/can_channels.md#the-firmware-profile-kind-2).
 
@@ -455,8 +464,8 @@ The logic that does not touch hardware is tested on the host with sanitizers. No
 
 ```bash
 firmware/elc_can/test/host/run_tests.sh               # CAN frame codecs, channels, alerts, BULK and firmware updates
-firmware/esp32_p4_common/test/host/run_tests.sh       # sensor UART parser (currently fails to compile: missing elc_can include path)
-firmware/esp32s3_console/test/host/run_tests.sh       # console UI state machine
+firmware/esp32_p4_common/test/host/run_tests.sh       # sensor UART parser, test sensor data
+firmware/esp32s3_console/test/host/run_tests.sh       # console UI state machine, web page data
 firmware/esp32_classic_bt_audio/test/host/run_tests.sh  # chimes, DSP, audio sink
 firmware/sensor_card/test/host/run_tests.sh           # sensor card rev A logic
 firmware/sensor_card_stm32/test/host/run_tests.sh     # sensor card rev B (rev A suite plus its own)

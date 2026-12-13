@@ -318,6 +318,7 @@ void center_ui_apply_setting(const ElcCanSettingRequest &r) {
     case ELC_CAN_SET_RIGHT_LAYOUT:
       if (r.value <= 1) center_ui_set_right_layout2(r.value == 1);
       break;
+    case ELC_CAN_SET_TIME_ZONE: center_ui_set_time_zone(r.value); break;
     default: break;
   }
   center_ui_sync_cluster_bus();  // answer every request, so the asker sees the outcome even when nothing changed
@@ -665,8 +666,9 @@ void center_ui_draw_fullscreen(Arduino_GFX *gfx) {
 }
 
 /** UTC from the system clock (GPS sets it) and the local offset from the active TZ. */
-static void send_time() {
+static ElcCanTime time_now() {
   ElcCanTime t;
+  t.zone = center_time_zone();
   uint64_t ms = 0;
   if (center_wall_epoch_ms(&ms)) {
     const time_t now = (time_t)(ms / 1000u);
@@ -683,7 +685,14 @@ static void send_time() {
     t.offset_min = (int16_t)(day * 1440 + (lt.tm_hour - gt.tm_hour) * 60 + (lt.tm_min - gt.tm_min));
     t.flags = (uint8_t)(ELC_CAN_TIME_VALID | (center_gps_have_position_fix() ? ELC_CAN_TIME_GPS : 0));
   }
-  center_can_send_time(t);
+  return t;
+}
+
+ElcCanTime center_ui_time() { return time_now(); }
+
+void center_ui_set_time_zone(uint8_t zone) {
+  center_time_set_zone(zone);
+  center_can_send_time(time_now());  // at once: the asker and the other screens show it
 }
 
 void center_ui_loop() {
@@ -712,7 +721,7 @@ void center_ui_loop() {
   static uint32_t s_time_ms = 500;
   if (now - s_time_ms >= 1000u) {
     s_time_ms = now;
-    send_time();
+    center_can_send_time(time_now());
   }
   /* Rolling 2 s window: reset even when log is closed so the next open shows a fresh rate. */
   if (now - s_last_sensor_stats_ms >= 2000u) {

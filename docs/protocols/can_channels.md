@@ -185,7 +185,7 @@ Discovery. Every node that speaks the protocol implements this channel.
 
 | Op | Name | Payload after the opcode |
 | --- | --- | --- |
-| `0x01` | ANNOUNCE | protocol version u8 (1), node type u8, product u16, firmware version u16, unique ID u32 (from the MAC), description generation u8, produces u32, consumes u32, flags u8, name (≤ 24 bytes) |
+| `0x01` | ANNOUNCE | protocol version u8 (1), node type u8, product u16, firmware version u16, unique ID u32 (from the MAC), description generation u8, produces u32, consumes u32, flags u8, name (≤ 24 bytes); optional: NUL, build time u32 (UTC s) |
 | `0x81` | QUERY | dest u8, what u8: bit0 ANNOUNCE, bit1 sensor descriptions, bit2 alert descriptions, bit3 UI item descriptions |
 | `0x82` | IDENTIFY | dest u8, seconds u8: blink an LED / beep so a person can find the board (0 = stop) |
 | `0x83` | RESTART | dest u8, magic u8 `0x5A` (from the center or a service tool only) |
@@ -206,6 +206,9 @@ Discovery. Every node that speaks the protocol implements this channel.
 - **ANNOUNCE flags**: bit0 the node's settings are at factory defaults (never changed, or just reset). The center
   uses it to restore a backup (see [Settings backup](#settings-backup)). Bits 1–3: the slot the node sits in on a
   rev 2 board (1–6, read from the slot ID pin), 0 = not in a slot (cable port, rev 1 carrier, a screen).
+- **Build time** tells two builds apart: `elc_fw.py` puts the time of the link in the image (`elc_build_time`) and the
+  same number in the `.elcfw` header. A board built without the script (the sensor, GPS and radio cards) leaves it out;
+  the firmware version u16 is 1 everywhere so far.
 - The unique ID also catches two carriers set to the same node number: the center sees two ANNOUNCEs with one node
   number and different unique IDs, and raises an alert.
 - Node types extend the heartbeat's: 0 display, 1 audio bridge, 2 console, 3 sensor node, 4 input device, 5 audio
@@ -600,7 +603,8 @@ bytes 3–7 = 5 bytes of the object (chunk n = bytes 5n…5n+4). Up to 10 MB per
   the asker's tag; for a WRITE the writer puts it at the end of the WRITE and the receiver echoes it in INFO.
 - **WRITE to everyone** (dest `0x00`) is a multicast: every node that takes the object answers INFO, and one data
   frame feeds every receiver at that chunk. The writer waits 600 ms for INFOs, then serves the lowest chunk any
-  receiver has credit for, so the slowest is served first. Nodes that take no such object stay quiet; a node the object
+  receiver still needs, so the slowest is served first. While that one has no credit the writer waits: going on for the
+  others would send all of it a second time. Nodes that take no such object stay quiet; a node the object
   is meant for that cannot take it (another build of the same product, busy, not now) answers INFO refused, so the
   writer can say why. A unicast WRITE is answered either way. A WRITE with no INFO is sent again after 1 s, three
   times in all.
@@ -627,7 +631,8 @@ bytes 3–7 = 5 bytes of the object (chunk n = bytes 5n…5n+4). Up to 10 MB per
 
 ### The firmware profile (kind 2)
 
-Updating a board's firmware without its USB port: the screens, the console, and any ESP32 card that adds the target.
+Updating a board's firmware without its USB port: the screens, the console, the audio card, and any
+other ESP32 card that adds the target.
 In `firmware/elc_can`: `elc_fw` (the file header, `ElcFwTarget`), `elc_fw_esp32` (the OTA slot and rollback). Who
 sends it: the console's Wi-Fi update page (`firmware/esp32s3_console/src/fw_portal.cpp`), or a laptop as the service
 tool (`tools/fw_update.py`). The steps for a person are in the [README](../../README.md#firmware-updates-without-usb).
@@ -644,7 +649,7 @@ tool (`tools/fw_update.py`). The steps for a person are in the [README](../../RE
   | 10–11 | flags u16 (0) |
   | 12–15 | image size u32 |
   | 16–19 | image CRC-32 u32 |
-  | 20–23 | build time u32 (UTC s) |
+  | 20–23 | build time u32 (UTC s), the one the image itself sends in ANNOUNCE |
   | 24–55 | build: the PlatformIO environment, NUL-padded (`display-waveshare4c`, `display-waveshare3c4`, `console`) |
   | 56–59 | git commit u32 (first 8 hex digits, 0 = unknown) |
   | 60–63 | CRC-32 of bytes 0–59 |
@@ -655,7 +660,7 @@ tool (`tools/fw_update.py`). The steps for a person are in the [README](../../RE
   "another build" and stays as it is.
 - **The receiver checks the header before anything touches flash**: magic, header CRC, the product and build are its
   own, and size and CRC match the WRITE. Any mismatch ends the transfer (END 4). Then the image goes to the spare OTA
-  slot: staged in PSRAM first on boards that have room (the P4 screens), so flash is written only after the CRC
+  slot: staged in PSRAM first on boards that have room (the P4 screens, the audio card), so flash is written only after the CRC
   matched; written as it arrives on boards that do not (the console). The ESP-IDF image check (SHA-256) runs before the
   slot is made the boot image. A failure at any point leaves the running firmware as it was.
 - **Restart and rollback.** END ok, then the node restarts into the new image 1.5 s later. The image boots "on trial"
@@ -663,7 +668,7 @@ tool (`tools/fw_update.py`). The steps for a person are in the [README](../../RE
   (the screens: with CAN up). A reset before that, from a crash, the watchdog or the ignition, boots the old image
   again. So a bad image cannot leave a board you cannot reach.
 - **Only while parked.** A screen refuses (INFO why 5) while the sensors say the car moves or, on the center, while
-  the reversing camera shows; the console's page will not start then and closes if the car moves. While an image
+  the reversing camera shows, and the audio card during a phone call; the console's page will not start then and closes if the car moves. While an image
   arrives a screen shows its progress over everything instead of the gauges.
 - **Pace**: one data frame per 0.4 ms (about 12 KB/s, a little over half the bus), since nothing else of any size runs
   while the car is parked. A 4 MB screen image takes about six minutes; the two 4" screens take it in the same six.

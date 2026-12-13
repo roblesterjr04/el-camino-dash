@@ -24,6 +24,15 @@ ENV=audiocarrier ./flash.sh --upload-port /dev/cu.usbserial-…   # the audio ca
 test/host/run_tests.sh                                          # chimes, DSP and sink tests on the Mac
 ```
 
+## Updates over CAN
+
+`audiocarrier` and `esp32wrover` have two app slots (`default_8MB.csv`) and take updates over CAN: upload
+`.pio/build/audiocarrier/audiocarrier.elcfw` on the console's update page, or send it with `tools/fw_update.py`
+([the top README](../../README.md#firmware-updates-without-usb)). A card last flashed with the older one-slot layout
+needs one more flash over USB first; its settings and paired phones stay. The card refuses an update during a call,
+drops the phone while one arrives (writing it needs the RAM the links use) and takes it back afterwards, and keeps the new image after 20 s with CAN up. `fw` on the serial console shows
+the slots. `esp32dev` (4 MB flash) has one slot and updates over USB only.
+
 ## Status
 
 - Host tests pass for the chimes, the DSP (equaliser, resampler, decimator, ring, fader) and the sink (sources,

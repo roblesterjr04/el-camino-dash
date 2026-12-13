@@ -101,7 +101,7 @@ void accessory_can_transfer(const ElcChTransfer &t, uint32_t now_ms) {
     ElcNetAnnounce a;
     AccNode *n = find(t.src);
     if (!n || !elc_net_decode_announce(t.data, t.len, a)) return;
-    const uint32_t ident = mix(mix(mix(mix(2166136261u, a.type), a.product), a.fw), a.uid);
+    const uint32_t ident = mix(mix(mix(mix(mix(2166136261u, a.type), a.product), a.fw), a.uid), a.build);
     if (a.generation != n->generation || ident != n->ident) {
       // its descriptions changed, or it is another board or firmware at this node: forget them (removed items go)
       n->generation = a.generation;
@@ -128,7 +128,7 @@ void accessory_can_transfer(const ElcChTransfer &t, uint32_t now_ms) {
     if (s_ch && s_ch->nodeInfo(t.src).announced) {
       const ElcNetAnnounce &a = s_ch->nodeInfo(t.src).a;
       n->generation = a.generation;
-      n->ident = mix(mix(mix(mix(2166136261u, a.type), a.product), a.fw), a.uid);
+      n->ident = mix(mix(mix(mix(mix(2166136261u, a.type), a.product), a.fw), a.uid), a.build);
     }
     AccItem *it = item_of(n, d.item, true);
     if (!it) return;

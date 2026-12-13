@@ -1,5 +1,5 @@
-// Only builds that opt in get the updater: firmware/scripts/elc_fw.py defines ELC_FW_VARIANT (the screens, the console).
-// Other ESP32 boards that link this library (the audio card: one app slot, no room for an update) get the stubs below,
+// Only builds that opt in get the updater: firmware/scripts/elc_fw.py defines ELC_FW_VARIANT (the screens, the console,
+// the audio card). Other ESP32 builds that link this library (the 4 MB WROOM audio bridge: one app slot) get the stubs below,
 // and their image does not change.
 #if defined(ARDUINO_ARCH_ESP32) && defined(ELC_FW_VARIANT)
 #define ELC_FW_ENABLED 1
@@ -15,6 +15,7 @@
 #include <Update.h>
 #include <esp_heap_caps.h>
 #include <esp_ota_ops.h>
+#include <time.h>
 #include <esp_partition.h>
 #include <stdio.h>
 #include <string.h>
@@ -159,6 +160,15 @@ void ElcFwFlashEsp32::abort() {
 
 // ---- the board's target ----
 
+/** "2026-12-13 14:04 UTC", as `elc_fw.py show` prints it for the file. */
+static const char *build_text() {
+  static char s[24];
+  const time_t t = (time_t)elc_build_time;
+  struct tm u;
+  if (!t || !gmtime_r(&t, &u) || !strftime(s, sizeof(s), "%Y-%m-%d %H:%M UTC", &u)) return "time not recorded";
+  return s;
+}
+
 void elc_fw_esp32_begin(ElcChannels *ch, uint16_t product, uint16_t fw_version) {
   if (s_begun || !ch) return;
   s_begun = true;
@@ -167,7 +177,7 @@ void elc_fw_esp32_begin(ElcChannels *ch, uint16_t product, uint16_t fw_version) 
   const esp_partition_t *run = esp_ota_get_running_partition();
   esp_ota_img_states_t st = ESP_OTA_IMG_UNDEFINED;
   if (run) esp_ota_get_state_partition(run, &st);
-  Serial.printf("fw: build %s v%u on %s (%s), update slot %lu KB\n", ELC_FW_VARIANT, (unsigned)fw_version,
+  Serial.printf("fw: build %s v%u, built %s, on %s (%s), update slot %lu KB\n", ELC_FW_VARIANT, (unsigned)fw_version, build_text(),
                 run ? run->label : "?", state_name(st), (unsigned long)(s_flash.capacity() / 1024));
   const esp_partition_t *other = esp_ota_get_next_update_partition(nullptr);
   esp_ota_img_states_t ost = ESP_OTA_IMG_UNDEFINED;
@@ -232,7 +242,7 @@ bool elc_fw_esp32_command(const char *line, char *reply, size_t n) {
   esp_ota_img_states_t rs = ESP_OTA_IMG_UNDEFINED, ns = ESP_OTA_IMG_UNDEFINED;
   if (run) esp_ota_get_state_partition(run, &rs);
   if (next) esp_ota_get_state_partition(next, &ns);
-  snprintf(reply, n, "%s\nfw: running %s (%s), next %s (%s), %lu KB; PSRAM free block %lu KB", a, run ? run->label : "?",
+  snprintf(reply, n, "%s\nfw: built %s, running %s (%s), next %s (%s), %lu KB; PSRAM free block %lu KB", a, build_text(), run ? run->label : "?",
            state_name(rs), next ? next->label : "?", state_name(ns), (unsigned long)(s_flash.capacity() / 1024),
            (unsigned long)(heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM) / 1024));
   return true;

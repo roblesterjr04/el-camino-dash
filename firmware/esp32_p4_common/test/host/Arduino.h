@@ -6,8 +6,14 @@
 #include <deque>
 #include <vector>
 
+static const uint32_t SERIAL_8N1 = 0;
+extern uint32_t g_millis;
+inline uint32_t millis() { return g_millis; }
+
 class HardwareSerial {
  public:
+  void setRxBufferSize(size_t) {}
+  void begin(unsigned long, uint32_t, int, int) {}
   int available() { return (int)rx.size(); }
   int read() {
     if (rx.empty()) {

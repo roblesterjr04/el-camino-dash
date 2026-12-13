@@ -7,8 +7,8 @@
 // frame is replaced by the next one; and with no transceiver fitted (bench) or nobody else on the
 // bus, the controller does not sit retransmitting an unacknowledged frame forever. The exception is
 // BULK data (0x340 + node), which the controller retries: it is sent only to receivers that asked
-// for it (elc_bulk.h), so someone is there to acknowledge it, and the channel protocol's frames (elc_chan.h) while
-// another node is heard on the bus: they do not repeat, and one lost frame loses its whole transfer.
+// for it (elc_bulk.h), so someone is there to acknowledge it, and the channel protocol's frames (elc_chan.h) and
+// the heartbeat while another node is heard on the bus: transfers do not repeat, and one lost frame loses its whole transfer.
 //
 // The driver's transmit queue holds 16 frames. A frame that does not fit waits in a software queue (kSoftTxLen) and goes
 // out, in order, from later send() and poll() calls: a burst such as a card's whole settings page (the audio card's is
@@ -96,7 +96,7 @@ class ElcCan {
   bool othersHeard() const;
 
   static const uint16_t kSoftTxLen = 192;
-  ElcCanFrame _q[kSoftTxLen];
+  ElcCanFrame *_q = nullptr;  // kSoftTxLen frames, from begin(): in PSRAM when the board has it (loop task only)
   uint16_t _qh = 0, _qn = 0;  // the software queue: head and count
   bool _bus_heard = false;    // a frame came in from the bus (not the USB link), at _bus_rx_ms
   bool _bus_gone = false;     // it was heard, then went quiet

@@ -51,6 +51,7 @@
 #if __has_include(<elc_can.h>)
 #include <elc_can.h>
 #include <elc_chan_msg.h>
+#include <elc_fw_esp32.h>
 #define AUDIO_BRIDGE_CAN 1
 #else
 #define AUDIO_BRIDGE_CAN 0
@@ -834,6 +835,15 @@ static void can_begin() {
   s_chan.onTransfer(can_on_transfer, nullptr);
   s_chan.onNetCommand(can_on_net_command, nullptr);
   s_chan.onDescribe(can_on_describe, nullptr);
+  // Firmware updates over CAN (README, Firmware updates without USB): not during a call, since the card restarts.
+  elc_fw_esp32_begin(&s_chan, me.product, ELC_CAN_FW_VERSION);
+  elc_fw_esp32_set_allowed(
+      [](void *) {
+        PhoneState st;
+        phone_get(&st);
+        return st.call == kCallIdle;
+      },
+      nullptr);
 
   // The sink's settings: the saved ones, else the defaults (with the volumes the bridge kept before it was a sink).
   SinkSettings st;
@@ -1014,6 +1024,14 @@ static void can_publish_phone() {
 }
 #endif
 
+#if AUDIO_BRIDGE_CAN
+/** A firmware image is arriving or being written: album art waits, so the loop keeps up with the bus. */
+static bool fw_updating() {
+  const ElcFwTarget *t = elc_fw_esp32_target();
+  return t && t->active();
+}
+#endif
+
 static const uint8_t kChimeBenchNode = 0x1F;  // `chime` plays as a service tool (as tools/cards_sim.py does)
 
 /** Bench console: phone commands and status without the console board (`help`). */
@@ -1029,6 +1047,15 @@ static void serial_poll() {
     }
     line[n] = '\0';
     n = 0;
+#if AUDIO_BRIDGE_CAN
+    {
+      char r[400];
+      if (elc_fw_esp32_command(line, r, sizeof(r))) {  // fw, fw good
+        Serial.println(r);
+        continue;
+      }
+    }
+#endif
     char word[16] = {0}, rest[16] = {0};
     if (sscanf(line, "%15s %15s", word, rest) < 1) continue;
     const int num = atoi(rest);
@@ -1128,7 +1155,7 @@ static void serial_poll() {
       Serial.println("Commands: phone | pair [on|off] | confirm yes|no | answer | end | mute [on|off] | vol 0-15 |");
       Serial.println("  connect <n> | disconnect | forget <n> | redial | voice [on|off] | waiting 0|1|2 | route car|phone |");
       Serial.println("  play | next | prev | chime 2|3|4 [repeat] | chime stop | audio | boot | events [clear] |");
-      Serial.println("  source bt|radio|off|next   (<n> = the index in `phone`)");
+      Serial.println("  source bt|radio|off|next | fw [good]   (<n> = the index in `phone`)");
       continue;
     }
     Serial.println(ok ? "ok" : "not done (no phone, no call, or a bad index)");
@@ -1251,12 +1278,17 @@ void loop() {
   // Drain CAN often (the bus carries ~100 sensor frames/s) and keep album art flowing; the rest runs
   // every 250 ms.
   s_can.poll();
+  elc_fw_esp32_poll(millis(), s_can.running());  // restarts into a new image; keeps one that runs well
+  {
+    const ElcFwTarget *t = elc_fw_esp32_target();
+    phone_hold(t && (t->active() || t->phase() == ElcFwTarget::Phase::Done));  // Done: it restarts in a moment
+  }
   s_sink.tick(millis());
   can_publish_phone();
   can_send_chimes_done();
   can_send_boot_log();
   can_send_link_log();
-  can_serve_art();
+  if (!fw_updating()) can_serve_art();
   static uint32_t s_phone_ms = 0;
   if (millis() - s_phone_ms >= 50u) {
     s_phone_ms = millis();
@@ -1290,7 +1322,7 @@ void loop() {
   s_was_streaming = streaming;
   cover_art_poll();
 #if AUDIO_BRIDGE_CAN
-  art_make_small();
+  if (!fw_updating()) art_make_small();  // the JPEG work would hold the loop
 #endif
 #if AUDIO_BRIDGE_SERIAL_METADATA
   serial_log_metadata_line();

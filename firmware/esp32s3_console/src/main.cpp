@@ -11,6 +11,7 @@
 #include <Preferences.h>
 #include <elc_can.h>
 #include <elc_fw_esp32.h>
+#include <esp_ota_ops.h>
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -18,6 +19,7 @@
 #include "console_input.h"
 #include "console_pins.h"
 #include "console_ui.h"
+#include "console_web.h"
 #include "fw_portal.h"
 #include "oled_gfx.h"
 #include "oled_ssd1322.h"
@@ -36,6 +38,7 @@ LV_FONT_DECLARE(con_cl_small);
 static ElcCan s_can;
 static ElcChannels s_chan;
 static ConsoleUi s_ui(ELC_CAN_NODE_CONSOLE);
+static ConsoleWeb s_web(s_ui, s_chan);
 static OledGfx s_gfx;
 static Preferences s_prefs;
 static char s_line[64];
@@ -50,6 +53,7 @@ static ElcCanClusterState s_demo_cl;
 static uint8_t s_demo_call = ELC_CAN_CALL_IDLE;
 static bool s_demo_muted = false;
 static uint32_t s_demo_call_ms = 0;
+static uint8_t s_demo_zone = 1;
 
 /** The demo center answers the console's own setting requests, like the real one. */
 static void demo_apply(const ElcCanFrame &f) {
@@ -65,6 +69,7 @@ static void demo_apply(const ElcCanFrame &f) {
       case ELC_CAN_SET_DIM_WITH_LIGHTS:
         s_demo_cl.flags = (uint8_t)(r.value ? (s_demo_cl.flags | ELC_CAN_CLUSTER_DIM_WITH_LIGHTS) : (s_demo_cl.flags & ~ELC_CAN_CLUSTER_DIM_WITH_LIGHTS));
         break;
+      case ELC_CAN_SET_TIME_ZONE: s_demo_zone = r.value; break;
       case ELC_CAN_SET_RIGHT_LAYOUT:
         s_demo_cl.flags = (uint8_t)(r.value ? (s_demo_cl.flags | ELC_CAN_CLUSTER_RIGHT_LAYOUT2) : (s_demo_cl.flags & ~ELC_CAN_CLUSTER_RIGHT_LAYOUT2));
         break;
@@ -117,6 +122,7 @@ static void demo_feed(uint32_t now) {
   for (auto &x : tc) s_ui.feed(x, now);
   ElcCanTime tm;
   tm.utc = 1790608980u + now / 1000;
+  tm.zone = s_demo_zone;
   tm.offset_min = -300;
   tm.flags = ELC_CAN_TIME_VALID | ELC_CAN_TIME_GPS;
   elc_can_encode_time(tm, f);
@@ -140,6 +146,7 @@ static void on_transfer(const ElcChTransfer &t, void *) {
   const uint32_t now = millis();
   accessory_can_transfer(t, now);
   s_ui.transfer(t, now);
+  s_web.transfer(t, now);
 }
 
 static void send_actions() {
@@ -209,6 +216,27 @@ static bool draw_update(uint32_t now) {
   }
   oled_flush(s_gfx, s_ui.level_scale(), s_ui.oled_drive());
   return true;
+}
+
+/** Why the last run ended: a brownout, a watchdog or a crash reads differently from a power-up or a planned restart. */
+static const char *reset_text() {
+  static const char *const kWhy[] = {"unknown", "power-up",       "external pin", "software restart", "crash (panic)",
+                                     "interrupt watchdog", "task watchdog", "other watchdog", "deep sleep", "brownout",
+                                     "SDIO", "USB", "JTAG", "eFuse", "power glitch", "CPU lockup"};
+  const unsigned why = (unsigned)esp_reset_reason();
+  return why < sizeof(kWhy) / sizeof(kWhy[0]) ? kWhy[why] : "?";
+}
+
+static const ElcCanNodeInfo *web_node(uint8_t n) { return &s_can.nodeInfo(n); }
+
+static void web_board(ConsoleWebBoard &b) {
+  b.can = s_can.stats();
+  b.node = web_node;
+  b.heap_free = ESP.getFreeHeap();
+  b.heap_low = ESP.getMinFreeHeap();
+  b.reset = reset_text();
+  const esp_partition_t *run = esp_ota_get_running_partition();
+  b.slot = run ? run->label : "?";
 }
 
 static void portal_redraw(uint32_t now) { draw_update(now); }
@@ -349,12 +377,7 @@ void setup() {
   const bool ok = s_can.begin(ELC_CAN_TX_PIN, ELC_CAN_RX_PIN, ELC_CAN_NODE_CONSOLE, ElcCanNodeType::Console);
   Serial.printf("console: node 0x%02X, CAN %s (TX=%d RX=%d). Type help.\n", ELC_CAN_NODE_CONSOLE, ok ? "up" : "off",
                 ELC_CAN_TX_PIN, ELC_CAN_RX_PIN);
-  // why the last run ended: a brownout, a watchdog or a crash reads differently from a power-up or a planned restart
-  static const char *const kWhy[] = {"unknown", "power-up",       "external pin", "software restart", "crash (panic)",
-                                     "interrupt watchdog", "task watchdog", "other watchdog", "deep sleep", "brownout",
-                                     "SDIO", "USB", "JTAG", "eFuse", "power glitch", "CPU lockup"};
-  const unsigned why = (unsigned)esp_reset_reason();
-  Serial.printf("console: last reset: %s\n", why < sizeof(kWhy) / sizeof(kWhy[0]) ? kWhy[why] : "?");
+  Serial.printf("console: last reset: %s\n", reset_text());
   // the channel protocol: announce (a console, product 0x0003), the audio card's sources, the accessory pages
   ElcNetAnnounce me;
   me.type = ELC_TYPE_CONSOLE;
@@ -375,6 +398,8 @@ void setup() {
   pc.can = &s_can;
   pc.chan = &s_chan;
   pc.redraw = portal_redraw;
+  pc.web = &s_web;
+  pc.board = web_board;
   fw_portal_begin(pc);
 }
 
@@ -423,6 +448,10 @@ void loop() {
   accessory_can_poll(now);
 
   if (s_demo) demo_feed(now);
+  ElcCanFrame test[ELC_CAN_SENSOR_FRAMES];  // the web page's Test tab
+  if (s_web.sensor_test().poll(now, test)) {
+    for (const ElcCanFrame &f : test) s_can.send(f);
+  }
   s_ui.tick(now);
   send_actions();
   save_persistent();

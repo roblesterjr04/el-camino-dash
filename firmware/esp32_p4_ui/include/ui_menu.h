@@ -3,6 +3,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include <elc_can_codec.h>
+
 /**
  * The cluster menu, drawn with LVGL above the gauge layer (see p4_screen.h). Any of the three round displays
  * can host it: the "interface screen" setting (owned by the center, sent on CAN 0x210) picks which one. The
@@ -11,7 +13,7 @@
  * requests to the center, state from 0x210 / 0x213).
  *
  * Home is a vertical wheel: the selected item sits in the middle, neighbours curve away along the rim.
- * Drag or tap to move, tap the middle item to open it. Pages: Brightness, Theme, Screens, Service, Phone,
+ * Drag or tap to move, tap the middle item to open it. Pages: Brightness, Theme, Screens, Time zone, Service, Phone,
  * Accessories (every accessory's own page from the UI channel: accessory_can.h).
  * The menu is rebuilt in the current theme's colours and fonts each time it opens.
  *
@@ -30,10 +32,11 @@ enum class UiMenuPage : uint8_t {
   Service,
   Phone,
   Accessories,
+  TimeZone,
 };
-static const uint8_t kUiMenuPages = 8;
+static const uint8_t kUiMenuPages = 9;
 /** Rows on the Service page (UiMenuHost::service_row). */
-static const int kUiServiceRows = 7;
+static const int kUiServiceRows = 8;
 
 /** Screens, as in the CAN settings (ELC_CAN_SCREEN_*). */
 enum : uint8_t { kUiScreenLeft = 0, kUiScreenCenter = 1, kUiScreenRight = 2 };
@@ -60,7 +63,12 @@ struct UiMenuHost {
   bool (*dim_with_lights)() = nullptr;
   void (*set_brightness)(uint8_t level, bool follow_lights, bool save) = nullptr;
 
-  // ---- Service rows: 0 Sensor link, 1 Odometer, 2 Faults, 3 GPS, 4 Audio bridge, 5 Left screen, 6 Right screen.
+  /** The clock as the center sends it (0x220): UTC, the local offset, the zone's number (elc_time_zones.h). */
+  ElcCanTime (*time)() = nullptr;
+  void (*set_time_zone)(uint8_t zone) = nullptr;  // 1..ELC_TIME_ZONE_COUNT
+
+  // ---- Service rows: 0 Sensor link, 1 Odometer, 2 Faults, 3 GPS, 4 Audio bridge, 5 Left screen, 6 Right screen,
+  // 7 Center screen. A board that is there (level 0, rows 4 and up) shows its firmware's build time instead of the value.
   // level: 0 ok, 1 warn, 2 bad.
   void (*service_row)(int row, char *value, size_t n, int *level) = nullptr;
   bool (*demo)() = nullptr;
@@ -77,7 +85,7 @@ void ui_menu_close();
 bool ui_menu_is_open();
 UiMenuPage ui_menu_page();
 
-/** Knob (console) navigation: turn moves the wheel, adjusts brightness or moves the Phone page's focus; press opens
+/** Knob (console) navigation: turn moves the wheel, adjusts brightness, changes the time zone or moves the Phone page's focus; press opens
  *  the menu / opens the wheel item / activates the Phone page's focused choice / goes home from other pages. */
 void ui_menu_rotate(int steps);
 void ui_menu_press();

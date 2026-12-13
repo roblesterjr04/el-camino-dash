@@ -35,12 +35,14 @@ struct ElcCanSensor {
 
 static const size_t ELC_CAN_SENSOR_FRAMES = 5;
 
-/** Fills out[0..4] (0x100..0x104). */
-void elc_can_encode_sensor(const ElcCanSensor &s, ElcCanFrame out[ELC_CAN_SENSOR_FRAMES]);
+/** Fills out[0..4] (0x100..0x104; test data with id_offset ELC_CAN_SENSOR_TEST_OFFSET). */
+void elc_can_encode_sensor(const ElcCanSensor &s, ElcCanFrame out[ELC_CAN_SENSOR_FRAMES], uint16_t id_offset = 0);
 
 /** Collects the five sensor frames. Fields update as frames arrive; complete() once each was seen. */
 class ElcCanSensorDecoder {
  public:
+  /** id_offset ELC_CAN_SENSOR_TEST_OFFSET: the test frames instead of the real ones. */
+  explicit ElcCanSensorDecoder(uint16_t id_offset = 0) : _offset(id_offset) {}
   /** True if the frame was a sensor frame. */
   bool feed(const ElcCanFrame &f);
   bool complete() const { return _seen == 0x1F; }
@@ -49,6 +51,7 @@ class ElcCanSensorDecoder {
 
  private:
   ElcCanSensor _v;
+  uint16_t _offset;
   uint8_t _seen = 0;
 };
 
@@ -83,6 +86,7 @@ enum ElcCanSetting : uint8_t {
   // 9 reserved (was Wi-Fi join saved)
   ELC_CAN_ACT_OPEN_CENTER_PAGE = 10, // action: open a center-only page there (2 sensor log, 3 GPS data, 4 phone; 1 reserved, was Wi-Fi)
   ELC_CAN_SET_RIGHT_LAYOUT = 11,     // 0 four gauges, 1 fuel + lamps (Classic only; 0x210 flag bit2)
+  ELC_CAN_SET_TIME_ZONE = 12,        // 1.. = ELC_TIME_ZONES[value - 1] (elc_time_zones.h); echoed in 0x220
 };
 struct ElcCanSettingRequest {
   uint8_t setting = 0;
@@ -219,6 +223,7 @@ enum ElcCanMenuPage : uint8_t {
   ELC_CAN_PAGE_SERVICE = 5,
   ELC_CAN_PAGE_PHONE = 6,
   ELC_CAN_PAGE_ACCESSORIES = 7,  // accessory pages from the UI channel (can_channels.md)
+  ELC_CAN_PAGE_TIME_ZONE = 8,
 };
 struct ElcCanMenuInput {
   uint8_t event = 0;
@@ -247,7 +252,8 @@ static const uint8_t ELC_CAN_TIME_GPS = 0x02;  // from a GPS fix
 struct ElcCanTime {
   uint32_t utc = 0;        // seconds since 1970
   int16_t offset_min = 0;  // local time = UTC + offset
-  uint8_t flags = 0;       // byte 7 is reserved (was the place text serial), sent as 0
+  uint8_t flags = 0;
+  uint8_t zone = 0;        // byte 7: 1.. = ELC_TIME_ZONES[zone - 1] (elc_time_zones.h), 0 another zone or not said
 };
 void elc_can_encode_time(const ElcCanTime &t, ElcCanFrame &out);
 bool elc_can_decode_time(const ElcCanFrame &f, ElcCanTime &out);

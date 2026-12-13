@@ -29,6 +29,9 @@ struct Node {
   Bus *bus = nullptr;
   uint8_t id = 0;
   ElcChannels ch;
+  uint32_t loop_ms = 1;  // the board's loop: frames wait in its queue in between
+  uint32_t next_ms = 0;
+  std::vector<ElcCanFrame> in;
 };
 
 struct Bus {
@@ -65,10 +68,16 @@ struct Bus {
       for (Node *n : nodes) {
         if (n->id == src) continue;
         if (drop && drop(f, n->id, drop_ctx)) continue;
-        n->ch.feed(f, now);
+        n->in.push_back(f);
       }
     }
-    for (Node *n : nodes) n->ch.poll(now);
+    for (Node *n : nodes) {
+      if (now < n->next_ms) continue;
+      n->next_ms = now + n->loop_ms;
+      for (const ElcCanFrame &f : n->in) n->ch.feed(f, now);
+      n->in.clear();
+      n->ch.poll(now);
+    }
   }
   void run(uint32_t ms) {
     for (uint32_t i = 0; i < ms; i++) tick();
@@ -321,6 +330,23 @@ static void test_loss() {
   CHECK(c2.writer.succeeded() && c2.fl.committed && c2.fr.committed && c2.fl.img == cl.fl.img);
 }
 
+static void test_out_of_step() {
+  std::printf("two screens whose loops run at different speeds: nothing is lost, so nothing is sent twice\n");
+  Cluster cl;
+  cl.left.loop_ms = 16;
+  cl.right.loop_ms = 29;
+  ElcFwHeader h;
+  const auto file = make_file(ELC_PRODUCT_DISPLAY, "display-waveshare4c", 60000, &h);
+  FileSource src;
+  src.file = &file;
+  CHECK(cl.writer.start(elc_fw_offer(h), FileSource::read, &src, cl.bus.now));
+  CHECK(cl.run_until_done(60000));
+  CHECK(cl.writer.succeeded() && cl.fl.committed && cl.fr.committed && cl.fl.img == cl.fr.img);
+  std::printf("  %u frames sent, %u resends, %u ms\n", (unsigned)cl.writer.framesSent(), (unsigned)cl.writer.resends(),
+              (unsigned)cl.bus.now);
+  CHECK(cl.writer.resends() == 0);
+}
+
 static void test_unicast_and_refusals() {
   std::printf("one node, bad CRC, wrong build in the header, not now, too big\n");
   {
@@ -498,6 +524,7 @@ int main() {
   test_codecs();
   test_multicast();
   test_loss();
+  test_out_of_step();
   test_unicast_and_refusals();
   test_streaming_and_slow_commit();
   test_busy();

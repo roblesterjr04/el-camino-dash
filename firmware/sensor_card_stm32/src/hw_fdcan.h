@@ -1,7 +1,8 @@
 #pragma once
 
-// FDCAN1 (PA11 RX / PA12 TX, AF3) in classic CAN mode at the bus rate (ELC_CAN_BITRATE_KBPS, 500), single-shot: a
-// frame is tried once, so a card alone on a bus never sits retransmitting (the elc_can rule). Frames queue in software
+// FDCAN1 (PA11 RX / PA12 TX, AF3) in classic CAN mode at the bus rate (ELC_CAN_BITRATE_KBPS, 500). A
+// frame that loses arbitration is tried again for up to 20 ms (docs/protocols/can_channels.md, Sending), and given up at
+// once when nobody else is heard, so a card alone on a bus never sits retransmitting. Frames queue in software
 // (kTx) in front of the 3-deep hardware FIFO and leave in order. Receive is by interrupt (through the core's
 // TIM16_FDCAN_IT0 handler) into a software ring, so a slow loop pass (a 512-byte FRAM write) loses nothing.
 #include <stdint.h>
@@ -12,6 +13,7 @@ struct FdCanStats {
   uint32_t tx_sent = 0;     // handed to the controller
   uint32_t tx_ok = 0;       // acknowledged on the bus (TX event FIFO)
   uint32_t tx_dropped = 0;  // the software queue was full
+  uint32_t tx_lost = 0;     // given up after kTryMs, or with nobody on the bus
   uint32_t rx = 0, rx_lost = 0, rx_over = 0, bus_off = 0;
 };
 
@@ -37,10 +39,12 @@ class FdCan {
   void onRx();
 
   static const uint8_t kTx = 24, kRx = 32;
+  static const uint32_t kTryMs = 20, kHeardMs = 1500;
 
  private:
   bool _up = false;
-  uint32_t _check_ms = 0, _off_ms = 0;
+  uint32_t _check_ms = 0, _off_ms = 0, _try_ms = 0, _rx_ms = 0, _rx_seen = 0;
+  bool _heard = false;
   uint8_t _err_state = 0, _lec = 0, _rec = 0, _tec = 0;
   ElcCanFrame _txq[kTx];
   uint8_t _tx_h = 0, _tx_n = 0;

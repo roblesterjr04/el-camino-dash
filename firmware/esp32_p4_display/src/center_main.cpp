@@ -18,6 +18,7 @@
 #include <elc_fw_esp32.h>
 #include <fw_overlay.h>
 #include <sensor_link.h>
+#include <test_badge.h>
 
 #include "center_audio_link.h"
 #include "center_camera.h"
@@ -62,6 +63,7 @@ void center_set_demo(bool on) { s_link.setDemo(on); }
 
 const SensorLink &center_sensor_link() { return s_link; }
 void center_sensor_from_bus(const ElcCanSensor &s) { s_link.feedBus(s); }
+void center_sensor_test(const ElcCanSensor &s) { s_link.feedTest(s); }
 
 void center_inject_touch(int16_t x, int16_t y, uint32_t hold_ms) { center_inject_drag(x, y, y, hold_ms); }
 
@@ -345,7 +347,8 @@ void center_loop() {
   }
   // Call card while this is the media screen; never over the reversing camera.
   phone_can_poll(center_ui_media_screen() == ELC_CAN_SCREEN_CENTER && !center_camera_showing(), now);
-  fw_overlay_poll(elc_fw_esp32_target(), now);  // over everything while an update arrives
+  const bool updating = fw_overlay_poll(elc_fw_esp32_target(), now);  // over everything while an update arrives
+  test_badge_poll(s_link.testing() && !updating && !center_camera_showing());
   p4_screen_note_app_us((uint32_t)(esp_timer_get_time() - draw_t0));
   p4_screen_frame();
   static bool s_first = true;

@@ -440,9 +440,13 @@ void disconnect_all() {
   if (s_sink && s_sink->is_connected()) s_sink->disconnect();
 }
 
+bool s_held = false;  // phone_hold()
+uint32_t s_held_ms = 0;
+
 bool pairing_window_open() { return s_pair_auto || s_pair_until_ms != 0; }
 
 void apply_scan_mode() {
+  if (s_held) return;
   const bool open = pairing_window_open();
   if (s_scan_applied && open == s_scan_open) return;
   s_scan_open = open;
@@ -661,6 +665,17 @@ void phone_loop() {
   portEXIT_CRITICAL(&s_mux);
   if (expire) esp_bt_gap_ssp_confirm_reply(cbda, false);
 
+  if (s_held) {  // again every second: the sink library makes the card connectable after a disconnect
+    if (now - s_held_ms >= 1000) {
+      s_held_ms = now;
+      s_target = false;
+      esp_bt_gap_set_scan_mode(ESP_BT_NON_CONNECTABLE, ESP_BT_NON_DISCOVERABLE);
+      esp_bd_addr_t cur;
+      if (connected_bda(cur)) disconnect_all();
+    }
+    return;
+  }
+
   // Media and calls come from the same phone: bring up whichever link the phone did not.
   bool a2dp, slc, hfp_idle, want_clcc;
   uint32_t a2dp_since, hfp_since;
@@ -810,6 +825,19 @@ bool phone_command(uint8_t cmd, uint8_t arg, uint8_t list_serial, bool check_ser
   changed();  // the bridge answers every command with a fresh status
   portEXIT_CRITICAL(&s_mux);
   return ok;
+}
+
+void phone_hold(bool on) {
+  if (on == s_held) return;
+  s_held = on;
+  Serial.printf("phones: %s\n", on ? "dropped while firmware arrives" : "back on");
+  if (on) {
+    s_held_ms = millis() - 1000;  // phone_loop() drops the phone on its next pass
+  } else {
+    s_scan_applied = false;
+    apply_scan_mode();
+    if (s_sink) s_sink->reconnect();
+  }
 }
 
 void phone_get(PhoneState *o) {

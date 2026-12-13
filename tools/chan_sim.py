@@ -275,7 +275,7 @@ class SimCard:
     def net(self, src: int, op: int, p: bytes, now: float) -> None:
         if op == NET_ANNOUNCE and len(p) >= 6:
             ntype, product = p[2], struct.unpack_from("<H", p, 3)[0]
-            name = p[21:].decode("utf-8", "replace") if len(p) > 21 else ""
+            name = p[21:].split(b"\0")[0].decode("utf-8", "replace") if len(p) > 21 else ""
             self.nodes[src] = (ntype, product, name)
             self.heard(src, ntype, product)
         elif op == NET_QUERY and len(p) >= 3:

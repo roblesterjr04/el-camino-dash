@@ -13,6 +13,11 @@ void center_time_begin(Preferences &prefs);
 // Apply prefs key "tz" (POSIX) to libc; default CENTER_TZ_DEFAULT.
 void center_time_reload_tz(Preferences &prefs);
 
+// The saved zone's number (ELC_TIME_ZONES, elc_time_zones.h): 1.., or 0 when it is another one.
+uint8_t center_time_zone();
+// Saves zone 1.. of that list; others are ignored.
+void center_time_set_zone(uint8_t zone);
+
 // Full POSIX string, e.g. "CST6CDT,M3.2.0,M11.1.0" (DST rules work offline).
 void center_time_set_tz_posix(Preferences &prefs, const char *posix);
 // Fixed offset, no DST: -6 = UTC−6.

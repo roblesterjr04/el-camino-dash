@@ -57,7 +57,7 @@ bool FdCan::begin() {
   s_h.Init.ClockDivider = FDCAN_CLOCK_DIV1;
   s_h.Init.FrameFormat = FDCAN_FRAME_CLASSIC;
   s_h.Init.Mode = FDCAN_MODE_NORMAL;
-  s_h.Init.AutoRetransmission = DISABLE;  // single-shot
+  s_h.Init.AutoRetransmission = ENABLE;  // until service() gives the frame up (kTryMs)
   s_h.Init.TransmitPause = DISABLE;
   s_h.Init.ProtocolException = DISABLE;
   // 64 MHz kernel clock / 8 = 8 MHz: 16 time quanta of 125 ns at 500 kbit/s (sync 1 + seg1 11 + seg2 4, sample at
@@ -140,7 +140,28 @@ void FdCan::service(uint32_t now) {
   }
   // acknowledged transmissions
   FDCAN_TxEventFifoTypeDef ev;
-  while (HAL_FDCAN_GetTxEvent(&s_h, &ev) == HAL_OK) _st.tx_ok++;
+  while (HAL_FDCAN_GetTxEvent(&s_h, &ev) == HAL_OK) {
+    _st.tx_ok++;
+    _try_ms = now;  // the next frame in the FIFO starts its own tries
+  }
+  // The controller tries a frame again after a lost arbitration or an error. Give up after kTryMs, or at once when
+  // nobody is on the bus to acknowledge it, so the card never sits retransmitting.
+  const uint32_t rx = _st.rx;
+  if (rx != _rx_seen) {
+    _rx_seen = rx;
+    _rx_ms = now;
+    _heard = true;
+  } else if (_heard && now - _rx_ms >= kHeardMs) {
+    _heard = false;
+  }
+  const uint32_t pending = s_h.Instance->TXBRP;
+  if (!pending) {
+    _try_ms = now;
+  } else if (now - _try_ms > (_heard ? kTryMs : 1u)) {
+    for (uint32_t b = pending; b; b &= b - 1) _st.tx_lost++;
+    HAL_FDCAN_AbortTxRequest(&s_h, pending);
+    _try_ms = now;
+  }
 
   FDCAN_ProtocolStatusTypeDef ps;
   if (HAL_FDCAN_GetProtocolStatus(&s_h, &ps) == HAL_OK) {

@@ -325,14 +325,17 @@ void ElcBulkWriter::poll(uint32_t now_ms) {
   if (_tokens_x10 > 160) _tokens_x10 = 160;
   uint8_t buf[ELC_BULK_CHUNK_BYTES];
   while (_tokens_x10 >= 10) {
-    // the lowest chunk anyone still has credit for: serves the slowest receiver first, and every receiver at that
-    // chunk takes the same frame
+    // the lowest chunk anyone still needs: serves the slowest receiver first, and every receiver at that chunk takes the
+    // same frame. With no credit there, wait for it: going on for the others would send all of that again to this one.
     uint32_t c = 0xFFFFFFFFu;
+    bool credit = false;
     for (int i = 0; i < _n; i++) {
       const Receiver &r = _rx[i];
-      if (r.state == RxState::Accepted && r.cursor < r.end && r.cursor < c) c = r.cursor;
+      if (r.state != RxState::Accepted || r.cursor >= _chunks || r.cursor > c) continue;
+      credit = r.cursor < r.end && (r.cursor < c || credit);
+      c = r.cursor;
     }
-    if (c == 0xFFFFFFFFu) break;
+    if (!credit) break;
     const uint32_t off = c * ELC_BULK_CHUNK_BYTES;
     const size_t want = _w.size - off < ELC_BULK_CHUNK_BYTES ? (size_t)(_w.size - off) : ELC_BULK_CHUNK_BYTES;
     if (_read(off, buf, want, _read_ctx) < want) break;  // a streaming source not there yet
@@ -345,7 +348,7 @@ void ElcBulkWriter::poll(uint32_t now_ms) {
     if (c + 1 > _high) _high = c + 1;
     for (int i = 0; i < _n; i++) {
       Receiver &r = _rx[i];
-      if (r.state == RxState::Accepted && r.cursor == c && r.cursor < r.end) r.cursor++;
+      if (r.state == RxState::Accepted && r.cursor == c) r.cursor++;
     }
   }
 }

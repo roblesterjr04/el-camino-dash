@@ -16,6 +16,11 @@ static const uint16_t ELC_CAN_ID_SENSOR_STATUS = 0x102;  // ambient u16, flags u
 static const uint16_t ELC_CAN_ID_SENSOR_ODO = 0x103;     // odometer tenths u32 (0xFFFFFFFF unknown), DTE tenths u32
 static const uint16_t ELC_CAN_ID_SENSOR_ECON = 0x104;    // MPG instant x10 u16, MPG trip x10 u16, flags u8
 
+// ---- test sensor data: the same five frames 8 higher (0x108..0x10C), from the console's Test page or
+// tools/can_test.py. The screens take these over the real sensor data and drop them when they stop. Their own IDs,
+// because the center keeps sending 0x100..0x104 and two nodes must never send the same ID. ----
+static const uint16_t ELC_CAN_SENSOR_TEST_OFFSET = 0x08;
+
 // ---- cluster state, sent by the center on change and every 5 s ----
 // theme u8, center sub-view u8, interface screen u8, media screen u8, brightness % u8, flags u8
 static const uint16_t ELC_CAN_ID_CLUSTER_STATE = 0x210;

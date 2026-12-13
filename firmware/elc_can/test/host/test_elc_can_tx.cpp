@@ -216,11 +216,13 @@ static void test_retry() {
   hear(can);
   can.send(frame(0x321, 1));
   can.send(frame(0x220, 0));  // periodic: single shot always
+  can.send(frame(0x715, 0));  // a heartbeat: retried
   can.send(frame(ELC_CH_AUDIO_STREAM + 1, 0));
   bus(99);
   CHECK(s_wire.size() >= 4 && in_order(sent(0x321), 2));
   for (const auto &m : s_wire) {
-    CHECK(m.ss == ((m.identifier == 0x321 && m.data[0] == 1) ? 0u : 1u));
+    if (m.identifier == 0x714) continue;  // our own heartbeat from poll()
+    CHECK(m.ss == (((m.identifier == 0x321 && m.data[0] == 1) || m.identifier == 0x715) ? 0u : 1u));
   }
   hear(can);
   for (int i = 0; i < 60; i++) can.send(frame(0x321, (uint16_t)i));

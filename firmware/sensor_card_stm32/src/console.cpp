@@ -258,10 +258,10 @@ void cmd_can() {
   static const char *const states[3] = {"active", "passive", "BUS-OFF"};
   static const char *const errs[8] = {"none", "stuff", "form", "ack", "bit1", "bit0", "crc", "?"};
   if (card.can.running()) {
-    SAY("can: FDCAN1 up at %u kbit/s, error %s (tec %u rec %u, last %s); tx sent %lu acked %lu dropped %lu, rx %lu lost %lu over %lu, bus-off %lu",
+    SAY("can: FDCAN1 up at %u kbit/s, error %s (tec %u rec %u, last %s); tx sent %lu acked %lu dropped %lu lost %lu, rx %lu lost %lu over %lu, bus-off %lu",
         (unsigned)ELC_CAN_BITRATE_KBPS, states[card.can.errorState() > 2 ? 2 : card.can.errorState()],
         (unsigned)card.can.txErrors(), (unsigned)card.can.rxErrors(), errs[card.can.lastError() & 7],
-        (unsigned long)s.tx_sent, (unsigned long)s.tx_ok, (unsigned long)s.tx_dropped, (unsigned long)s.rx,
+        (unsigned long)s.tx_sent, (unsigned long)s.tx_ok, (unsigned long)s.tx_dropped, (unsigned long)s.tx_lost, (unsigned long)s.rx,
         (unsigned long)s.rx_lost, (unsigned long)s.rx_over, (unsigned long)s.bus_off);
   } else {
     SAY("can: FDCAN1 did not start (the HAL refused the configuration)");

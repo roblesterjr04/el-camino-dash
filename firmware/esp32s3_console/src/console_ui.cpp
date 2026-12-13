@@ -1,7 +1,9 @@
 #include "console_ui.h"
 
+#include <elc_can.h>
 #include <accessory_can.h>
 #include <elc_sensor_units.h>
+#include <elc_time_zones.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -432,6 +434,7 @@ int ConsoleUi::setting_count(uint16_t id) const {
     case kRFollow: return 2;
     case kRIface: case kRMedia: return 3;
     case kRLayout: return 2;
+    case kRZone: return ELC_TIME_ZONE_COUNT;
     case kRContrast: return 3;
     default: return 0;  // brightness, OLED drive: 10..100 in 5s
   }
@@ -446,6 +449,7 @@ int ConsoleUi::setting_get(uint16_t id) const {
     case kRIface: return _cl.interface_screen % 3;
     case kRMedia: return _cl.media_screen % 3;
     case kRLayout: return (_cl.flags & ELC_CAN_CLUSTER_RIGHT_LAYOUT2) ? 1 : 0;
+    case kRZone: return (int)_time.zone <= ELC_TIME_ZONE_COUNT ? (int)_time.zone - 1 : -1;  // -1: not one of the list
     case kRContrast: return (int)_contrast;
     case kRDrive: return _drive;
     default: return 0;
@@ -491,6 +495,10 @@ void ConsoleUi::setting_set(uint16_t id, int v, uint32_t now_ms, bool undo) {
       _cl.flags = (uint8_t)(v ? (_cl.flags | ELC_CAN_CLUSTER_RIGHT_LAYOUT2) : (_cl.flags & ~ELC_CAN_CLUSTER_RIGHT_LAYOUT2));
       setting(ELC_CAN_SET_RIGHT_LAYOUT, (uint8_t)v, now_ms, what);
       break;
+    case kRZone:
+      _time.zone = (uint8_t)(v + 1);  // the center's 0x220 confirms it, with the new offset
+      setting(ELC_CAN_SET_TIME_ZONE, (uint8_t)(v + 1), now_ms, "time-zone");
+      break;
     case kRContrast:
       _contrast = (ConsoleContrast)v;
       _persist_dirty = true;
@@ -511,6 +519,10 @@ void ConsoleUi::setting_text(uint16_t id, int v, char *out, size_t n) const {
     case kRFollow: snprintf(out, n, "%s", v == 0 ? "On" : "Off"); break;
     case kRIface: case kRMedia: snprintf(out, n, "%s", kScreenName[v % 3]); break;
     case kRLayout: snprintf(out, n, "%s", v ? "Fuel + lamps" : "Four gauges"); break;
+    case kRZone:
+      if (v < 0 && !(_time_ms && (_time.flags & ELC_CAN_TIME_VALID))) snprintf(out, n, "Not set");
+      else elc_time_zone_text((uint8_t)(v + 1), _time.offset_min, out, n);
+      break;
     case kRContrast: snprintf(out, n, "%s", v == 0 ? "Auto" : (v == 1 ? "Bright" : "Night")); break;
     case kRDrive: snprintf(out, n, "%d%%", v); break;
     default: out[0] = '\0'; break;
@@ -673,10 +685,10 @@ void ConsoleUi::build_rows() {
       break;
     }
     case kMDisplay: {
-      static const uint16_t kIds[9] = {kRView, kRTheme, kRBright, kRFollow, kRIface, kRMedia, kRLayout, kRContrast, kRDrive};
-      static const char *const kLabels[9] = {"Center view", "Theme", "Brightness", "Dim with lights", "Menu on",
-                                             "Media on", "Right layout", "OLED contrast", "OLED drive"};
-      for (int k = 0; k < 9; k++) {
+      static const uint16_t kIds[10] = {kRView, kRTheme, kRBright, kRFollow, kRIface, kRMedia, kRLayout, kRZone, kRContrast, kRDrive};
+      static const char *const kLabels[10] = {"Center view", "Theme", "Brightness", "Dim with lights", "Menu on",
+                                             "Media on", "Right layout", "Time zone", "OLED contrast", "OLED drive"};
+      for (int k = 0; k < 10; k++) {
         const int val = (_mode == ConsoleMode::Edit && _edit_id == kIds[k]) ? _edit_val : setting_get(kIds[k]);
         setting_text(kIds[k], val, v, sizeof(v));
         const bool classic_only = kIds[k] == kRLayout && _cl.theme != 0;
@@ -704,6 +716,14 @@ void ConsoleUi::build_rows() {
       snprintf(v, sizeof(v), "%d announced", nodes);
       row_add(ConsoleRow::Info, kRNone, 0, "Channel nodes", _ch ? v : "Off", !_ch);
       row_add(ConsoleRow::Action, kRFwUpdate, 0, "Firmware update", "Wi-Fi");
+      // every board's firmware: when it was built
+      for (uint8_t i = 1; _ch && i < 32; i++) {
+        const ElcChannels::Node &nd = _ch->nodeInfo(i);
+        const bool self = i == _ch->node();
+        if (!self && !nd.announced) continue;
+        elc_build_text(self ? elc_build_time : nd.a.build, self ? ELC_CAN_FW_VERSION : nd.a.fw, _time.offset_min, v, sizeof(v));
+        row_add(ConsoleRow::Info, kRNone, 0, self ? "Console" : nd.a.name, v);
+      }
       break;
     }
     case kMAccessories: {
@@ -956,6 +976,8 @@ void ConsoleUi::edit_turn(int steps, uint32_t now_ms) {
   } else if (_edit_id == kRBright || _edit_id == kRDrive) {
     const int v = clampi(_edit_val + steps * 5, 10, 100);
     if (v != _edit_val) setting_set(_edit_id, _edit_val = v, now_ms);
+  } else if (_edit_id == kRZone) {  // sent on OK: the center saves each one, and a zone not in the list could not be undone
+    _edit_val = clampi(_edit_val + steps, 0, ELC_TIME_ZONE_COUNT - 1);
   } else if (setting_count(_edit_id)) {
     const int v = clampi(_edit_val + steps, 0, setting_count(_edit_id) - 1);
     if (v != _edit_val) setting_set(_edit_id, _edit_val = v, now_ms);  // live: the screens follow as it turns
@@ -964,8 +986,8 @@ void ConsoleUi::edit_turn(int steps, uint32_t now_ms) {
 }
 
 void ConsoleUi::edit_done(uint32_t now_ms) {
-  (void)now_ms;
   if (_edit_id == kRAccItem) accessory_can_set(_edit_node, _edit_item, _edit_val);
+  if (_edit_id == kRZone && _edit_val != _edit_orig) setting_set(kRZone, _edit_val, now_ms);
   _mode = ConsoleMode::Menu;
   _edit_id = 0;
   build_rows();
@@ -974,7 +996,7 @@ void ConsoleUi::edit_done(uint32_t now_ms) {
 void ConsoleUi::edit_cancel(uint32_t now_ms) {
   if (_edit_id == kREqBand) {
     if (_edit_val != _edit_orig) accessory_can_set(_edit_node, _edit_item, _edit_orig);
-  } else if (_edit_id != kRAccItem && _edit_val != _edit_orig) {
+  } else if (_edit_id != kRAccItem && _edit_id != kRZone && _edit_val != _edit_orig) {
     setting_set(_edit_id, _edit_orig, now_ms, true);
   }
   _mode = ConsoleMode::Menu;

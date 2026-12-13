@@ -14,9 +14,14 @@ bool SensorLink::poll() {
   bool got = false;
   SensorPacketValues v{};
   const uint32_t now = millis();
+  if (_testing && !_test_pending && now - _test_ms > SENSOR_TEST_STALE_MS) {
+    _testing = false;
+    _have = false;  // NO DATA until the next real frame, not the last test values
+  }
   // Drain everything buffered; keep the newest frame.
   while (_parser.poll(v, false)) {
-    if (!_demo) {
+    if (v.has_odometer) _real_odo = v.odometer_tenths_mile;
+    if (!_demo && !_testing) {
       _held = v;
       got = true;
       _fps_count++;
@@ -26,7 +31,7 @@ bool SensorLink::poll() {
     }
   }
   const bool uart_fresh = _have_uart && now - _uart_ms <= SENSOR_PACKET_STALE_MS;
-  if (_bus_pending && !_demo && !uart_fresh) {
+  if (_bus_pending && !_demo && !_testing && !uart_fresh) {
     _held = _bus;
     got = true;
     _fps_count++;
@@ -35,7 +40,20 @@ bool SensorLink::poll() {
   _bus_pending = false;
   if (_demo && (int32_t)(now - _demo_next_ms) >= 0) {
     _demo_next_ms = now + 50;
-    _drive.frame(now, _held);
+    if (!_testing) {
+      _drive.frame(now, _held);
+      got = true;
+      _fps_count++;
+    }
+  }
+  if (_test_pending) {
+    _held = _test;
+    if (!_held.has_odometer && _real_odo != ODOMETER_UNKNOWN) {
+      _held.odometer_tenths_mile = _real_odo;
+      _held.has_odometer = true;
+    }
+    _test_pending = false;
+    _from_bus = false;  // the center passes test data on like its own, so every board shows the same
     got = true;
     _fps_count++;
   }
@@ -55,7 +73,7 @@ bool SensorLink::poll() {
   return got;
 }
 
-void SensorLink::feedBus(const ElcCanSensor &s) {
+static SensorPacketValues from_can(const ElcCanSensor &s) {
   SensorPacketValues v{};
   v.pot_adc = s.pot_adc;
   v.therm_adc = s.therm_adc;
@@ -74,8 +92,19 @@ void SensorLink::feedBus(const ElcCanSensor &s) {
   v.has_fuel_economy = s.has_fuel_economy;
   v.extended = true;
   v.valid = true;
-  _bus = v;
+  return v;
+}
+
+void SensorLink::feedBus(const ElcCanSensor &s) {
+  _bus = from_can(s);
   _bus_pending = true;
+}
+
+void SensorLink::feedTest(const ElcCanSensor &s) {
+  _test = from_can(s);
+  _test_ms = millis();
+  _test_pending = true;
+  _testing = true;
 }
 
 void SensorLink::setDemo(bool on) {

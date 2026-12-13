@@ -85,6 +85,8 @@ class ElcFwTarget : public ElcChService, private ElcBulkReceiver::Sink {
   uint8_t writer() const { return _rx.writer(); }
   uint8_t result() const { return _rx.result(); }
   const ElcFwHeader &header() const { return _hdr; }
+  /** Why the last update failed, in a few words ("" = it did not). */
+  const char *why() const { return _why; }
   /** True once, kRestartMs after an update finished well: the board restarts into the new image. */
   bool restartDue(uint32_t now_ms);
   /** One line for bench consoles. */

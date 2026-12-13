@@ -175,8 +175,14 @@ struct ElcNetAnnounce {
   uint32_t consumes = 0;
   uint8_t flags = 0;  // bit0 factory defaults, bits 1-3 slot (0 = none)
   char name[25] = {0};
+  uint32_t build = 0;  // when the image was built (UTC s), after the name; 0 = not said. begin() fills in this image's
   uint8_t slot() const { return (flags >> 1) & 7; }
 };
+/** When this image was linked (UTC s): firmware/scripts/elc_fw.py puts it in, and the same number in the .elcfw header.
+ *  0 in a build without that script. */
+extern const uint32_t elc_build_time;
+/** A board's version for a menu: "Dec 13, 9:13 AM" in local time; "Firmware 1" from a board that does not say when it was built. */
+void elc_build_text(uint32_t build, uint16_t fw, int offset_min, char *out, size_t n);
 size_t elc_net_encode_announce(const ElcNetAnnounce &a, uint8_t *out, size_t cap);
 bool elc_net_decode_announce(const uint8_t *p, size_t n, ElcNetAnnounce &out);
 
