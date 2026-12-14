@@ -193,7 +193,7 @@ class ConsoleUi {
     kRSrcPick,                                                                          // source page (arg = code)
     kRPhStatus, kRPhPair, kRPhStop, kRPhVoice, kRPhRedial, kRPhPaired,                  // phone page (arg = index)
     kRPhConnect, kRPhDisconnect, kRPhForget,                                            // one phone
-    kRView, kRTheme, kRBright, kRFollow, kRIface, kRMedia, kRLayout, kRContrast, kRDrive,  // display settings
+    kRView, kRTheme, kRBright, kRFollow, kRIface, kRMedia, kRLayout, kRZone, kRContrast, kRDrive,  // display settings
     kRTripReset,
     kRAccNode, kRAccItem, kRAccOpt, kRAdvanced,                                         // accessories (arg)
     kRYes, kRNo,                                                                        // confirmation
@@ -213,6 +213,8 @@ class ConsoleUi {
   };
 
  private:
+  friend class ConsoleWeb;  // the web page's Diagnostics and Settings (console_web.h)
+
   struct Level {
     uint8_t page = kMHome;
     uint8_t node = 0;       // accessory pages: the node

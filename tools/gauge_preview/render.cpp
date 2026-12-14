@@ -3,6 +3,7 @@
 //   PHONE="<mode>" adds the call card (`phone demo <mode>`, e.g. "active muted"), 4 min 32 s into the call.
 //   MENU="<page>[:<keys>]" opens the menu on that page (0 home, 2 … 6 phone; 1 is reserved) over the face, then feeds knob keys
 //   (comma separated: r<n> rotate, p press, b back); with PHONE the phone demo runs underneath.
+#include <test_badge.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -130,6 +131,15 @@ int main(int argc, char **argv) {
     s_th = (uint8_t)atoi(argv[2]);
     static UiMenuHost host;
     host.theme = []() { return s_th; };
+    static ElcCanTime s_tm;  // a fixed UTC-4 until a zone is picked: "UTC-4"
+    s_tm.utc = 1790712987u;
+    s_tm.offset_min = -240;
+    s_tm.flags = ELC_CAN_TIME_VALID;
+    host.time = []() { return s_tm; };
+    host.set_time_zone = [](uint8_t z) {
+      s_tm.zone = z;
+      s_tm.offset_min = z == 1 ? -240 : -300;
+    };
     ui_menu_begin(&host);
     if (const char *ph = getenv("PHONE")) {
       char cmd[64], reply[1024];
@@ -171,6 +181,11 @@ int main(int argc, char **argv) {
     lv_refr_now(nullptr);
     phone_can_describe(reply, sizeof(reply));
     fprintf(stderr, "%s\n", reply);
+  }
+  if (getenv("BADGE")) {  // the TEST DATA badge of made-up sensor readings
+    test_badge_poll(true);
+    lv_timer_handler();
+    lv_refr_now(nullptr);
   }
   FILE *f = fopen(argv[1], "wb");
   fprintf(f, "P6\n%d %d\n255\n", W, H);

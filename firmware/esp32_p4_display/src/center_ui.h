@@ -4,6 +4,7 @@
 #include <Preferences.h>
 
 #include <cluster_i2c.h>
+#include <elc_can_codec.h>
 
 #include "center_views.h"
 
@@ -27,6 +28,10 @@ void center_ui_set_interface_screen(uint8_t screen);
  *  view next to that screen's gauge (media_shown). */
 uint8_t center_ui_media_screen();
 void center_ui_set_media_screen(uint8_t screen);
+/** The clock as 0x220 sends it: UTC, the local offset, the zone's number. */
+ElcCanTime center_ui_time();
+/** Saves the zone (elc_time_zones.h, 1..) and tells the bus at once. */
+void center_ui_set_time_zone(uint8_t zone);
 bool center_ui_media_shown();
 void center_ui_show_media(bool on);
 void center_ui_open_legacy_page(CenterLegacyPage p);

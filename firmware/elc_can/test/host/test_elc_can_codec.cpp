@@ -2,8 +2,13 @@
 
 #include <elc_can.h>
 #include <elc_can_codec.h>
+#include <elc_time_zones.h>
 
+#include <algorithm>
 #include <cstdio>
+#include <cstdlib>
+#include <ctime>
+#include <initializer_list>
 #include <string>
 #include <vector>
 #include <cstring>
@@ -56,6 +61,14 @@ static void test_sensor_round_trip() {
   CHECK(v.speed_rpm == 70000 && v.engine_rpm == 2400);
   CHECK(v.odometer_tenths_mile == 966486 && v.dte_tenths_mile == 2750);
   CHECK(v.mpg_instant_x10 == 185 && v.mpg_average_x10 == 172 && v.has_fuel_economy);
+
+  // Test data: the same frames 8 higher, and neither decoder takes the other's.
+  ElcCanFrame tf[ELC_CAN_SENSOR_FRAMES];
+  elc_can_encode_sensor(s, tf, ELC_CAN_SENSOR_TEST_OFFSET);
+  CHECK(tf[0].id == 0x108 && tf[4].id == 0x10C);
+  ElcCanSensorDecoder td(ELC_CAN_SENSOR_TEST_OFFSET), rd;
+  for (size_t i = 0; i < ELC_CAN_SENSOR_FRAMES; i++) CHECK(!rd.feed(tf[i]) && !td.feed(f[i]) && td.feed(tf[i]));
+  CHECK(td.complete() && td.value().engine_rpm == 2400 && td.value().pot_adc == 512);
 
   // Unknown odometer survives the trip.
   s.odometer_tenths_mile = 0xFFFFFFFFu;
@@ -450,8 +463,59 @@ static void test_console_menu_and_time() {
   t.offset_min = -300;
   t.flags = ELC_CAN_TIME_VALID | ELC_CAN_TIME_GPS;
   elc_can_encode_time(t, f);
-  CHECK(f.id == ELC_CAN_ID_TIME && f.data[7] == 0);  // reserved byte
+  CHECK(f.id == ELC_CAN_ID_TIME && f.data[7] == 0);  // the zone: not said
+  t.zone = elc_time_zone_find("EST5EDT,M3.2.0,M11.1.0");
+  elc_can_encode_time(t, f);
+  CHECK(elc_can_decode_time(f, u) && u.zone == 1);
+  CHECK(elc_time_zone_find("UTC4") == 0 && elc_time_zone_find("GMT0") == ELC_TIME_ZONE_COUNT);
+  char z[16];
+  elc_time_zone_text(1, -300, z, sizeof(z));
+  CHECK(!strcmp(z, "Eastern"));
+  elc_time_zone_text(0, -240, z, sizeof(z));
+  CHECK(!strcmp(z, "UTC-4"));
+  elc_time_zone_text(0, 330, z, sizeof(z));
+  CHECK(!strcmp(z, "UTC+5:30"));
+  // the rules themselves, as libc reads them: the offset at noon UTC on 15 January and 15 July 2026
+  static const int kWinter[] = {-300, -360, -420, -420, -480, -540, -600, -240, 0};
+  static const int kSummer[] = {-240, -300, -360, -420, -420, -480, -600, -180, 0};
+  for (int i = 0; i < ELC_TIME_ZONE_COUNT; i++) {
+    setenv("TZ", ELC_TIME_ZONES[i].posix, 1);
+    tzset();
+    const time_t jan = 1768478400, jul = 1784116800;
+    struct tm a, b;
+    localtime_r(&jan, &a);
+    localtime_r(&jul, &b);
+    CHECK(a.tm_gmtoff / 60 == kWinter[i] && b.tm_gmtoff / 60 == kSummer[i]);
+  }
+  unsetenv("TZ");
   CHECK(elc_can_decode_time(f, u) && u.utc == t.utc && u.offset_min == -300 && u.flags == t.flags);
+}
+
+/** The GPS card's frames, as firmware/gps_card_pic/src/gps_out.c packs them (docs/hardware/gps_card.md). */
+static void test_gps_card() {
+  std::printf("GPS card: time, position, fix\n");
+  auto mk = [](uint16_t id, std::initializer_list<uint8_t> b) {
+    ElcCanFrame f;
+    f.id = id;
+    f.len = (uint8_t)b.size();
+    std::copy(b.begin(), b.end(), f.data);
+    return f;
+  };
+  ElcCanGpsTime t;
+  const uint32_t utc = 1797033600u;
+  ElcCanFrame f = mk(0x225, {(uint8_t)utc, (uint8_t)(utc >> 8), (uint8_t)(utc >> 16), (uint8_t)(utc >> 24), 0x84, 0x03, 1, 7});
+  CHECK(elc_can_decode_gps_time(f, t) && t.valid && t.utc == utc && t.ms == 900);
+  f.data[6] = 2;  // leap seconds known, time not valid
+  CHECK(elc_can_decode_gps_time(f, t) && !t.valid);
+  f.len = 7;
+  CHECK(!elc_can_decode_gps_time(f, t));
+  double lat = 0, lon = 0;
+  f = mk(0x222, {0x80, 0x50, 0x41, 0x18, 0x80, 0xAF, 0xBE, 0xE7});  // 40.6933632, -40.6933632
+  CHECK(elc_can_decode_gps_position(f, &lat, &lon) && lat > 40.69 && lat < 40.70 && lon < -40.69 && lon > -40.70);
+  uint8_t fix = 0;
+  f = mk(0x223, {0, 0, 0, 0, 0, 0, 3, 9});
+  CHECK(elc_can_decode_gps_fix(f, &fix) && fix == 3);
+  CHECK(!elc_can_decode_gps_time(f, t) && !elc_can_decode_gps_position(f, &lat, &lon));
 }
 
 /** Feeds a byte string; collects the text and the records' payloads. */
@@ -539,6 +603,7 @@ static void test_usb_link() {
 int main() {
   test_usb_link();
   test_console_menu_and_time();
+  test_gps_card();
   test_sensor_round_trip();
   test_cluster_and_heartbeat();
   test_slot_ranges();

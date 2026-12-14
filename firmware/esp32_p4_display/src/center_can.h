@@ -32,6 +32,8 @@ bool center_can_take_setting(ElcCanSettingRequest *out);
 
 /** Defined by center_main: sensor frames heard on the bus (a USB relay), used while the sensor UART is silent. */
 void center_sensor_from_bus(const ElcCanSensor &s);
+/** Test data from the bus (0x108..0x10C): shown over the real sensors while it keeps coming. */
+void center_sensor_test(const ElcCanSensor &s);
 
 /** A heartbeat from this node within the last 3 s. */
 bool center_can_node_alive(uint8_t node);

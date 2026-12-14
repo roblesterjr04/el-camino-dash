@@ -30,6 +30,18 @@ static inline float elc_units_coolant_f(uint16_t adc) {
   return c * 9.0f / 5.0f + 32.0f;
 }
 
+// The other way, for test data: the ADC reading that shows as a given value.
+static inline uint16_t elc_units_adc_for(float v, float lo, float hi) {
+  const float a = (v - lo) / (hi - lo) * 1023.0f + 0.5f;
+  return (uint16_t)(a < 0.0f ? 0.0f : (a > 1023.0f ? 1023.0f : a));
+}
+static inline uint16_t elc_units_adc_for_f(float f) {
+  const float k = (f - 32.0f) * 5.0f / 9.0f + 273.15f;
+  const float ratio = expf(3950.0f * (1.0f / k - 1.0f / 298.15f));
+  const float a = 1023.0f / (1.0f + ratio) + 0.5f;
+  return (uint16_t)(a < 1.0f ? 1.0f : (a > 1022.0f ? 1022.0f : a));
+}
+
 // Sensor pack flags (sensor_uart.md): bit0 alternator charging, bit1 ignition on.
 static const uint8_t ELC_SENSOR_FLAG_ALT_OK = 0x01;
 static const uint8_t ELC_SENSOR_FLAG_IGN_ON = 0x02;

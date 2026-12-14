@@ -112,12 +112,12 @@ Or `firmware/flash_display.sh` (same image for every screen; `ENV=display-wavesh
 
 ## Firmware updates without USB
 
-In the car the screens' USB ports are out of reach, so the screens and the console also take new firmware over CAN.
+In the car the screens' USB ports are out of reach, so the screens, the console and the audio card also take new firmware over CAN.
 How to do it is in the [top README](../README.md#firmware-updates-without-usb); the wire format is
 [the firmware profile](../docs/protocols/can_channels.md#the-firmware-profile-kind-2). In the code:
 
 - Every build also writes `<env>.elcfw` next to `firmware.bin` (`scripts/elc_fw.py`, an `extra_scripts` entry: it
-  also sets `ELC_FW_VARIANT` to the environment's name, which a board compares with the file's build). The product
+  also puts the build time in the image, which the board announces as its version, and sets `ELC_FW_VARIANT` to the environment's name, which a board compares with the file's build). The product
   number is `custom_elc_product` in `platformio.ini`.
 - `elc_can`: `elc_bulk` (BULK WRITE, both ends), `elc_fw` (the file header and `ElcFwTarget`), `elc_fw_esp32` (the
   spare OTA slot, PSRAM staging, keeping or rolling back a new image). A board calls `elc_fw_esp32_begin()` after its
@@ -139,7 +139,7 @@ hidden one of two DSI framebuffers, the panel flips on each refresh, and the red
 buffer by DMA, so nothing tears. Layers, bottom to top: the optional legacy Arduino_GFX canvas (center only, for
 its older full-screen pages), the gauge faces (`p4_screen_gauge_parent()`), and UI (`p4_screen_ui_parent()`).
 
-The menu (`esp32_p4_ui/ui_menu.cpp`) is pure LVGL: a wheel on the home page, and Brightness, Theme, Screens,
+The menu (`esp32_p4_ui/ui_menu.cpp`) is pure LVGL: a wheel on the home page, and Brightness, Theme, Screens, Time zone,
 Service, Phone and Accessories (every accessory's UI page, `accessory_can`) pages, rebuilt in the active theme's colors and fonts each time it opens. It runs on any round screen:
 the center backs it with its own state (`center_menu.cpp`), the speedo and TSPS with CAN (`cluster_peer.cpp`: setting
 requests to the center, state from `0x210` / `0x213`, see `docs/protocols/can_bus.md`). The Screens page

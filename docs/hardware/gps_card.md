@@ -84,8 +84,8 @@ Check the exact pin numbers against the STM32G0B1 datasheet's alternate-function
    `0x0005` with the slot in its flags. A SENSOR description for "GPS speed" is optional.
 5. With no fix, or no puck: still send every frame at 1 Hz with fix type 0, so receivers know the card is alive.
 
-**Center firmware change:** the center takes GPS from CAN when it has heard `0x225` within the last 3 s, and falls back
-to the UART on J6 otherwise. It keeps sending the time (`0x220`, flags bit1 = GPS) as today.
+**On the center** (`center_gps.cpp`): a valid `0x225` within the last 3 s sets the clock, and the UART on J6 does
+otherwise. The position comes from `0x222` when the `0x223` after it has fix type 2 or 3. It keeps sending the time (`0x220`, flags bit1 = GPS) as today.
 
 ## CAN messages
 

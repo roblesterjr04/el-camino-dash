@@ -7,7 +7,13 @@
 // frame is replaced by the next one; and with no transceiver fitted (bench) or nobody else on the
 // bus, the controller does not sit retransmitting an unacknowledged frame forever. The exception is
 // BULK data (0x340 + node), which the controller retries: it is sent only to receivers that asked
-// for it (elc_bulk.h), so someone is there to acknowledge it.
+// for it (elc_bulk.h), so someone is there to acknowledge it, and the channel protocol's frames (elc_chan.h) and
+// the heartbeat while another node is heard on the bus: transfers do not repeat, and one lost frame loses its whole transfer.
+//
+// The driver's transmit queue holds 16 frames. A frame that does not fit waits in a software queue (kSoftTxLen) and goes
+// out, in order, from later send() and poll() calls: a burst such as a card's whole settings page (the audio card's is
+// about 110 frames) is not cut off at the 16th frame. send() fails when the software queue is full, and for BULK data, which does not wait
+// there (its writer tries again). Bus-off empties both queues. send() and poll() belong to one task: there is no lock.
 //
 // Build flags: ELC_CAN_TX_PIN / ELC_CAN_RX_PIN (-1 disables CAN on that board).
 //
@@ -33,6 +39,7 @@ struct ElcCanStats {
   uint32_t bus_off = 0;   // times the controller went bus-off (and was recovered)
   uint32_t tec = 0;       // transmit / receive error counters at the last poll
   uint32_t rec = 0;
+  uint32_t stray_tx_intr = 0;  // classic ESP32: TX interrupts the patched HAL ignored (src/esp32_twai_hal_v1_fix.c)
   bool running = false;    // the CAN controller
 };
 
@@ -65,8 +72,9 @@ class ElcCan {
   void poll();
 
   bool send(const ElcCanFrame &f);
-  /** Free places in the transmit queue (0 when the driver is not running). Bulk senders (album art) fill
-   *  only this many per pass, so a full queue is not counted as a failed send. */
+  /** Free places in the driver's transmit queue (0 when the driver is not running, or while frames wait in the
+   *  software queue). Bulk senders (album art) fill only this many per pass, so a full queue is not counted as a
+   *  failed send. */
   size_t txFree() const;
   /** The bus or the USB link carries frames. stats().running is the CAN controller alone. */
   bool running() const { return _stats.running || elc_usb_active(); }
@@ -83,7 +91,16 @@ class ElcCan {
  private:
   void heartbeat(uint32_t now);
   void deliver(const ElcCanFrame &f, uint32_t now);
-  bool bus_send(const ElcCanFrame &f);
+  bool bus_send(const ElcCanFrame &f, bool may_wait);
+  void drain();
+  bool othersHeard() const;
+
+  static const uint16_t kSoftTxLen = 192;
+  ElcCanFrame *_q = nullptr;  // kSoftTxLen frames, from begin(): in PSRAM when the board has it (loop task only)
+  uint16_t _qh = 0, _qn = 0;  // the software queue: head and count
+  bool _bus_heard = false;    // a frame came in from the bus (not the USB link), at _bus_rx_ms
+  bool _bus_gone = false;     // it was heard, then went quiet
+  uint32_t _bus_rx_ms = 0;
 
   FrameHandler _handler = nullptr;
   void *_ctx = nullptr;

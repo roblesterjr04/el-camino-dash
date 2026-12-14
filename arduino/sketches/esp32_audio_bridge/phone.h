@@ -106,9 +106,26 @@ void phone_a2dp_connection(esp_a2d_connection_state_t state, const uint8_t *bda)
  */
 bool phone_command(uint8_t cmd, uint8_t arg, uint8_t list_serial, bool check_serial);
 
+/** Loop task: true drops the phone and takes none until false, which brings the last one back. A firmware update needs
+ *  the internal RAM the links use (~15 KB). */
+void phone_hold(bool on);
+
 void phone_get(PhoneState *out);
 /** Bumps on every change a listener should hear about at once. */
 uint32_t phone_changes();
 
 /** Multi-line description for the serial console. */
 void phone_print_status();
+
+/** The Bluetooth link to a phone went down (ACL disconnect), for the center's log. */
+struct PhoneLinkDown {
+  uint8_t reason = 0;      // HCI reason code (0x08 link timeout, 0x13 the phone ended it, 0x16 this card ended it...)
+  uint32_t up_ms = 0;      // how long the link had been up (0 = not known)
+  uint32_t at_ms = 0;      // millis() when it went down
+  uint8_t missed = 0;      // earlier drops overwritten before this one was taken
+  char name[kPhoneTextMax + 1] = {0};  // the phone's name from the paired list ("" = not in it)
+};
+/** Loop task: the latest link drop not taken yet. False when there is none. */
+bool phone_take_link_down(PhoneLinkDown *out);
+/** A short name for an HCI disconnect reason ("link timeout"), or nullptr for one without a name here. */
+const char *phone_link_reason_name(uint8_t reason);

@@ -87,7 +87,7 @@ static bool i2c_get(uint8_t *out, bool ack) {
   for (i = 0; i < 8; i++) {
     __delay_us(2);
     if (!scl_high()) return false;
-    b = (uint8_t)(b << 1 | (SDA_IN() ? 1u : 0u));
+    b = (uint8_t)((unsigned)b << 1 | (SDA_IN() ? 1u : 0u));
     SCL_LOW();
     __delay_us(3);
   }

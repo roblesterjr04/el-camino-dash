@@ -50,6 +50,12 @@ bool s_sco = false, s_mic_muted = false, s_inband = false, s_voice = false;
 uint8_t s_call_vol = kDefaultCallVolume;
 uint8_t s_signal = kPhoneNone, s_battery = kPhoneNone;
 bool s_want_clcc = false;
+// The last link drop, for the center's log (phone_take_link_down).
+uint32_t s_link_up_ms = 0;
+bool s_down = false;
+uint8_t s_down_reason = 0, s_down_missed = 0;
+esp_bd_addr_t s_down_bda = {0};
+uint32_t s_down_at_ms = 0, s_down_up_ms = 0;
 
 uint32_t s_pair_until_ms = 0;  // pairing window on command (0 = closed)
 bool s_pair_auto = false;       // open with no time limit: nothing paired (at boot, or after the last Forget)
@@ -434,9 +440,13 @@ void disconnect_all() {
   if (s_sink && s_sink->is_connected()) s_sink->disconnect();
 }
 
+bool s_held = false;  // phone_hold()
+uint32_t s_held_ms = 0;
+
 bool pairing_window_open() { return s_pair_auto || s_pair_until_ms != 0; }
 
 void apply_scan_mode() {
+  if (s_held) return;
   const bool open = pairing_window_open();
   if (s_scan_applied && open == s_scan_open) return;
   s_scan_open = open;
@@ -537,15 +547,31 @@ void phone_gap_event(esp_bt_gap_cb_event_t event, esp_bt_gap_cb_param_t *param) 
                     (int)param->auth_cmpl.lk_type, (unsigned long)millis());
       break;
     case ESP_BT_GAP_ACL_CONN_CMPL_STAT_EVT:
+      if (param->acl_conn_cmpl_stat.stat == ESP_BT_STATUS_SUCCESS) {
+        portENTER_CRITICAL(&s_mux);
+        s_link_up_ms = millis() ? millis() : 1;
+        portEXIT_CRITICAL(&s_mux);
+      }
       Serial.printf("phones: link up %02x:%02x:%02x:%02x:%02x:%02x, status %d, at %lu ms\n", param->acl_conn_cmpl_stat.bda[0],
                     param->acl_conn_cmpl_stat.bda[1], param->acl_conn_cmpl_stat.bda[2], param->acl_conn_cmpl_stat.bda[3],
                     param->acl_conn_cmpl_stat.bda[4], param->acl_conn_cmpl_stat.bda[5], (int)param->acl_conn_cmpl_stat.stat,
                     (unsigned long)millis());
       break;
-    case ESP_BT_GAP_ACL_DISCONN_CMPL_STAT_EVT:
+    case ESP_BT_GAP_ACL_DISCONN_CMPL_STAT_EVT: {
+      const uint32_t now = millis();
+      portENTER_CRITICAL(&s_mux);
+      if (s_down && s_down_missed < 255) s_down_missed++;
+      s_down = true;
+      s_down_reason = (uint8_t)param->acl_disconn_cmpl_stat.reason;
+      memcpy(s_down_bda, param->acl_disconn_cmpl_stat.bda, ESP_BD_ADDR_LEN);
+      s_down_at_ms = now;
+      s_down_up_ms = s_link_up_ms ? now - s_link_up_ms : 0;
+      s_link_up_ms = 0;
+      portEXIT_CRITICAL(&s_mux);
       Serial.printf("phones: link down, reason 0x%02x, at %lu ms\n", (unsigned)param->acl_disconn_cmpl_stat.reason,
-                    (unsigned long)millis());
+                    (unsigned long)now);
       break;
+    }
     case ESP_BT_GAP_ENC_CHG_EVT:
       Serial.printf("phones: encryption mode %d, at %lu ms\n", (int)param->enc_chg.enc_mode, (unsigned long)millis());
       break;
@@ -638,6 +664,17 @@ void phone_loop() {
   }
   portEXIT_CRITICAL(&s_mux);
   if (expire) esp_bt_gap_ssp_confirm_reply(cbda, false);
+
+  if (s_held) {  // again every second: the sink library makes the card connectable after a disconnect
+    if (now - s_held_ms >= 1000) {
+      s_held_ms = now;
+      s_target = false;
+      esp_bt_gap_set_scan_mode(ESP_BT_NON_CONNECTABLE, ESP_BT_NON_DISCOVERABLE);
+      esp_bd_addr_t cur;
+      if (connected_bda(cur)) disconnect_all();
+    }
+    return;
+  }
 
   // Media and calls come from the same phone: bring up whichever link the phone did not.
   bool a2dp, slc, hfp_idle, want_clcc;
@@ -790,6 +827,19 @@ bool phone_command(uint8_t cmd, uint8_t arg, uint8_t list_serial, bool check_ser
   return ok;
 }
 
+void phone_hold(bool on) {
+  if (on == s_held) return;
+  s_held = on;
+  Serial.printf("phones: %s\n", on ? "dropped while firmware arrives" : "back on");
+  if (on) {
+    s_held_ms = millis() - 1000;  // phone_loop() drops the phone on its next pass
+  } else {
+    s_scan_applied = false;
+    apply_scan_mode();
+    if (s_sink) s_sink->reconnect();
+  }
+}
+
 void phone_get(PhoneState *o) {
   const uint32_t now = millis();
   portENTER_CRITICAL(&s_mux);
@@ -834,6 +884,47 @@ void phone_get(PhoneState *o) {
 }
 
 uint32_t phone_changes() { return s_changes; }
+
+bool phone_take_link_down(PhoneLinkDown *o) {
+  esp_bd_addr_t bda;
+  portENTER_CRITICAL(&s_mux);
+  const bool down = s_down;
+  if (down) {
+    o->reason = s_down_reason;
+    o->up_ms = s_down_up_ms;
+    o->at_ms = s_down_at_ms;
+    o->missed = s_down_missed;
+    memcpy(bda, s_down_bda, ESP_BD_ADDR_LEN);
+    s_down = false;
+    s_down_missed = 0;
+  }
+  portEXIT_CRITICAL(&s_mux);
+  if (!down) return false;
+  const int i = list_find(bda);  // the list is the loop task's
+  if (i >= 0) {
+    memcpy(o->name, s_list[i].name, sizeof(o->name));
+  } else {
+    default_name(bda, o->name);
+  }
+  return true;
+}
+
+const char *phone_link_reason_name(uint8_t r) {
+  switch (r) {
+    case 0x05: return "authentication failed";
+    case 0x06: return "key missing";
+    case 0x08: return "link timeout (signal lost)";
+    case 0x13: return "the phone ended it";
+    case 0x14: return "phone low on resources";
+    case 0x15: return "phone powering off";
+    case 0x16: return "this card ended it";
+    case 0x1F: return "unspecified error";
+    case 0x22: return "LMP response timeout";
+    case 0x28: return "instant passed";
+    case 0x3D: return "MIC failure";
+    default: return nullptr;
+  }
+}
 
 void phone_print_status() {
   static const char *kCall[] = {"idle", "incoming", "dialing", "alerting", "active", "waiting", "held"};

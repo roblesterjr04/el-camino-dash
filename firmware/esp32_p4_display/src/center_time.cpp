@@ -3,6 +3,8 @@
 #include "center_gps.h"
 #include "center_sd_settings.h"
 
+#include <elc_time_zones.h>
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -11,6 +13,7 @@
 #include <time.h>
 
 static Preferences *s_prefs = nullptr;
+static uint8_t s_zone = 0;  // the saved zone's number: read once, the menu and 0x220 ask for it all the time
 
 void center_time_begin(Preferences &prefs) {
   s_prefs = &prefs;
@@ -24,6 +27,7 @@ void center_time_reload_tz(Preferences &prefs) {
   }
   setenv("TZ", t.c_str(), 1);
   tzset();
+  s_zone = elc_time_zone_find(t.c_str());
 }
 
 /** TZ string from seconds = local wall − UTC. Uses the `UTC±…` form of Arduino `configTime` / `setTimeZone`
@@ -51,6 +55,17 @@ void center_time_set_tz_posix(Preferences &prefs, const char *posix) {
   center_sd_settings_sync(prefs);
 }
 
+uint8_t center_time_zone() { return s_zone; }
+
+void center_time_set_zone(uint8_t zone) {
+  if (!s_prefs || zone < 1 || zone > ELC_TIME_ZONE_COUNT) {
+    return;
+  }
+  if (zone != s_zone || !s_prefs->isKey("tz")) {
+    center_time_set_tz_posix(*s_prefs, ELC_TIME_ZONES[zone - 1].posix);
+  }
+}
+
 void center_time_set_tz_utc_offset_hours(Preferences &prefs, int utc_offset_hours) {
   char buf[40];
   const long sec = (long)utc_offset_hours * 3600L;
@@ -74,7 +89,7 @@ bool center_wall_epoch_ms(uint64_t *out_ms) {
 }
 
 void center_time_from_bus(uint32_t utc, int16_t offset_min) {
-  if (center_gps_have_position_fix()) {
+  if (center_gps_sets_clock()) {
     return;  // GPS sets the clock
   }
   struct timeval now;
@@ -89,6 +104,7 @@ void center_time_from_bus(uint32_t utc, int16_t offset_min) {
     if (tz_build_posix_from_local_minus_utc((long)offset_min * 60L, posix, sizeof(posix))) {
       setenv("TZ", posix, 1);
       tzset();
+      s_zone = 0;
       s_applied = offset_min;
     }
   }

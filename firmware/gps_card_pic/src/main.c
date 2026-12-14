@@ -2,10 +2,12 @@
 //
 // Reads NMEA from a GPS puck on UART1 (9600 / 38400 / 115200, found by itself) and sends position, motion, quality,
 // time and status on 0x222-0x226 (docs/hardware/gps_card.md), the heartbeat 0x700 + node, and the channel protocol's
-// ANNOUNCE (product 0x0005) and four SENSOR values (speed, heading, altitude, satellites) so the center shows them.
+// ANNOUNCE (product 0x0005), four SENSOR values (speed, heading, altitude, satellites) so the center shows them, and a
+// read-only menu page (gps_ui.c: status, satellites, latitude, longitude).
 // The logic is in gps_out.c / nmea.c / elc_can.c (host-tested); this file is the wiring; hw_pic.c is the chip.
 #include "elc_can.h"
 #include "gps_out.h"
+#include "gps_ui.h"
 #include "hw.h"
 
 #define FW_VERSION 1u
@@ -14,6 +16,11 @@ static uint8_t g_slot;
 static uint32_t g_identify_until;
 
 static bool tx(const elc_frame *f) { return hw_can_send(f); }
+
+static void describe(uint8_t what) {
+  gps_out_describe(what);
+  gps_ui_describe(what);
+}
 
 static void net_cmd(uint8_t op, uint8_t arg) {
   if (op == ELC_NET_IDENTIFY) {
@@ -31,16 +38,17 @@ static void join(uint8_t slot) {
   c.uid = hw_uid();
   c.produces = ELC_CH_BIT(ELC_CH_SENSOR);
   c.consumes = 0;
-  c.listens = 0;  // NET only
-  c.on_transfer = 0;
+  c.listens = ELC_CH_BIT(ELC_CH_UI);  // the menu page: VIEW, SET
+  c.on_transfer = gps_ui_transfer;
   c.slot = slot;
   c.name = "GPS card";
   c.tx = tx;
   c.tx_free = hw_can_free;
-  c.describe = gps_out_describe;
+  c.describe = describe;
   c.net_cmd = net_cmd;
   if (!hw_can_begin()) return;  // stays off the bus; the LED still shows the puck
   elc_net_begin(elc_node_for_slot(slot), &c);
+  elc_net_set_desc(GPS_UI_GENERATION, false);
   gps_out_set_slot(slot);
   g_slot = slot;
 }
@@ -77,6 +85,7 @@ void main(void) {
     if (g_slot) {
       elc_net_poll(now);
       gps_out_poll(now);
+      gps_ui_poll(now);
       if (!last_hb || now - last_hb >= 1000u) {
         last_hb = now ? now : 1;
         elc_heartbeat(elc_net_node(), ELC_TYPE_SENSOR, FW_VERSION, now / 1000u, &f);

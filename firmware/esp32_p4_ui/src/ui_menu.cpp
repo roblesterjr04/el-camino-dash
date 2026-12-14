@@ -9,6 +9,7 @@
 #include <accessory_can.h>
 #include <chan_screen.h>
 #include <elc_fonts.h>
+#include <elc_time_zones.h>
 #include <p4_screen.h>
 #include <phone_can.h>
 #include <ui_theme.h>
@@ -81,6 +82,7 @@ const Item kItems[] = {
     {IC_BRIGHT, "Brightness", Act::Page, (uint8_t)UiMenuPage::Brightness},
     {IC_PALETTE, "Theme", Act::Page, (uint8_t)UiMenuPage::Theme},
     {IC_SETTINGS, "Screens", Act::Page, (uint8_t)UiMenuPage::Screens},
+    {IC_CLOCK, "Time zone", Act::Page, (uint8_t)UiMenuPage::TimeZone},
     {IC_BUILD, "Service", Act::Page, (uint8_t)UiMenuPage::Service},
 };
 constexpr int kNumItems = sizeof(kItems) / sizeof(kItems[0]);
@@ -118,6 +120,7 @@ bool s_follow = true;
 lv_obj_t *s_svc_val[kUiServiceRows];
 lv_obj_t *s_svc_dot[kUiServiceRows];
 lv_obj_t *s_demo_btn_lbl = nullptr;
+lv_obj_t *s_tz_name = nullptr, *s_tz_clock = nullptr, *s_tz_cap = nullptr;
 lv_obj_t *s_screen_btn[2][3];  // [menu / media][left, center, right]
 int s_screens_sig = -1;
 
@@ -235,6 +238,25 @@ bool item_showing(const Item &it) {
   return center_view() == it.arg;
 }
 
+/** The zone's name, or its offset when it is not one of the menu's. */
+void tz_text(char *out, size_t n) {
+  const ElcCanTime t = H->time ? H->time() : ElcCanTime();
+  if (!t.zone && !(t.flags & ELC_CAN_TIME_VALID)) snprintf(out, n, "Not set");
+  else elc_time_zone_text(t.zone, t.offset_min, out, n);
+}
+
+/** Local time, "8:52 AM", or why there is none. */
+void tz_clock(char *out, size_t n) {
+  const ElcCanTime t = H->time ? H->time() : ElcCanTime();
+  if (!(t.flags & ELC_CAN_TIME_VALID)) {
+    snprintf(out, n, "Waiting for GPS time");
+    return;
+  }
+  const uint32_t m = (uint32_t)(((int64_t)t.utc / 60 + t.offset_min) % 1440);
+  const uint32_t h = m / 60;
+  snprintf(out, n, "%u:%02u %s", (unsigned)(h % 12 ? h % 12 : 12), (unsigned)(m % 60), h < 12 ? "AM" : "PM");
+}
+
 const char *item_sub(int i) {
   const Item &it = kItems[i];
   static char buf[48];
@@ -269,6 +291,7 @@ const char *item_sub(int i) {
       snprintf(buf, sizeof(buf), "Menu %s \xC2\xB7 media %s", kLower[m > 2 ? 1 : m], kLower[media_screen() > 2 ? 1 : media_screen()]);
       return buf;
     }
+    case UiMenuPage::TimeZone: tz_text(buf, sizeof(buf)); return buf;
     case UiMenuPage::Phone: return ph_home_sub();
     case UiMenuPage::Accessories: return ac_home_sub();
     default: return "Diagnostics";
@@ -598,8 +621,65 @@ void build_screens(lv_obj_t *page) {
   screens_restyle();
 }
 
+// ---------------------------------------------------------------- Time zone
+void tz_refresh() {
+  char b[32];
+  tz_text(b, sizeof(b));
+  if (s_tz_name && strcmp(lv_label_get_text(s_tz_name), b) != 0) lv_label_set_text(s_tz_name, b);
+  tz_clock(b, sizeof(b));
+  if (s_tz_clock && strcmp(lv_label_get_text(s_tz_clock), b) != 0) lv_label_set_text(s_tz_clock, b);
+  // only the listed zones are known to carry their rules; Arizona, Hawaii and UTC have none
+  const uint8_t z = H->time ? H->time().zone : 0;
+  const bool dst = z >= 1 && z <= ELC_TIME_ZONE_COUNT && strchr(ELC_TIME_ZONES[z - 1].posix, ',');
+  const char *cap = dst ? "Daylight saving changes by itself." : (z ? "No daylight saving here." : "Pick your zone with - and +.");
+  if (s_tz_cap && strcmp(lv_label_get_text(s_tz_cap), cap) != 0) lv_label_set_text(s_tz_cap, cap);
+}
+
+/** The next / previous zone, round the list. From a zone that is not in it: the first one. */
+void tz_step(int steps) {
+  if (!H->time || !H->set_time_zone || !steps) return;
+  const int n = ELC_TIME_ZONE_COUNT, cur = H->time().zone;
+  const int next = cur >= 1 && cur <= n ? ((cur - 1 + steps) % n + n) % n : 0;
+  H->set_time_zone((uint8_t)(next + 1));
+  tz_refresh();
+}
+
+void build_time_zone(lv_obj_t *page) {
+  page_title(page, "Time zone");
+  s_tz_name = label(page, "", T.label, T.accent);
+  lv_obj_align(s_tz_name, LV_ALIGN_CENTER, 0, S(-30));
+  s_tz_clock = label(page, "", T.body, T.text);
+  lv_obj_align(s_tz_clock, LV_ALIGN_CENTER, 0, S(40));
+  round_btn(page, IC_MINUS, 132, 400, 76, [](lv_event_t *) { tz_step(-1); });
+  round_btn(page, IC_PLUS, kW - 132, 400, 76, [](lv_event_t *) { tz_step(1); });
+  s_tz_cap = label(page, "", T.sub, T.faint);
+  lv_obj_align(s_tz_cap, LV_ALIGN_TOP_MID, 0, S(560));
+  add_back(page);
+  tz_refresh();
+}
+
 // ---------------------------------------------------------------- Service
-const char *const kSvcNames[kUiServiceRows] = {"Sensor link", "Odometer", "Faults", "GPS", "Audio bridge", "Left screen", "Right screen"};
+const char *const kSvcNames[kUiServiceRows] = {"Sensor link", "Odometer", "Faults", "GPS", "Audio bridge", "Left screen", "Right screen",
+                                             "Center screen"};
+
+/** The firmware version of the board on a Service row (4 the audio card, 5.. the screens). False when it is not known. */
+bool svc_version(int row, char *out, size_t n) {
+  ElcChannels *ch = chan_screen();
+  if (!ch || row < 4) return false;
+  uint8_t node = row == 5 ? ELC_CAN_NODE_SPEEDO : (row == 6 ? ELC_CAN_NODE_TSPS : ELC_CAN_NODE_CENTER);
+  if (row == 4) {
+    node = 0;
+    for (uint8_t i = 1; i < 32 && !node; i++) {
+      if (ch->nodeInfo(i).announced && ch->nodeInfo(i).a.type == ELC_TYPE_AUDIO_SINK) node = i;
+    }
+  }
+  const bool self = node == ch->node();
+  if (!node || (!self && !ch->nodeInfo(node).announced)) return false;
+  const int offset = H->time ? H->time().offset_min : 0;
+  elc_build_text(self ? elc_build_time : ch->nodeInfo(node).a.build, self ? ELC_CAN_FW_VERSION : ch->nodeInfo(node).a.fw,
+                 offset, out, n);
+  return true;
+}
 
 void svc_refresh() {
   for (int i = 0; i < kUiServiceRows; i++) {
@@ -607,6 +687,7 @@ void svc_refresh() {
     char v[48] = "";
     int level = 1;
     if (H->service_row) H->service_row(i, v, sizeof(v), &level);
+    if (level == 0) svc_version(i, v, sizeof(v));
     if (strcmp(lv_label_get_text(s_svc_val[i]), v) != 0) lv_label_set_text(s_svc_val[i], v);
     lv_obj_set_style_text_color(s_svc_val[i], level == 2 ? T.bad : (level == 0 ? T.text : T.dim), 0);
     fill(s_svc_dot[i], level == 0 ? T.ok : (level == 1 ? T.faint : T.bad));
@@ -1688,6 +1769,7 @@ void clear_page_refs() {
   memset(s_svc_dot, 0, sizeof(s_svc_dot));
   memset(s_screen_btn, 0, sizeof(s_screen_btn));
   s_demo_btn_lbl = nullptr;
+  s_tz_name = s_tz_clock = s_tz_cap = nullptr;
   s_ph_st1 = s_ph_st2 = s_ph_body = s_ph_left = nullptr;
   s_ph_n = 0;
   s_ac_st1 = s_ac_st2 = s_ac_body = s_ac_big = nullptr;
@@ -1715,6 +1797,8 @@ void tick(lv_timer_t *) {
     }
   } else if (s_page_id == UiMenuPage::Service) {
     if (slow) svc_refresh();
+  } else if (s_page_id == UiMenuPage::TimeZone) {
+    tz_refresh();
   } else if (s_page_id == UiMenuPage::Screens) {
     if (screens_sig() != s_screens_sig) screens_restyle();
   } else if (s_page_id == UiMenuPage::Phone) {
@@ -1810,6 +1894,7 @@ void ui_menu_open(UiMenuPage page) {
     case UiMenuPage::Brightness: build_brightness(s_page); break;
     case UiMenuPage::Theme: build_theme(s_page); break;
     case UiMenuPage::Screens: build_screens(s_page); break;
+    case UiMenuPage::TimeZone: build_time_zone(s_page); break;
     case UiMenuPage::Service: build_service(s_page); break;
     case UiMenuPage::Phone: build_phone(s_page); break;
     case UiMenuPage::Accessories: build_accessories(s_page); break;
@@ -1849,6 +1934,8 @@ void ui_menu_rotate(int steps) {
     int v = (int)s_level + steps * 5;
     s_level = (uint8_t)(v < 10 ? 10 : (v > 100 ? 100 : v));
     bright_apply(true);
+  } else if (s_page_id == UiMenuPage::TimeZone) {
+    tz_step(steps);
   } else if (s_page_id == UiMenuPage::Phone) {
     ph_set_focus(s_ph_focus + steps, true);
   } else if (s_page_id == UiMenuPage::Accessories) {
@@ -1937,6 +2024,10 @@ void ui_menu_describe(char *m, size_t nm, char *sb, size_t ns) {
       snprintf(m, nm, "Menu %s \xC2\xB7 Media %s",
                ui_screen_name(H->interface_screen ? H->interface_screen() : kUiScreenCenter), ui_screen_name(media_screen()));
       snprintf(sb, ns, "Choose on the screen");
+      break;
+    case UiMenuPage::TimeZone:
+      tz_text(m, nm);
+      tz_clock(sb, ns);
       break;
     case UiMenuPage::Service: {
       snprintf(m, nm, "Service");

@@ -109,6 +109,19 @@ static void test_net_codecs() {
   CHECK(n == 21 + 11);  // op, version, type, product, fw, uid, generation, produces, consumes, flags + name
   ElcNetAnnounce d;
   CHECK(elc_net_decode_announce(b, n, d));
+  CHECK(d.build == 0);
+  // the build time rides behind the name's NUL: a receiver from before it still reads the name
+  a.build = 1797170706;
+  uint8_t nb[64];
+  const size_t bn = elc_net_encode_announce(a, nb, sizeof(nb));
+  ElcNetAnnounce bd;
+  CHECK(bn == n + 5 && !std::memcmp(nb, b, n) && nb[n] == 0);
+  CHECK(elc_net_decode_announce(nb, bn, bd) && bd.build == 1797170706 && !std::strcmp(bd.name, "Radio (sim)"));
+  char old_name[25];
+  ElcChReader old(nb + 21, bn - 21);
+  old.rest_text(old_name, sizeof(old_name));
+  CHECK(!std::strcmp(old_name, "Radio (sim)"));
+  a.build = 0;
   CHECK(d.type == 9 && d.product == 9 && d.uid == 0x5D0A0009 && d.generation == 2 && d.slot() == 2);
   CHECK(d.produces == a.produces && d.consumes == a.consumes && std::strcmp(d.name, "Radio (sim)") == 0);
   CHECK(!elc_net_decode_announce(b, 10, d));
@@ -451,9 +464,59 @@ static void test_accessory_refresh() {
   item(1, "Chime volume");
   item(3, "Balance");
   CHECK(accessory_can_items(0x10, ELC_UI_TOP, false, rows, 8) == 2);
+
+  // a page with an item lost on the way is asked for again, every 5 s, until it is whole or five times
+  ElcUiItem group, child;
+  group.item = 5;
+  group.parent = ELC_UI_TOP;
+  group.kind = ELC_UI_GROUP;
+  std::snprintf(group.label, sizeof(group.label), "Equalizer");
+  child.item = 6;
+  child.parent = 5;
+  child.kind = ELC_UI_NUMBER;
+  std::snprintf(child.label, sizeof(child.label), "31 Hz");
+  auto send_item = [&](const ElcUiItem &it, uint32_t at) {
+    ElcChWriter w;
+    elc_ui_encode(it, w);
+    accessory_can_transfer(as_transfer(ELC_CH_UI, 0x10, w), at);
+  };
+  auto asks = [&](uint32_t at) {
+    bus.frames.clear();
+    accessory_can_poll(at);
+    return queried();
+  };
+  CHECK(!asks(10000));     // whole: not asked
+  send_item(child, 10000);  // its group was lost
+  CHECK(!asks(10500));     // the rest may still be coming
+  CHECK(asks(11500));
+  CHECK(!asks(12000));
+  CHECK(asks(17000));
+  send_item(group, 17100);
+  CHECK(!asks(30000));  // repaired
+  announce(ELC_TYPE_AUDIO_BRIDGE);  // a new page, all of it but the group
+  item(1, "Chime volume");
+  send_item(child, 40000);
+  int n = 0;
+  for (uint32_t at = 42000; at < 142000; at += 1000) n += asks(at);
+  CHECK(n == 5);
+}
+
+static void test_build_text() {
+  char b[32];
+  elc_build_text(1797171224u, 1, -300, b, sizeof(b));
+  CHECK(!strcmp(b, "Dec 13, 9:13 AM"));
+  elc_build_text(1797171224u, 1, 0, b, sizeof(b));
+  CHECK(!strcmp(b, "Dec 13, 2:13 PM"));
+  elc_build_text(1835395200u, 1, 0, b, sizeof(b));  // 2028-02-29 00:00
+  CHECK(!strcmp(b, "Feb 29, 12:00 AM"));
+  elc_build_text(1830297600u, 1, -60, b, sizeof(b));  // into the year before: 2028-01-01 00:00 UTC
+  CHECK(!strcmp(b, "Dec 31, 11:00 PM"));
+  elc_build_text(0, 3, -300, b, sizeof(b));
+  CHECK(!strcmp(b, "Firmware 3"));
 }
 
 int main() {
+  test_build_text();
   test_crc_and_frames();
   test_reassembly();
   test_net_codecs();

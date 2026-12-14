@@ -204,7 +204,11 @@ so the housing should treat slots 2–6 the same. The y and z values below hold 
 | | JST PH 4-pin, side entry | 37.5–48.4 | to z 68.9 | 4.8 | |
 | | Micro-Fit 3.0 2-pin | 16.1–26.8 | to z 68.8 | ≈10 | |
 | | ISP, debug and serial headers, right angle on the left edge | to 99.5 | z 21.7–58.3 | ≤5.1 | J8 also takes the jumper wire to the main board's J27 |
-| **Radio** | **SMA**, edge mount | 42.4–53.6 | **to z 80.4** (11.9 past) | straddles the card ±2.9 | FM antenna via a DIN-to-SMA pigtail |
+| **Radio rev B** (RadioCard2, the one built) | **SMA**, edge mount (Amphenol 132289), axis ≈1.45 mm off the card centre on the parts side | 17.4–28.6 (body 19.2–26.8) | **to z 80.4** (11.9 past; body from 1.9 past) | body ±3.8 about the axis; a mated plug's 8 mm hex nut ±4.6 | FM antenna via a DIN-to-SMA pigtail |
+| | AM loopstick header J5 (1 × 2, right angle) | 30.7–36.8 | to z 75.0 | 2.5 | |
+| | Parts within 3 mm of the top edge: D5 (vertical 1N5711), C13 and JP2 (disc cap, vertical 1 × 2 header), C3 (disc cap) | 14.6–17.1, 37.2–44.5, 51.1–54.1 | — | up to ≈9 | The panel's jaws stop short of these |
+| | ICSP J3 + debug serial J4, right angle on the left edge | to 99.5 | z 29–52 | 2.5 | |
+| **Radio rev A** | **SMA**, edge mount | 42.4–53.6 | **to z 80.4** (11.9 past) | straddles the card ±2.9 | FM antenna via a DIN-to-SMA pigtail |
 | | AM loopstick header (1 × 2, right angle) | 55.6–61.8 | to z 75.0 | 2.5 | |
 | | SWD + debug serial, right angle on the left edge | to 99.5 | z 30.7–54.4 | 2.5 | |
 | **LTE** (not on the current panel) | LTE mini board's cable, Dupont ends on J2 (rev B; the mini board itself lies flat beside it, or on the case) | — | — | **≈17** | |
@@ -244,8 +248,26 @@ every parameter value, so a changed default only takes effect once the instance'
     a 10 mm plug) and screws down with one M3 into a boss on a new 8 mm shelf at the pod's top end. An empty slot
     takes a **blank panel** with a stiffening rib down its middle. The strip past slot 6 is part of the shell. No card
     PCB changes: the cards have no holes near their top edge. Pick the card in each slot as before ("Slot 1 card" …
-    "Slot 6 card"; as delivered 1 Audio, 2 Sensor, 3 GPS, 4 Radio, 5–6 empty). Check before printing: no card may
+    "Slot 6 card"; as delivered 1 Audio, 2 Sensor, 3 GPS, 4 Radio rev B since v7.3, 5–6 empty). Check before printing: no card may
     carry parts within about 3 mm of its top edge outside its connectors, or the jaws will hit them.
+  - *Panels for the current cards* (v7.3, 2026-12-11): slot choice **"Radio rev B (through-hole)"** (slot 4's default;
+    "Radio rev A (SMD)" stays for the old card) cuts the RadioCard2 openings: the SMA at y 18.2–27.8, X −5.5…+2.6 from
+    the card centre (clears a mated plug's 8 mm hex nut, 9.24 across corners), joined to the loopstick header opening
+    (y 28.0–36.8), both plus the 1 mm port margin. The jaws also stop short of the rev B parts within 3 mm of the top
+    edge (D5, C13 + JP2, C3), from a per-card jaw-stop list. A connector opening that reaches past its own panel's edge
+    now notches the neighbouring panel too (the SMA nut overhangs slot 5's blank by about 1.3 mm). "Audio (rev J)" is
+    the current audio card: its openings were already rev J's (v6.1) and still match the board. The reference radio rev B
+    card carries its SMA body, legs, nut envelope, J5 and those near-edge parts with their tails. Clash check: no
+    interference between the 11 housing parts and the 129 reference bodies, or between housing parts; blank panel 5 is
+    0.43 mm off the SMA nut envelope.
+  - *Audio panel, tight openings* (v7.4, 2026-12-11): the slot 1 panel's single opening over the whole RCA block (it
+    left thin strips beside it) is replaced by one stepped hole per RCA barrel: Ø10.8 for the barrel's Ø10.2 collar up
+    to 2.7 mm past the card edge, then Ø9.0 round the Ø8.3 barrel. The mic jack gets a Ø6.8 hole round its Ø6 nose
+    (axis taken ≈3 mm off the parts face). The block's 1.0 mm front plate sits in a 1.0 mm pocket under the panel (0.5 mm
+    clear), and a 1.0 mm raised pad on top over the block (y 26.5–63.5, full panel width) keeps the panel 2.4 mm thick
+    there. Narrowest material: 3.2 mm between the two barrel columns in the collar step (5.0 mm above it), 4.1 mm to the
+    panel's pod-side edge, 4.4 mm to its card-side edge. The barrels stand 4.9 mm proud of the pad for the plugs (was
+    5.9 mm above the old panel). The panel no longer notches slot 2's. Clash check: no interference.
   - Shape settings: hull depth 12, hull crown 5, pod flare 12, pod corner radius 8, shell edge radius 6.
 - **Card indexing.** Each card body sits 3.34 mm from its pin row on the parts side (toward slot 1), and the rails
   are offset to suit. Each slot also has an **index rib** on the top guide wall where a reversed card's body would have

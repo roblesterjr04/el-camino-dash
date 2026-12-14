@@ -144,7 +144,7 @@ in [`../esp32_p4_doom/README.md`](../esp32_p4_doom/README.md#the-iwad)). The 3.4
 Doom at exactly 2× (640×400) and it has the TF slot. The 4" has neither, so it gets no `-doom` env.
 
 **The speed lock.** It starts only when parked: fresh sensor data under 1 mph (a bench that has never had sensor
-data counts as parked), not in reverse, no call card, demo drive off, no unacknowledged caution or warning. It goes
+data counts as parked), not in reverse, no call card, demo drive and test sensor data off, no unacknowledged caution or warning. It goes
 back to the gauges by itself at 2 mph, when the sensor data stops, in reverse (before the camera takes the screen),
 when a call comes in, or on a new caution or warning. Stopping pauses the game; the next start carries on. An engine
 error stops it until the next restart.
@@ -210,7 +210,7 @@ Per env: `TSPS_WAVESHARE_3C4`, `TSPS_USE_JD9365`, `TSPS_PANEL_1024X600`, `TSPS_D
 | Namespace | Key | What |
 | --- | --- | --- |
 | `display` | `role` | bench position override (absent = the strap decides) |
-| `center` | `tz` | POSIX time zone (default `GMT0`) |
+| `center` | `tz` | POSIX time zone (default `GMT0`): Menu → Time zone, the console's Display page, or the `tz` command |
 | `center` | `view`, `ctheme` | center view, theme |
 | `center` | `iface`, `media`, `mshown` | interface screen, media screen, media shown on the media screen |
 | `center` | `rlayout` | right screen's Classic layout (1 = fuel + lamps) |

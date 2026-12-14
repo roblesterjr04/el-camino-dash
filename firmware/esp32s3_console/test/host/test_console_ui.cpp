@@ -262,6 +262,24 @@ static void test_drive_pages_and_menu() {
   ui.right_turn(1, T);
   CHECK(press(ui, "Done") && ui.mode() == ConsoleMode::Menu);  // keeps it
   drain(ui);
+  // the time zone: a fixed offset shows as one; nothing goes out until OK, and Undo sends nothing
+  ElcCanTime tz;
+  tz.utc = 1790712987u;
+  tz.offset_min = -240;
+  tz.flags = ELC_CAN_TIME_VALID;
+  elc_can_encode_time(tz, f);
+  ui.feed(f, T);
+  CHECK(pick(ui, "Time zone") && ui.mode() == ConsoleMode::Edit);
+  CHECK(row(ui, "Time zone") && !strcmp(row(ui, "Time zone")->value, "UTC-4"));
+  ui.right_turn(1, T);
+  CHECK(!strcmp(row(ui, "Time zone")->value, "Eastern") && !pop(ui, f));
+  CHECK(press(ui, "Undo") && !pop(ui, f) && !strcmp(row(ui, "Time zone")->value, "UTC-4"));
+  CHECK(pick(ui, "Time zone"));
+  ui.right_turn(2, T);
+  CHECK(press(ui, "Done"));
+  CHECK(pop(ui, f) && elc_can_decode_setting_request(f, req) && req.setting == ELC_CAN_SET_TIME_ZONE && req.value == 2);
+  CHECK(!strcmp(row(ui, "Time zone")->value, "Central"));
+  drain(ui);
   CHECK(press(ui, "Back") && ui.menu_page() == ConsoleUi::kMHome);
   CHECK(pick(ui, "Display"));
   CHECK(press(ui, "Exit") && ui.mode() == ConsoleMode::Drive);  // straight out from any depth

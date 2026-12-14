@@ -21,6 +21,11 @@
 #define SENSOR_LINK_KEEPALIVE_MS 350u
 #endif
 
+// Test data older than this is dropped, and the real sensors are back.
+#ifndef SENSOR_TEST_STALE_MS
+#define SENSOR_TEST_STALE_MS 1000u
+#endif
+
 /**
  * Owns the sensor_pack UART on a gauge board: parses frames, keeps the last good one, tracks
  * staleness, and (optionally) sends the keepalive byte. Replaces the per-app copies of this logic.
@@ -63,6 +68,12 @@ class SensorLink {
   /** The frame last() holds came from the bus (the center must not send it back out). */
   bool fromBus() const { return _from_bus; }
 
+  /** Test data from the bus (0x108..0x10C). Wins over everything, the UART too, until none came for
+   *  SENSOR_TEST_STALE_MS. An unknown odometer keeps showing the real one. */
+  void feedTest(const ElcCanSensor &s);
+  /** The values are test data: the screen must say so. */
+  bool testing() const { return _testing; }
+
   /** Send the 0xA5 keepalive (the center only). */
   void setKeepalive(bool on) { _keepalive = on; }
 
@@ -81,6 +92,11 @@ class SensorLink {
   bool _have = false;
   uint32_t _uart_ms = 0;
   bool _have_uart = false;
+  SensorPacketValues _test{};
+  uint32_t _test_ms = 0;
+  bool _test_pending = false;
+  bool _testing = false;
+  uint32_t _real_odo = ODOMETER_UNKNOWN;
   SensorPacketValues _bus{};
   bool _bus_pending = false;
   bool _from_bus = false;

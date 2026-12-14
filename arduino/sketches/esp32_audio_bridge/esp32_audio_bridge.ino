@@ -38,6 +38,7 @@
 #include "BluetoothA2DPSink.h"
 #include "art_variants.h"
 #include "audio_engine.h"
+#include "boot_log.h"
 #include "chimes.h"
 #include "esp_avrc_api.h"
 #include "esp_bt.h"
@@ -50,6 +51,7 @@
 #if __has_include(<elc_can.h>)
 #include <elc_can.h>
 #include <elc_chan_msg.h>
+#include <elc_fw_esp32.h>
 #define AUDIO_BRIDGE_CAN 1
 #else
 #define AUDIO_BRIDGE_CAN 0
@@ -519,6 +521,25 @@ static bool run_phone_command(uint8_t cmd, uint8_t arg, uint8_t list_serial, boo
   return phone_command(cmd, arg, list_serial, check_serial);
 }
 
+// The latest link drop not yet in the center's log (can_send_link_log).
+static PhoneLinkDown s_link_down;
+static bool s_link_down_held = false;
+
+/** Every loop pass: a link drop goes into the saved event history at once (boot_log.h), so it is kept with or
+ *  without a center listening, then waits for the center's log. A drop that comes while one waits replaces it and
+ *  is counted ("+earlier drops"). */
+static void link_down_poll() {
+  PhoneLinkDown d;
+  if (!phone_take_link_down(&d)) return;
+  boot_log_link_down(d.reason, d.up_ms / 1000u, d.missed);
+  if (s_link_down_held) {
+    const unsigned m = d.missed + 1u + s_link_down.missed;
+    d.missed = m > 255 ? 255 : (uint8_t)m;
+  }
+  s_link_down = d;
+  s_link_down_held = true;
+}
+
 #if AUDIO_BRIDGE_CAN
 // phone.h mirrors the CAN numbering so it builds without the CAN library; keep them in step.
 static_assert(kPhoneConnected == (int)ELC_CAN_PHONE_CONNECTED && kPhoneHfp == (int)ELC_CAN_PHONE_HFP &&
@@ -814,6 +835,15 @@ static void can_begin() {
   s_chan.onTransfer(can_on_transfer, nullptr);
   s_chan.onNetCommand(can_on_net_command, nullptr);
   s_chan.onDescribe(can_on_describe, nullptr);
+  // Firmware updates over CAN (README, Firmware updates without USB): not during a call, since the card restarts.
+  elc_fw_esp32_begin(&s_chan, me.product, ELC_CAN_FW_VERSION);
+  elc_fw_esp32_set_allowed(
+      [](void *) {
+        PhoneState st;
+        phone_get(&st);
+        return st.call == kCallIdle;
+      },
+      nullptr);
 
   // The sink's settings: the saved ones, else the defaults (with the volumes the bridge kept before it was a sink).
   SinkSettings st;
@@ -838,6 +868,43 @@ static void can_send_chimes_done() {
     w.u8(ELC_AUDIO_DONE).u8(node).u16(sound);
     s_chan.send(ELC_CH_AUDIO_CMD, w);
   }
+}
+
+/** The boot line (boot_log.h) as a LOG line, so the center's console shows why the card last restarted. Once when
+ *  the center is first heard (it may boot after this card), and only when the TX queue holds the whole transfer. */
+static void can_send_boot_log() {
+  static bool s_sent = false;
+  if (s_sent || !s_can.nodeAlive(ELC_CAN_NODE_CENTER, 3000)) return;
+  ElcLogLine l;
+  l.level = boot_log_unplanned() ? ELC_LOG_WARN : ELC_LOG_INFO;
+  boot_log_line(l.text, sizeof(l.text));
+  ElcChWriter w;
+  elc_log_encode(l, w);
+  if (s_can.txFree() < (w.size() + 2 + 6) / 7 + 1) return;  // frames of the transfer, and one place to spare
+  s_sent = s_chan.send(ELC_CH_LOG, w);
+  if (s_sent) Serial.println("boot line sent to the center's log");
+}
+
+/** Each Bluetooth link drop as a LOG line (a warning), with the heap: why the phone went, and whether memory was
+ *  short. Held (link_down_poll) until the center is heard and the TX queue takes the whole transfer. */
+static void can_send_link_log() {
+  if (!s_link_down_held || !s_can.nodeAlive(ELC_CAN_NODE_CENTER, 3000)) return;
+  ElcLogLine l;
+  l.level = ELC_LOG_WARN;
+  const char *why = phone_link_reason_name(s_link_down.reason);
+  const uint32_t t = s_link_down.up_ms / 1000u;
+  // the heap before the phone's name: a long name is what gets cut at 120 bytes
+  snprintf(l.text, sizeof(l.text), "link down 0x%02X %s; heap %u, min %u B; up %lu:%02lu:%02lu, %lus ago%s; %s",
+           (unsigned)s_link_down.reason, why ? why : "", (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+           (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL), (unsigned long)(t / 3600),
+           (unsigned long)(t / 60 % 60), (unsigned long)(t % 60), (unsigned long)((millis() - s_link_down.at_ms) / 1000u),
+           s_link_down.missed ? ", +earlier drops" : "", s_link_down.name);
+  ElcChWriter w;
+  elc_log_encode(l, w);
+  if (s_can.txFree() < (w.size() + 2 + 6) / 7 + 1) return;  // frames of the transfer, and one place to spare
+  if (!s_chan.send(ELC_CH_LOG, w)) return;
+  s_link_down_held = false;
+  Serial.printf("sent to the center's log: %s\n", l.text);
 }
 
 /** Now-playing text (on change and every second, so a late listener fills in) and transport (every call). */
@@ -957,6 +1024,14 @@ static void can_publish_phone() {
 }
 #endif
 
+#if AUDIO_BRIDGE_CAN
+/** A firmware image is arriving or being written: album art waits, so the loop keeps up with the bus. */
+static bool fw_updating() {
+  const ElcFwTarget *t = elc_fw_esp32_target();
+  return t && t->active();
+}
+#endif
+
 static const uint8_t kChimeBenchNode = 0x1F;  // `chime` plays as a service tool (as tools/cards_sim.py does)
 
 /** Bench console: phone commands and status without the console board (`help`). */
@@ -972,6 +1047,15 @@ static void serial_poll() {
     }
     line[n] = '\0';
     n = 0;
+#if AUDIO_BRIDGE_CAN
+    {
+      char r[400];
+      if (elc_fw_esp32_command(line, r, sizeof(r))) {  // fw, fw good
+        Serial.println(r);
+        continue;
+      }
+    }
+#endif
     char word[16] = {0}, rest[16] = {0};
     if (sscanf(line, "%15s %15s", word, rest) < 1) continue;
     const int num = atoi(rest);
@@ -980,6 +1064,18 @@ static void serial_poll() {
     bool ok = true;
     if (!strcmp(word, "phone")) {
       phone_print_status();
+      continue;
+    } else if (!strcmp(word, "boot")) {
+      char b[128];
+      boot_log_line(b, sizeof(b));
+      Serial.println(b);
+      continue;
+    } else if (!strcmp(word, "events")) {
+      if (!strcmp(rest, "clear")) {
+        boot_log_clear_events();
+      } else {
+        boot_log_print_events();
+      }
       continue;
     } else if (!strcmp(word, "audio")) {
       char a[320];
@@ -991,6 +1087,13 @@ static void serial_poll() {
                     (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
                     (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024));
 #if AUDIO_BRIDGE_CAN
+      {
+        const ElcCanStats &cs = s_can.stats();
+        Serial.printf("CAN: %s, tx %lu ok, %lu failed, rx %lu, bus-off %lu, TEC %lu, REC %lu, stray TX interrupts %lu\n",
+                      cs.running ? "running" : "not running", (unsigned long)cs.tx_ok, (unsigned long)cs.tx_fail,
+                      (unsigned long)cs.rx, (unsigned long)cs.bus_off, (unsigned long)cs.tec, (unsigned long)cs.rec,
+                      (unsigned long)cs.stray_tx_intr);
+      }
       s_sink.describe(a, sizeof(a));
       Serial.println(a);
 #endif
@@ -1051,8 +1154,8 @@ static void serial_poll() {
     } else {
       Serial.println("Commands: phone | pair [on|off] | confirm yes|no | answer | end | mute [on|off] | vol 0-15 |");
       Serial.println("  connect <n> | disconnect | forget <n> | redial | voice [on|off] | waiting 0|1|2 | route car|phone |");
-      Serial.println("  play | next | prev | chime 2|3|4 [repeat] | chime stop | audio | source bt|radio|off|next");
-      Serial.println("  (<n> = the index in `phone`)");
+      Serial.println("  play | next | prev | chime 2|3|4 [repeat] | chime stop | audio | boot | events [clear] |");
+      Serial.println("  source bt|radio|off|next | fw [good]   (<n> = the index in `phone`)");
       continue;
     }
     Serial.println(ok ? "ok" : "not done (no phone, no call, or a bad index)");
@@ -1060,9 +1163,15 @@ static void serial_poll() {
 }
 
 void setup() {
+  boot_log_begin();  // the reset reason and the previous run's record, before anything can change them
   elc_usb_begin();  // Serial at 115200, with the USB CAN link (docs/protocols/usb_link.md)
   delay(200);
   Serial.println(F("esp32_audio_bridge: A2DP sink + AVRCP + hands-free (HFP) + CAN"));
+  {
+    char b[128];
+    boot_log_line(b, sizeof(b));
+    Serial.println(b);
+  }
   Serial.printf("Audio: I2S -> external DAC (BCK=%d WS=%d DOUT=%d), mic ADC DIN=%d MCLK=%d\n", I2S_PIN_BCK, I2S_PIN_WS,
                 I2S_PIN_DATA, I2S_PIN_DIN, I2S_PIN_MCLK);
 
@@ -1162,15 +1271,24 @@ static void volume_loop() {
 }
 
 void loop() {
+  boot_log_tick(millis());
+  link_down_poll();  // into the saved event history, CAN or not
   volume_loop();
 #if AUDIO_BRIDGE_CAN
   // Drain CAN often (the bus carries ~100 sensor frames/s) and keep album art flowing; the rest runs
   // every 250 ms.
   s_can.poll();
+  elc_fw_esp32_poll(millis(), s_can.running());  // restarts into a new image; keeps one that runs well
+  {
+    const ElcFwTarget *t = elc_fw_esp32_target();
+    phone_hold(t && (t->active() || t->phase() == ElcFwTarget::Phase::Done));  // Done: it restarts in a moment
+  }
   s_sink.tick(millis());
   can_publish_phone();
   can_send_chimes_done();
-  can_serve_art();
+  can_send_boot_log();
+  can_send_link_log();
+  if (!fw_updating()) can_serve_art();
   static uint32_t s_phone_ms = 0;
   if (millis() - s_phone_ms >= 50u) {
     s_phone_ms = millis();
@@ -1204,7 +1322,7 @@ void loop() {
   s_was_streaming = streaming;
   cover_art_poll();
 #if AUDIO_BRIDGE_CAN
-  art_make_small();
+  if (!fw_updating()) art_make_small();  // the JPEG work would hold the loop
 #endif
 #if AUDIO_BRIDGE_SERIAL_METADATA
   serial_log_metadata_line();

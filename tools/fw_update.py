@@ -47,7 +47,7 @@ SERVICE_NODE = 0x1F
 END_TEXT = {0: "updated, restarting", 1: "failed: CRC mismatch", 2: "failed: flash", 3: "aborted / lost contact",
             4: "failed: image rejected"}
 WHY_TEXT = {1: "does not take this", 2: "skipped (another build)", 3: "refused: too big", 4: "busy",
-            5: "refused: the car is moving"}
+            5: "refused: not now (the car is moving, the camera is on, or in a call)"}
 
 
 class Receiver:
@@ -214,10 +214,12 @@ class Writer:
             return
         self.tokens = min(self.tokens + dt * self.pace_x10 / 10.0, 16.0)
         while self.tokens >= 1.0:
-            want = [r.cursor for r in self.rx.values() if r.state == "accepted" and r.cursor < r.end]
-            if not want:
+            need = [r for r in self.rx.values() if r.state == "accepted" and r.cursor < self.chunks]
+            if not need:
                 break
-            c = min(want)
+            c = min(r.cursor for r in need)
+            if any(r.cursor == c and r.cursor >= r.end for r in need):
+                break  # the slowest has no credit yet: going on for the others would send all of that again to it
             chunk = self.data[c * CHUNK:(c + 1) * CHUNK]
             h = ((self.session & 7) << 21) | (c & 0x1FFFFF)
             if not self.send(CH_BULK_DATA + self.node, struct.pack("<I", h)[:3] + chunk):
@@ -228,7 +230,7 @@ class Writer:
                 self.resends += 1
             self.high = max(self.high, c + 1)
             for r in self.rx.values():
-                if r.state == "accepted" and r.cursor == c and r.cursor < r.end:
+                if r.state == "accepted" and r.cursor == c:
                     r.cursor += 1
 
 
@@ -302,10 +304,12 @@ class UsbLink:
 
 
 def announces(p: bytes) -> dict | None:
-    if len(p) < 19 or p[0] != 0x01:
+    if len(p) < 21 or p[0] != 0x01:
         return None
     ver, typ, product, fw, uid, gen, prod, cons, flags = struct.unpack_from("<BBHHIBIIB", p, 1)
-    return {"type": typ, "product": product, "fw": fw, "name": p[20:].decode("utf-8", "replace")}
+    name, _, rest = p[21:].partition(b"\0")  # then, from builds that say it, when they were built
+    build = struct.unpack_from("<I", rest)[0] if len(rest) >= 4 else 0
+    return {"type": typ, "product": product, "fw": fw, "name": name.decode("utf-8", "replace"), "build": build}
 
 
 def list_nodes(bus) -> None:
@@ -326,8 +330,10 @@ def list_nodes(bus) -> None:
         print("no node answered")
     for node in sorted(seen):
         a = seen[node]
-        print("0x%02X  %-20s product %d (%s), firmware v%d" % (node, a["name"], a["product"],
-                                                              elc_fw.PRODUCTS.get(a["product"], "?"), a["fw"]))
+        print("0x%02X  %-20s product %d (%s), firmware v%d%s" % (node, a["name"], a["product"],
+                                                              elc_fw.PRODUCTS.get(a["product"], "?"), a["fw"],
+                                                              time.strftime(", built %Y-%m-%d %H:%M UTC", time.gmtime(a["build"]))
+                                                              if a["build"] else ""))
 
 
 def run(bus, data: bytes, h: dict, dest: int, pace_x10: int) -> bool:

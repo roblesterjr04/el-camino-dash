@@ -22,6 +22,7 @@
 #include <p4_touch.h>
 #include <phone_can.h>
 #include <sensor_link.h>
+#include <test_badge.h>
 #include <ui_menu.h>
 
 #include "display_main.h"
@@ -97,6 +98,11 @@ static void on_can_frame(const ElcCanFrame &f, void *) {
   static ElcCanSensorDecoder s_sensors;  // the center's re-sent sensor pack (or a USB relay), while our UART is silent
   if (s_sensors.feed(f)) {
     if (f.id == ELC_CAN_ID_SENSOR_ECON && s_sensors.complete()) s_link.feedBus(s_sensors.value());
+    return;
+  }
+  static ElcCanSensorDecoder s_test(ELC_CAN_SENSOR_TEST_OFFSET);  // test data: shown over the real sensors
+  if (s_test.feed(f)) {
+    if (f.id == ELC_CAN_ID_SENSOR_ECON + ELC_CAN_SENSOR_TEST_OFFSET && s_test.complete()) s_link.feedTest(s_test.value());
     return;
   }
   cluster_peer_frame(f);  // settings, center status, audio bridge
@@ -323,7 +329,8 @@ void side_loop() {
     gauges_update(gd, now);
   }
   phone_can_poll(cluster_peer_state().media_screen == s_role, now);  // call card on the media screen
-  fw_overlay_poll(elc_fw_esp32_target(), now);  // over everything while an update arrives
+  const bool updating = fw_overlay_poll(elc_fw_esp32_target(), now);  // over everything while an update arrives
+  test_badge_poll(s_link.testing() && !updating);
   p4_screen_frame();
 
   s_link.poll();

@@ -73,4 +73,7 @@ change. Multi-byte fields are little-endian.
 - The shells read through `elc_usb_available()` / `elc_usb_read()`, which hand over the text only.
 - The link is not a bus: no arbitration, no error frames, no bus-off. Those only happen on real CAN.
 - `shot` (screenshots) writes raw pixels on the same port: quit the relay before `tools/screenshot.py`.
-- `can` on each board's console ends with a `usb:` line (relay, mode, baud, frames up / down, drops, bad records).
+- `can` on each board's console ends with a `usb:` line (relay, mode, baud, frames up / down, drops, bad records,
+  unstalled).
+- **Unstalled:** on native USB, Arduino's serial driver can lose the interrupt that sends the next packet, and the board
+  then sends nothing until a reset. A 10 ms timer in `elc_usb_link.cpp` starts it again and counts it here.

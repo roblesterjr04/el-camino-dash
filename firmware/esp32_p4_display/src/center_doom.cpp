@@ -46,6 +46,7 @@ const char *lock_reason(bool starting) {
   if (center_camera_wants_screen() || center_camera_showing()) return "in reverse";
   if (phone_can_card_showing()) return "a call is showing";
   if (link.demo()) return "the demo drive is on";
+  if (link.testing()) return "test sensor data is on";  // it hides the real speed
   if (link.fresh()) {
     const float mph = elc_speed_rpm_to_mph(link.last().speed_rpm, WHEEL_CIRCUMFERENCE_M, 1.0f);
     if (mph >= (starting ? kStartMph : kStopMph)) return "moving";

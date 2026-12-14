@@ -20,7 +20,7 @@ static void frame(ElcCanFrame &f, uint16_t id, uint8_t len) {
   memset(f.data, 0, sizeof(f.data));
 }
 
-void elc_can_encode_sensor(const ElcCanSensor &s, ElcCanFrame out[ELC_CAN_SENSOR_FRAMES]) {
+void elc_can_encode_sensor(const ElcCanSensor &s, ElcCanFrame out[ELC_CAN_SENSOR_FRAMES], uint16_t id_offset) {
   frame(out[0], ELC_CAN_ID_SENSOR_SPEED, 8);
   put32(out[0].data, s.speed_rpm);
   put32(out[0].data + 4, s.engine_rpm);
@@ -45,11 +45,12 @@ void elc_can_encode_sensor(const ElcCanSensor &s, ElcCanFrame out[ELC_CAN_SENSOR
   put16(out[4].data, s.mpg_instant_x10);
   put16(out[4].data + 2, s.mpg_average_x10);
   out[4].data[4] = s.has_fuel_economy ? 1 : 0;
+  for (size_t i = 0; i < ELC_CAN_SENSOR_FRAMES; i++) out[i].id = (uint16_t)(out[i].id + id_offset);
 }
 
 bool ElcCanSensorDecoder::feed(const ElcCanFrame &f) {
   const uint8_t *d = f.data;
-  switch (f.id) {
+  switch ((uint16_t)(f.id - _offset)) {
     case ELC_CAN_ID_SENSOR_SPEED:
       if (f.len < 8) return false;
       _v.speed_rpm = get32(d);
@@ -336,7 +337,7 @@ void elc_can_encode_time(const ElcCanTime &t, ElcCanFrame &out) {
   put32(out.data, t.utc);
   put16(out.data + 4, (uint16_t)t.offset_min);
   out.data[6] = t.flags;
-  out.data[7] = 0;  // reserved (was the place text serial)
+  out.data[7] = t.zone;
 }
 
 bool elc_can_decode_time(const ElcCanFrame &f, ElcCanTime &out) {
@@ -344,6 +345,28 @@ bool elc_can_decode_time(const ElcCanFrame &f, ElcCanTime &out) {
   out.utc = get32(f.data);
   out.offset_min = (int16_t)get16(f.data + 4);
   out.flags = f.data[6];
+  out.zone = f.data[7];
+  return true;
+}
+
+bool elc_can_decode_gps_time(const ElcCanFrame &f, ElcCanGpsTime &out) {
+  if (f.id != ELC_CAN_ID_GPS_TIME || f.len < 8) return false;
+  out.utc = get32(f.data);
+  out.ms = get16(f.data + 4);
+  out.valid = (f.data[6] & 0x01) != 0 && out.utc != 0 && out.ms < 1000;
+  return true;
+}
+
+bool elc_can_decode_gps_position(const ElcCanFrame &f, double *lat, double *lon) {
+  if (f.id != ELC_CAN_ID_GPS_POSITION || f.len < 8) return false;
+  *lat = (double)(int32_t)get32(f.data) * 1e-7;
+  *lon = (double)(int32_t)get32(f.data + 4) * 1e-7;
+  return true;
+}
+
+bool elc_can_decode_gps_fix(const ElcCanFrame &f, uint8_t *fix_type) {
+  if (f.id != ELC_CAN_ID_GPS_MOTION || f.len < 8) return false;
+  *fix_type = f.data[6];
   return true;
 }
 

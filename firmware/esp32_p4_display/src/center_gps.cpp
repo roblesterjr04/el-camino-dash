@@ -35,6 +35,17 @@ static bool s_have_fix_ll = false;
 
 static time_t s_last_applied_sec = 0;
 
+// The GPS card on CAN (millis() of the last one, 0 = never).
+static constexpr uint32_t kCardFreshMs = 3000;
+static uint32_t s_card_ms = 0, s_card_time_ms = 0, s_card_fix_ms = 0;
+static double s_card_lat = 0.0, s_card_lon = 0.0;  // the last 0x222, until its 0x223 says whether it is a fix
+
+static bool card_fresh(uint32_t at) { return at && millis() - at < kCardFreshMs; }
+static uint32_t stamp() {
+  const uint32_t now = millis();
+  return now ? now : 1;
+}
+
 static Preferences *s_prefs = nullptr;
 
 static char s_diag_ring[CENTER_GPS_DIAG_RECENT_LINES][128];
@@ -198,6 +209,7 @@ static bool rmc_time_date_to_epoch(const char *hhmmss, const char *ddmmyy, time_
 }
 
 static void apply_epoch(time_t epoch) {
+  if (card_fresh(s_card_time_ms)) return;  // the GPS card sets the clock
   if (epoch != s_last_applied_sec) {
     struct timeval tv {};
     tv.tv_sec = epoch;
@@ -428,8 +440,44 @@ void center_gps_loop() {
   }
 }
 
-bool center_gps_have_position_fix() {
-  return s_have_fix_ll;
+bool center_gps_have_position_fix() { return s_have_fix_ll || card_fresh(s_card_fix_ms); }
+
+bool center_gps_card_heard() { return card_fresh(s_card_ms); }
+
+bool center_gps_sets_clock() { return s_have_fix_ll || card_fresh(s_card_time_ms); }
+
+bool center_gps_can_frame(const ElcCanFrame &f) {
+  ElcCanGpsTime t;
+  uint8_t fix = 0;
+  if (elc_can_decode_gps_position(f, &s_card_lat, &s_card_lon)) {
+    s_card_ms = stamp();
+    return true;
+  }
+  if (elc_can_decode_gps_fix(f, &fix)) {
+    s_card_ms = stamp();
+    if (fix >= 2) {
+      s_card_fix_ms = s_card_ms;
+      s_last_fix_lat = s_card_lat;
+      s_last_fix_lon = s_card_lon;
+    } else {
+      s_card_fix_ms = 0;
+    }
+    return true;
+  }
+  if (!elc_can_decode_gps_time(f, t)) return false;
+  s_card_ms = stamp();
+  if (!t.valid || t.utc < 1700000000u) return true;
+  if (!card_fresh(s_card_time_ms)) Serial.println("gps: clock from the GPS card (CAN)");
+  s_card_time_ms = s_card_ms;
+  // Step the clock only when it is off: the frame's own delay varies by tens of milliseconds.
+  struct timeval now;
+  gettimeofday(&now, nullptr);
+  const int64_t have = (int64_t)now.tv_sec * 1000 + now.tv_usec / 1000, want = (int64_t)t.utc * 1000 + t.ms;
+  if (have - want > 250 || want - have > 250) {
+    const struct timeval tv = {(time_t)t.utc, (suseconds_t)t.ms * 1000};
+    settimeofday(&tv, nullptr);
+  }
+  return true;
 }
 
 uint32_t center_gps_last_uart_byte_ms() {
@@ -446,7 +494,7 @@ bool center_gps_last_fix_coords(double *out_lat, double *out_lon) {
   }
   *out_lat = s_last_fix_lat;
   *out_lon = s_last_fix_lon;
-  return s_have_fix_ll;
+  return center_gps_have_position_fix();
 }
 
 void center_gps_diag_copy_partial(char *out, size_t cap) {

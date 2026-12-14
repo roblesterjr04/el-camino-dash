@@ -5,6 +5,11 @@
 
 #if defined(ARDUINO)
 #include <Arduino.h>
+#if ARDUINO_USB_CDC_ON_BOOT && ARDUINO_USB_MODE  // Serial is the chip's USB-Serial-JTAG (HWCDC)
+#include <esp_timer.h>
+#include <hal/usb_serial_jtag_ll.h>
+#define ELC_USB_HWCDC 1
+#endif
 #endif
 
 // ---- records (host-testable)
@@ -238,11 +243,40 @@ void record(const uint8_t *p, size_t n) {
   }
 }
 
+#if ELC_USB_HWCDC
+/** Every 10 ms: start a stalled sender again. Arduino's HWCDC sends the next packet from the "FIFO is empty" interrupt,
+ *  and that one can be lost. Then the interrupt stays armed, the FIFO stays free and nothing goes out until a reset
+ *  (seen on the console 2026-12-13; one flush by hand started it again). A timer, because the loop blocks in
+ *  Serial.write once the ring is full. With no host reading, the FIFO is not free: nothing to do then. */
+void usb_unstall(void *) {
+  static uint8_t s_still = 0;
+  const bool armed = usb_serial_jtag_ll_get_intr_ena_status() & USB_SERIAL_JTAG_INTR_SERIAL_IN_EMPTY;
+  const bool pending = usb_serial_jtag_ll_get_intraw_mask() & USB_SERIAL_JTAG_INTR_SERIAL_IN_EMPTY;
+  if (!armed || pending || !usb_serial_jtag_ll_txfifo_writable()) {
+    s_still = 0;
+    return;
+  }
+  if (++s_still < 2) return;
+  s_still = 0;
+  s_stats.unstalls++;
+  usb_serial_jtag_ll_txfifo_flush();  // an empty packet: the host takes it and the interrupt comes
+}
+#endif
+
 }  // namespace
 
 void elc_usb_begin(uint32_t baud) {
   Serial.setRxBufferSize(kRxBuffer);
   Serial.begin(baud);
+#if ELC_USB_HWCDC
+  static esp_timer_handle_t s_unstall = nullptr;
+  if (!s_unstall) {
+    esp_timer_create_args_t a = {};
+    a.callback = usb_unstall;
+    a.name = "usb_unstall";
+    if (esp_timer_create(&a, &s_unstall) == ESP_OK) esp_timer_start_periodic(s_unstall, 10000);
+  }
+#endif
   s_baud = s_base_baud = baud;
 }
 
@@ -316,10 +350,10 @@ bool elc_usb_take_frame(ElcCanFrame &f) {
 }
 
 void elc_usb_describe(char *out, size_t n) {
-  snprintf(out, n, "usb: %s%s, %lu baud, up %lu down %lu dropped %lu bad %lu", s_active ? "relay " : "off",
+  snprintf(out, n, "usb: %s%s, %lu baud, up %lu down %lu dropped %lu bad %lu unstalled %lu", s_active ? "relay " : "off",
            s_active ? (s_mode == ElcUsbMode::Gateway ? "(gateway)" : "(peer)") : "", (unsigned long)s_baud,
            (unsigned long)s_stats.frames_up, (unsigned long)s_stats.frames_down, (unsigned long)s_stats.dropped,
-           (unsigned long)s_stats.bad);
+           (unsigned long)s_stats.bad, (unsigned long)s_stats.unstalls);
 }
 
 #elif !defined(ARDUINO_ARCH_AVR) && !defined(ELC_USB_PORT_EXTERNAL)  // host build: no port

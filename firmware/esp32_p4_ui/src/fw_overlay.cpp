@@ -7,7 +7,7 @@
 
 namespace {
 
-const uint32_t kFailShowMs = 8000;
+const uint32_t kFailShowMs = 20000;  // long enough to read why
 
 lv_obj_t *s_panel = nullptr, *s_title = nullptr, *s_pct = nullptr, *s_bar = nullptr, *s_detail = nullptr;
 ElcFwTarget::Phase s_last = ElcFwTarget::Phase::Idle;
@@ -95,7 +95,10 @@ bool fw_overlay_poll(const ElcFwTarget *t, uint32_t now_ms) {
       default:
         lv_label_set_text(s_title, "Update failed");
         lv_label_set_text(s_pct, "");
-        lv_label_set_text(s_detail, "The old firmware stays. Try again from the console.");
+        // how far it got stays on the bar; why it stopped is what a person needs to fix it
+        lv_bar_set_value(s_bar, t->progress(), LV_ANIM_OFF);
+        lv_label_set_text_fmt(s_detail, "At %d%%: %s.\nThe old firmware stays.", pct,
+                              t->why()[0] ? t->why() : "no reason given");
         break;
     }
   }

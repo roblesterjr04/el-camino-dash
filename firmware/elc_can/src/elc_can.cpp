@@ -1,6 +1,7 @@
 #include "elc_can.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #if defined(ARDUINO_ARCH_ESP32)
@@ -12,6 +13,9 @@
 #define ELC_CAN_HAVE_TWAI 1
 #include <driver/gpio.h>
 #include <driver/twai.h>
+#if defined(BOARD_HAS_PSRAM)
+#include <esp_heap_caps.h>
+#endif
 #else
 #define ELC_CAN_HAVE_TWAI 0
 #endif
@@ -19,6 +23,8 @@
 static const uint32_t kHeartbeatMs = 1000;
 static const uint32_t kRecoverRetryMs = 1000;
 static const size_t kTxQueueLen = 16;
+static const uint32_t kBusHeardMs = 1500;  // another node's frame this recently: someone is there to acknowledge ours
+static const uint32_t kBusGoneMs = 3000;
 
 uint8_t elc_can_read_slot_id(int id0_pin, int id1_pin) {
 #if defined(ARDUINO_ARCH_ESP32)
@@ -58,12 +64,21 @@ uint8_t elc_can_read_card_slot(int adc_pin) {
 
 #if ELC_CAN_HAVE_TWAI
 
+// The patched TWAI HAL on the classic ESP32 (esp32_twai_hal_v1_fix.c); not linked on other chips.
+extern "C" uint32_t elc_twai_stray_tx_intr(void) __attribute__((weak));
+
 bool ElcCan::begin(int tx_pin, int rx_pin, uint8_t node, ElcCanNodeType type) {
   _node = node;
   _type = type;
   elc_usb_set_identity(node, (ElcCanNodeType)type, ELC_CAN_FW_VERSION);
   if (tx_pin < 0 || rx_pin < 0) {
     return false;
+  }
+  if (!_q) {
+#if defined(BOARD_HAS_PSRAM)
+    _q = (ElcCanFrame *)heap_caps_calloc(kSoftTxLen, sizeof(ElcCanFrame), MALLOC_CAP_SPIRAM);  // internal RAM is short
+#endif
+    if (!_q) _q = (ElcCanFrame *)calloc(kSoftTxLen, sizeof(ElcCanFrame));
   }
   twai_general_config_t g = TWAI_GENERAL_CONFIG_DEFAULT((gpio_num_t)tx_pin, (gpio_num_t)rx_pin, TWAI_MODE_NORMAL);
   g.tx_queue_len = kTxQueueLen;
@@ -88,24 +103,51 @@ bool ElcCan::begin(int tx_pin, int rx_pin, uint8_t node, ElcCanNodeType type) {
   return true;
 }
 
-bool ElcCan::bus_send(const ElcCanFrame &f) {
-  if (!_stats.running || _recovering) {
-    return false;
-  }
+static bool twai_put(const ElcCanFrame &f, bool others_heard) {
   twai_message_t m = {};
   m.identifier = f.id;
   m.data_length_code = f.len > 8 ? 8 : f.len;
-  // Single shot (elc_can.h), except BULK data: it is paced, has the lowest priority but one, and would otherwise lose
-  // every arbitration it meets; the controller retries it until it is acknowledged.
-  m.ss = (f.id & ~0x1F) == ELC_CH_BULK_DATA ? 0 : 1;
+  // Single shot (elc_can.h), except BULK data and, while another node is heard, the channel protocol and the heartbeat
+  // (the lowest priority on the bus, so the first to lose arbitration, and only one a second): the controller
+  // retries those until they are acknowledged. A single-shot frame that loses arbitration is gone, and one lost frame
+  // loses its whole transfer (a menu item, a firmware offer). Alone on the bus nobody acknowledges: no retries then.
+  // (elc_ch_base() is 0 for the raw channels, BULK data and audio streams.)
+  const bool retry = (f.id & ~0x1F) == ELC_CH_BULK_DATA || (others_heard && (elc_ch_base(f.id) || (f.id & ~0x1F) == ELC_CAN_ID_HEARTBEAT_BASE));
+  m.ss = retry ? 0 : 1;
   memcpy(m.data, f.data, m.data_length_code);
   return twai_transmit(&m, 0) == ESP_OK;
 }
+
+/** Moves queued frames into the driver's queue while it has room, oldest first. */
+void ElcCan::drain() {
+  while (_qn && twai_put(_q[_qh], othersHeard())) {
+    _qh = (uint16_t)((_qh + 1) % kSoftTxLen);
+    _qn--;
+  }
+}
+
+bool ElcCan::bus_send(const ElcCanFrame &f, bool may_wait) {
+  if (!_stats.running || _recovering) {
+    return false;
+  }
+  twai_status_info_t st;
+  if (_bus_gone && twai_get_status_info(&st) == ESP_OK && st.msgs_to_tx) return false;  // stuck: see poll()
+  drain();
+  // Straight to the driver only when nothing waits ahead of it: frames leave in the order they were sent
+  if (!_qn && twai_put(f, othersHeard())) return true;
+  if (!may_wait || !_q || _qn >= kSoftTxLen) return false;
+  _q[(_qh + _qn) % kSoftTxLen] = f;
+  _qn++;
+  return true;
+}
+
+bool ElcCan::othersHeard() const { return _bus_heard && millis() - _bus_rx_ms < kBusHeardMs; }
 
 size_t ElcCan::txFree() const {
   if (!_stats.running || _recovering) {
     return elc_usb_active() ? kTxQueueLen : 0;  // the USB link alone does not queue
   }
+  if (_qn) return 0;  // frames wait in the software queue: bulk senders hold back until it is empty
   twai_status_info_t st;
   if (twai_get_status_info(&st) != ESP_OK || st.msgs_to_tx >= kTxQueueLen) {
     return 0;
@@ -121,19 +163,30 @@ void ElcCan::poll() {
   int ubudget = 512;  // bound the work per loop pass
   while (ubudget-- > 0 && elc_usb_take_frame(uf)) {
     deliver(uf, now);
-    if (elc_usb_gateway()) bus_send(uf);
+    if (elc_usb_gateway()) bus_send(uf, true);  // nobody here to send it again: BULK data may wait too
   }
+
+  // Everyone else went quiet (unplugged, powered down): a frame being retried blocks the driver, so what waits behind it
+  // is dropped rather than sent stale when the bus comes back.
+  if (_bus_heard && now - _bus_rx_ms >= kBusGoneMs) {
+    _bus_heard = false;
+    _bus_gone = true;
+    _qn = 0;
+  }
+  if (_stats.running && !_recovering) drain();
 
   if (_stats.running) {
     twai_status_info_t st;
     if (twai_get_status_info(&st) == ESP_OK) {
       _stats.tec = st.tx_error_counter;
       _stats.rec = st.rx_error_counter;
+      if (elc_twai_stray_tx_intr) _stats.stray_tx_intr = elc_twai_stray_tx_intr();
       if (st.state == TWAI_STATE_BUS_OFF && (!_recovering || now - _recover_ms >= kRecoverRetryMs)) {
         if (!_recovering) {
           _stats.bus_off++;
         }
         _recovering = true;
+        _qn = 0;  // recovery empties the driver's queue too: nothing from before the bus-off goes out late
         _recover_ms = now;
         twai_initiate_recovery();
       } else if (st.state == TWAI_STATE_STOPPED && _recovering) {
@@ -154,6 +207,9 @@ void ElcCan::poll() {
       f.len = m.data_length_code > 8 ? 8 : m.data_length_code;
       memcpy(f.data, m.data, f.len);
       _stats.rx++;
+      _bus_heard = true;
+      _bus_gone = false;
+      _bus_rx_ms = now;
       if (elc_usb_gateway()) elc_usb_send_frame(f);  // the laptop sees the whole bus
       deliver(f, now);
     }
@@ -171,7 +227,7 @@ bool ElcCan::begin(int, int, uint8_t node, ElcCanNodeType type) {
   elc_usb_set_identity(node, type, ELC_CAN_FW_VERSION);
   return false;
 }
-bool ElcCan::bus_send(const ElcCanFrame &) { return false; }
+bool ElcCan::bus_send(const ElcCanFrame &, bool) { return false; }
 size_t ElcCan::txFree() const { return elc_usb_active() ? kTxQueueLen : 0; }
 void ElcCan::poll() {
 #if defined(ARDUINO)
@@ -189,7 +245,9 @@ void ElcCan::poll() {
 
 bool ElcCan::send(const ElcCanFrame &f) {
   const bool usb = elc_usb_send_frame(f);
-  const bool bus = bus_send(f);
+  // BULK data does not wait: its writer (elc_bulk.cpp) keeps a refused frame and tries again, and a window of the lowest
+  // priority data in the queue would hold up everything sent after it.
+  const bool bus = bus_send(f, (f.id & ~0x1F) != ELC_CH_BULK_DATA);
   if (bus) {
     _stats.tx_ok++;
   } else {

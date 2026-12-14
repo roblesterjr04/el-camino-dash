@@ -25,6 +25,9 @@ uint32_t s_st_ms = 0;
 ElcCanCenterStatus s_status;
 uint32_t s_status_ms = 0;
 
+ElcCanTime s_time;
+uint32_t s_time_ms = 0;
+
 // Brightness applied to this panel: the center's setting, or the level being dragged on this screen's menu.
 uint8_t s_applied_level = 0;
 bool s_applied_follow = false;
@@ -112,12 +115,12 @@ void h_service_row(int row, char *b, size_t n, int *level) {
       break;
     }
     default: {
-      const uint8_t screen = row == 5 ? ELC_CAN_SCREEN_LEFT : ELC_CAN_SCREEN_RIGHT;
+      const uint8_t screen = row == 5 ? ELC_CAN_SCREEN_LEFT : (row == 6 ? ELC_CAN_SCREEN_RIGHT : ELC_CAN_SCREEN_CENTER);
       if (screen == C.self_screen) {
         snprintf(b, n, "This screen");
         *level = 0;
       } else {
-        const bool alive = C.node_alive && C.node_alive(row == 5 ? ELC_CAN_NODE_SPEEDO : ELC_CAN_NODE_TSPS);
+        const bool alive = C.node_alive && C.node_alive(row == 5 ? ELC_CAN_NODE_SPEEDO : (row == 6 ? ELC_CAN_NODE_TSPS : ELC_CAN_NODE_CENTER));
         snprintf(b, n, "%s", alive ? "On CAN" : "No reply");
         *level = alive ? 0 : 1;
       }
@@ -129,6 +132,19 @@ void h_service_row(int row, char *b, size_t n, int *level) {
 bool h_demo() { return (s_status.flags & ELC_CAN_STATUS_DEMO) != 0; }
 void h_set_demo(bool on) { request(ELC_CAN_SET_DEMO, on ? 1 : 0); }
 void h_open_center_page(uint8_t which) { request(ELC_CAN_ACT_OPEN_CENTER_PAGE, which); }
+
+/** The center's last 0x220, carried on to now; flags 0 when it is not heard. */
+ElcCanTime h_time() {
+  ElcCanTime t = s_time;
+  const uint32_t age = millis() - s_time_ms;
+  if (!s_time_ms || age > 10000) t.flags = 0;
+  t.utc += age / 1000;
+  return t;
+}
+void h_set_time_zone(uint8_t z) {
+  request(ELC_CAN_SET_TIME_ZONE, z);
+  s_time.zone = z;  // show the choice at once; the center's 0x220 confirms it
+}
 
 UiMenuHost s_host;
 
@@ -164,6 +180,8 @@ void cluster_peer_begin(const ClusterPeerConfig &cfg) {
   s_host.service_row = h_service_row;
   s_host.demo = h_demo;
   s_host.set_demo = h_set_demo;
+  s_host.time = h_time;
+  s_host.set_time_zone = h_set_time_zone;
   s_host.open_center_page = h_open_center_page;
   ui_menu_begin(&s_host);
   media_can_begin(C.send);
@@ -182,6 +200,10 @@ void cluster_peer_frame(const ElcCanFrame &f) {
   if (elc_can_decode_center_status(f, cs)) {
     s_status = cs;
     s_status_ms = millis();
+    return;
+  }
+  if (elc_can_decode_time(f, s_time)) {
+    s_time_ms = millis() ? millis() : 1;
     return;
   }
   media_can_frame(f);

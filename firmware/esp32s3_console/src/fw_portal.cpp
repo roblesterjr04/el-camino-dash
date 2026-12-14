@@ -10,11 +10,16 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "console_web.h"
 #include "oled_gfx.h"
+#include "web_page.h"
 
 namespace {
 
-const uint32_t kIdleMs = 10u * 60u * 1000u;  // the hotspot closes after this long with nothing uploaded
+const uint32_t kIdleMs = 10u * 60u * 1000u;  // the hotspot closes after this long with no request from the page
+// A pause in the phone's Wi-Fi this long ends the upload (the web server's own limit is 1 s, too short for a file that
+// takes 5 minutes). CAN is not polled while it waits, so it stays under the 6 s the writer gives a silent screen.
+const uint32_t kUploadWaitMs = 5000;
 const size_t kRing = 32 * 1024;               // upload bytes held for the screens that have not taken them yet
 const uint16_t kPaceX10 = 25;                  // one data frame per 0.4 ms (the firmware profile, can_channels.md)
 
@@ -79,7 +84,7 @@ const char *rx_text(const ElcBulkWriter::Receiver &r) {
     switch (r.result) {
       case ELC_BULK_WHY_TARGET: return "skipped (another build)";
       case ELC_BULK_WHY_BUSY: return "busy";
-      case ELC_BULK_WHY_NOT_NOW: return "refused: car moving";
+      case ELC_BULK_WHY_NOT_NOW: return "refused: not now (car moving, camera on, or in a call)";
       case ELC_BULK_WHY_SIZE: return "refused: too big";
       default: return "refused";
     }
@@ -115,8 +120,19 @@ void remote_result() {
   char nm[28];
   int w = 0;
   bool any = false;
-  for (int i = 0; i < s_writer.receivers(); i++) {
-    const auto &r = s_writer.receiver(i);
+  bool took = false;  // somebody this build is for answered
+  // the boards this build is for first: those are the answer, and the OLED has room for little more
+  for (int k = 0; k < 2 * s_writer.receivers(); k++) {
+    const auto &r = s_writer.receiver(k % s_writer.receivers());
+    const bool other = r.state == ElcBulkWriter::RxState::Refused && r.result == ELC_BULK_WHY_TARGET;
+    if (other != (k >= s_writer.receivers())) continue;
+    if (other && !took) {
+      w += snprintf(s_job.result + w, sizeof(s_job.result) - (size_t)w, "%sNo %s of build %s answered", any ? "; " : "",
+                    product_name(s_job.hdr.product), s_job.hdr.variant);
+      any = took = true;
+      if (w >= (int)sizeof(s_job.result)) break;
+    }
+    took = true;
     w += snprintf(s_job.result + w, sizeof(s_job.result) - (size_t)w, "%s%s: %s", any ? "; " : "",
                   node_name(r.node, nm, sizeof(nm)), rx_text(r));
     any = true;
@@ -243,34 +259,9 @@ void finish_upload() {
 
 // ---- the page ----
 
-const char kPage[] PROGMEM = R"HTML(<!doctype html><html><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>El Camino firmware</title>
-<style>body{font:16px system-ui,sans-serif;margin:0;padding:16px;background:#111;color:#eee;max-width:560px}
-h1{font-size:20px}input,button{font:inherit}button{padding:10px 18px;margin-top:12px;background:#e8a33a;border:0;
-border-radius:6px;color:#111}progress{width:100%;height:18px}#log{white-space:pre-wrap;color:#ccc}small{color:#999}</style>
-</head><body><h1>El Camino firmware update</h1>
-<p>Upload one <b>.elcfw</b> file at a time (PlatformIO writes it next to firmware.bin):</p>
-<ul><li><b>console.elcfw</b>: this console</li><li><b>display-waveshare4c.elcfw</b>: the left and right screens</li>
-<li><b>display-waveshare3c4.elcfw</b>: the center screen</li></ul>
-<p><small>Keep the ignition on and the car still. A screen shows its progress and restarts when done; if the new firmware
-does not start well it goes back to the old one by itself.</small></p>
-<input type="file" id="f" accept=".elcfw"><br><button id="b">Upload</button>
-<p><progress id="p" max="1000" value="0"></progress></p><div id="log"></div>
-<script>
-const $=id=>document.getElementById(id);let polling=null;
-function poll(){fetch('/status').then(r=>r.json()).then(s=>{$('p').value=s.progress;$('log').textContent=s.text}).catch(()=>{})}
-$('b').onclick=()=>{const f=$('f').files[0];if(!f){return}
- const x=new XMLHttpRequest(),d=new FormData();d.append('file',f,f.name);
- $('b').disabled=true;$('log').textContent='Sending '+f.name+' ...';polling=setInterval(poll,700);
- x.onload=()=>{clearInterval(polling);poll();$('log').textContent=x.responseText;$('b').disabled=false};
- x.onerror=()=>{clearInterval(polling);$('log').textContent='The connection dropped (the console restarts after its own update).';$('b').disabled=false};
- x.open('POST','/update');x.send(d)};
-poll();
-</script></body></html>)HTML";
-
 void on_page() {
   s_touch_ms = millis();
-  s_server->send_P(200, "text/html", kPage);
+  s_server->send_P(200, "text/html", kWebPage);
 }
 
 uint16_t job_progress() {
@@ -322,10 +313,43 @@ void on_status() {
   s_server->send(200, "application/json", body);
 }
 
+/** The page is open somewhere and asks every 2 s, only while it is in front: that keeps the hotspot open. */
+void on_diag() {
+  s_touch_ms = millis();
+  if (!s_cfg.web || !s_cfg.board) return s_server->send(503, "text/plain", "Not available");
+  ConsoleWebBoard b;
+  s_cfg.board(b);
+  const std::string j = s_cfg.web->diagnostics(b, millis());
+  s_server->send_P(200, "application/json", j.c_str(), j.size());
+}
+
+void on_settings() {
+  s_touch_ms = millis();
+  if (!s_cfg.web) return s_server->send(503, "text/plain", "Not available");
+  const std::string j = s_cfg.web->settings(millis());
+  s_server->send_P(200, "application/json", j.c_str(), j.size());
+}
+
+void on_test() {
+  s_touch_ms = millis();
+  if (!s_cfg.web) return s_server->send(503, "text/plain", "Not available");
+  const std::string j = s_cfg.web->test(millis());
+  s_server->send_P(200, "application/json", j.c_str(), j.size());
+}
+
+void on_set() {
+  s_touch_ms = millis();
+  const String id = s_server->arg("id"), v = s_server->arg("v");
+  const char *why = s_cfg.web ? s_cfg.web->set(id.c_str(), v.c_str(), millis()) : "Not available";
+  Serial.printf("web: set %s = %s%s%s\n", id.c_str(), v.c_str(), why ? ": " : "", why ? why : "");
+  s_server->send(why ? 400 : 200, "text/plain", why ? why : "ok");
+}
+
 void on_upload() {
   HTTPUpload &u = s_server->upload();
   switch (u.status) {
     case UPLOAD_FILE_START:
+      s_server->client().setTimeout(kUploadWaitMs);
       if (s_writer.busy()) s_writer.abort(millis());
       s_job.state = Job::Header;
       s_job.head_n = 0;
@@ -337,7 +361,15 @@ void on_upload() {
       break;
     case UPLOAD_FILE_WRITE: feed(u.buf, u.currentSize); break;
     case UPLOAD_FILE_END: finish_upload(); break;
-    case UPLOAD_FILE_ABORTED: fail("The upload was cut off"); break;
+    case UPLOAD_FILE_ABORTED: {
+      if (s_job.state == Job::Failed) break;  // it had failed already: keep that reason
+      char why[96];
+      snprintf(why, sizeof(why), "The phone stopped sending at %u%%. Keep it awake and close by",
+               (unsigned)(job_progress() / 10));
+      fail(why);
+      Serial.printf("fw: %s\n", s_job.result);
+      break;
+    }
     default: break;
   }
 }
@@ -387,6 +419,10 @@ bool fw_portal_start(uint32_t now_ms) {
     s_server = new WebServer(80);
     s_server->on("/", HTTP_GET, on_page);
     s_server->on("/status", HTTP_GET, on_status);
+    s_server->on("/diag", HTTP_GET, on_diag);
+    s_server->on("/settings", HTTP_GET, on_settings);
+    s_server->on("/test", HTTP_GET, on_test);
+    s_server->on("/set", HTTP_POST, on_set);
     s_server->on("/update", HTTP_POST, on_update_done, on_upload);
     s_server->onNotFound(on_page);
   }
@@ -404,6 +440,7 @@ void fw_portal_stop() {
   if (s_writer.busy()) s_writer.abort(millis());
   if (s_job.state == Job::Local) s_local.abort();
   s_job.state = Job::None;
+  if (s_cfg.web) s_cfg.web->sensor_test().stop();
   if (s_server) s_server->stop();
   WiFi.softAPdisconnect(true);
   WiFi.mode(WIFI_OFF);
@@ -419,7 +456,7 @@ void fw_portal_poll(uint32_t now_ms) {
   // signed, or the difference wraps to ~49 days and the hotspot closes the moment a browser loads the page
   now_ms = millis();
   if ((int32_t)(now_ms - s_touch_ms) > (int32_t)kIdleMs) {
-    Serial.println("fw: 10 minutes with nothing uploaded");
+    Serial.println("fw: 10 minutes with the page not in use");
     fw_portal_stop();
   }
 }
@@ -433,8 +470,17 @@ void fw_portal_draw(OledGfx &g, uint32_t now_ms, const lv_font_t *title, const l
   if (fw_portal_busy() || s_job.state == Job::Done || s_job.state == Job::Failed) {
     char b[64];
     if (s_job.state == Job::Done || s_job.state == Job::Failed) {
-      g.text(s_job.state == Job::Done ? "Done" : "Failed", 4, 34, title, 15);
-      g.text(s_job.result, 4, 54, small, 10, TextAlign::Left, 248);
+      g.text(s_job.state == Job::Done ? "Done" : "Failed", 4, 29, title, 15);
+      // the reason, over two lines
+      char a[sizeof(s_job.result)];
+      snprintf(a, sizeof(a), "%s", s_job.result);
+      size_t cut = strlen(a);
+      while (cut && g.text_width(a, small) > 248) {
+        while (cut && a[cut - 1] != ' ') cut--;
+        if (cut) a[--cut] = '\0';
+      }
+      g.text(a, 4, 45, small, 13, TextAlign::Left, 248);
+      if (s_job.result[cut]) g.text(s_job.result + cut + 1, 4, 60, small, 13, TextAlign::Left, 248);
     } else {
       snprintf(b, sizeof(b), "%s", s_msg[0] ? s_msg : "Reading the file");
       g.text(b, 4, 32, body, 15, TextAlign::Left, 200);
@@ -450,7 +496,8 @@ void fw_portal_draw(OledGfx &g, uint32_t now_ms, const lv_font_t *title, const l
   g.text(b, 4, 30, body, 15);
   snprintf(b, sizeof(b), "Password  %s", s_pass);
   g.text(b, 4, 46, body, 15);
-  g.text("then open 192.168.4.1          Back: close", 4, 61, small, 8);
+  g.text("then open 192.168.4.1", 4, 61, small, 8);
+  g.text("Back / Menu: close", 252, 61, small, 8, TextAlign::Right);
   (void)title;
 }
 
