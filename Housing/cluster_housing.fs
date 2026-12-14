@@ -19,6 +19,16 @@ BoardV4::import(path : "b779ac360a00653b1f8efd1f", version : "d1ccd6621638a5a789
 // reference centre screen now carries its bosses for the clash check.
 // v7.2 (2026-12-04): the board posts' M3 pilots run the full post length to a 2 mm floor behind the front face (were
 // 9 mm deep; the screws bottomed out and split the posts).
+// v7.3 (2026-12-11): panel for the radio card rev B (RadioCard2: SMA at card x 70 = board y 23, AM loopstick header at
+// y 30.7-36.8), as a new slot choice "Radio rev B" (slot 4's default); "Radio" stays rev A. The SMA opening clears a mated
+// plug's 8 mm hex nut. The jaws also stop short of the parts within 3 mm of the top edge (cardJawStops), and a connector
+// opening that reaches past its own panel's edge now notches the neighbouring panel (or the strip past slot 6) too.
+// Reference audio (rev J) and radio rev B cards carry their top-edge parts for the clash check.
+// v7.4 (2026-12-11): the audio panel (slot 1) no longer has one big opening over the RCA block, which left thin strips.
+// Each RCA barrel gets its own stepped hole (10.8 mm for the barrel's collar, then 9.0 mm hugging the 8.3 mm barrel),
+// the mic jack a 6.8 mm hole round its nose, and the panel a 1 mm pocket on its underside for the block's front plate
+// plus a 1 mm raised pad on top over the block, so the panel stays 2.4 mm thick there. Openings can now be round
+// ([y, X, r, from, to, "cyl"], heights past the card's top edge); cardPockets / cardPads per card.
 // v5 (no front lip, rectangular board moved down, six 60x80 accessory cards in a card cage).
 // v5 (2026-10-23): cards beside their pin row (+3.34 mm), cage notched for the cards' left-edge headers, slot 1's end
 // plate opened for the audio RCA block, slot panels cut for each card's top-edge connectors (per-slot card choice).
@@ -48,27 +58,76 @@ export enum SlotCard
 {
     annotation { "Name" : "Empty (blank panel)" }
     EMPTY,
-    annotation { "Name" : "Audio" }
+    annotation { "Name" : "Audio (rev J)" }
     AUDIO,
     annotation { "Name" : "Sensor" }
     SENSOR,
     annotation { "Name" : "GPS" }
     GPS,
-    annotation { "Name" : "Radio" }
-    RADIO
+    annotation { "Name" : "Radio rev A (SMD)" }
+    RADIO,
+    annotation { "Name" : "Radio rev B (through-hole)" }
+    RADIO_B
 }
 
 function cardCutouts(card is SlotCard) returns array
 {
-    if (card == SlotCard.AUDIO)    // 2 x 2 RCA block (board y 28-62, 26.5 mm off the face; card rev J, block centre at
-                                   // card x 48), 3.5 mm jack (y 17.4-25.7; opening sized for a 10 mm plug overmold)
-        return [[27.5, 62.5, -29.3, -0.8], [16.4, 26.7, -8.8, 1.9]];
+    if (card == SlotCard.AUDIO)    // rev J: 2 x 2 RCA block (Kycon KLP42X-61, y 28-62; barrel axes at y 36 / 54 and X -7.5 /
+                                   // -21.5; each barrel r 4.15 to 8.8 past the edge with an r 5.1 collar from the 1.0 mm
+                                   // plate to 2.4 past), stepped holes: r 5.4 to 2.7 past the edge, r 4.5 through.
+                                   // SJ1-3533NG mic jack: body flush with the edge, its r 3.0 nose to 4.0 past at y 20.7,
+                                   // axis ~3 mm off the face: r 3.4 hole through.
+        return [[36.0, -7.5, 5.4, -1, 2.7, "cyl"], [54.0, -7.5, 5.4, -1, 2.7, "cyl"],
+                [36.0, -21.5, 5.4, -1, 2.7, "cyl"], [54.0, -21.5, 5.4, -1, 2.7, "cyl"],
+                [36.0, -7.5, 4.5, -1, 300, "cyl"], [54.0, -7.5, 4.5, -1, 300, "cyl"],
+                [36.0, -21.5, 4.5, -1, 300, "cyl"], [54.0, -21.5, 4.5, -1, 300, "cyl"],
+                [20.7, -3.8, 3.4, -1, 300, "cyl"]];
     if (card == SlotCard.SENSOR)   // JST PH 12 senders, JST PH 4 speed, Micro-Fit 2 tach
         return [[52.5, 79.5, -5.6, -0.8], [37.5, 48.5, -5.6, -0.8], [16.1, 26.8, -10.8, -0.8]];
     if (card == SlotCard.GPS)      // JST PH 4 to the puck
         return [[47.5, 58.5, -5.6, -0.8]];
     if (card == SlotCard.RADIO)    // edge-mount SMA (straddles the card), AM loopstick header
         return [[42.3, 53.6, -2.9, 2.9], [55.6, 61.8, -3.3, -0.8]];
+    if (card == SlotCard.RADIO_B)  // rev B: edge-mount SMA centred at y 23 (axis ~1.45 mm off the card centre on the parts
+                                   // side), opening sized for a mated plug's 8 mm hex nut (9.24 across corners);
+                                   // AM loopstick header J5 (y 30.7-36.8), joined to the SMA opening
+        return [[18.2, 27.8, -5.5, 2.6], [28.0, 36.8, -3.3, -0.8]];
+    return [];
+}
+
+// Pockets in a panel's underside over parts that reach past the card's top edge into the panel:
+// [board y0, board y1, X lo, X hi, pocket roof (mm past the card's top edge)]
+function cardPockets(card is SlotCard) returns array
+{
+    if (card == SlotCard.AUDIO)    // the RCA block's front plate (34 x 26.5 mm, 1.0 mm past the edge), 0.5 mm clear
+        return [[27.5, 62.5, -27.8, -0.3, 1.5]];
+    return [];
+}
+
+// Raised pads on a panel's top, full panel width, to keep it thick over a pocket: [board y0, board y1, height]
+function cardPads(card is SlotCard) returns array
+{
+    if (card == SlotCard.AUDIO)
+        return [[26.5, 63.5, 1.0]];
+    return [];
+}
+
+// y range of an opening (box [y0, y1, ...] or round [y, X, r, ..., "cyl"])
+function coY(co is array) returns array
+{
+    if (co[size(co) - 1] == "cyl")
+        return [co[0] - co[2], co[0] + co[2]];
+    return [co[0], co[1]];
+}
+
+// Board-y ranges where the panel's jaws stop short (both faces): parts standing within the jaws' 3 mm of the card's top
+// edge that are not under a connector opening, and their solder tails on the back.
+function cardJawStops(card is SlotCard) returns array
+{
+    if (card == SlotCard.AUDIO)    // mic jack body, RCA block with its snap-in tabs
+        return [[17.4, 25.6], [27.1, 62.9]];
+    if (card == SlotCard.RADIO_B)  // D5 (vertical 1N5711), C13 + JP2 (disc cap, vertical 1x2 header), C3 (disc cap)
+        return [[14.6, 17.1], [37.2, 44.5], [51.1, 54.1]];
     return [];
 }
 
@@ -81,7 +140,16 @@ function cardParts(card is SlotCard) returns array
         return [[28.0, 62.0, -27.3, -0.8, 10.0, 1.0],
                 [54.0, -7.5, 4.15, 8.8, "cyl"], [36.0, -7.5, 4.15, 8.8, "cyl"],
                 [54.0, -21.5, 4.15, 8.8, "cyl"], [36.0, -21.5, 4.15, 8.8, "cyl"],
-                [17.4, 25.7, -6.3, -0.8, 14.0, 4.0]];
+                [54.0, -7.5, 5.1, 2.4, "cyl"], [36.0, -7.5, 5.1, 2.4, "cyl"],
+                [54.0, -21.5, 5.1, 2.4, "cyl"], [36.0, -21.5, 5.1, 2.4, "cyl"],
+                [17.4, 25.6, -6.8, -0.8, 14.0, 0.0], [20.7, -3.8, 3.0, 4.0, "cyl"]];
+    if (card == SlotCard.RADIO_B)  // SMA ground legs (both faces), body (from 1.9 to 11.4 past the edge), a mated plug's
+                                   // hex nut; J5 right-angle header; D5, C13, JP2, C3 near the top edge and their tails
+        return [[17.9, 28.1, -1.4, 1.4, 4.5, 1.9], [19.2, 26.8, -5.3, 2.4, -1.9, 11.4], [23.0, -1.45, 4.62, 11.9, "cyl"],
+                [30.9, 36.6, -3.3, -0.8, 3.0, 6.5],
+                [14.8, 16.9, -5.5, -0.8, 5.0, -0.3], [37.4, 40.0, -6.0, -0.8, 8.8, -3.7], [41.0, 44.4, -9.3, -0.8, 6.3, -0.8],
+                [51.3, 53.9, -6.0, -0.8, 7.5, -2.4],
+                [14.8, 16.9, 0.8, 2.3, 5.0, -0.3], [37.4, 44.4, 0.8, 2.3, 8.8, -0.8], [51.3, 53.9, 0.8, 2.3, 7.5, -2.4]];
     return [];
 }
 
@@ -91,6 +159,38 @@ function cardParts(card is SlotCard) returns array
 const HDR_Z0 = 20.7;
 const HDR_X0 = -6.9;
 const HDR_X1 = 2.8;
+
+// Opening boxes (through the panels, from under the rim up) for every slot's connectors whose opening overlaps the X span
+// x0..x1 of one panel, so a connector that overhangs its own panel's edge notches the neighbour too.
+function panelOpenings(context is Context, id is Id, cards is array, cxs is array, x0, x1, cz0, cy1, rimY, pm) returns array
+{
+    var out = [];
+    var j = 0;
+    for (var c in cxs)
+    {
+        var k = 0;
+        for (var co in cardCutouts(cards[j]))
+        {
+            if (co[size(co) - 1] == "cyl")      // round: exact radius, no margin
+            {
+                const r = co[2] * millimeter;
+                if (c + co[1] * millimeter + r > x0 && c + co[1] * millimeter - r < x1)
+                    out = append(out, cylY(context, id + ("s" ~ j ~ "x" ~ k), c + co[1] * millimeter, zOfY(cz0, co[0]),
+                                cy1 + co[3] * millimeter, cy1 + co[4] * millimeter, r));
+                k += 1;
+                continue;
+            }
+            const a = c + co[2] * millimeter - pm;
+            const b = c + co[3] * millimeter + pm;
+            if (b > x0 && a < x1)
+                out = append(out, mkBox(context, id + ("s" ~ j ~ "x" ~ k), a, b, rimY - 1 * millimeter, 300 * millimeter,
+                            zOfY(cz0, co[1]) - pm, zOfY(cz0, co[0]) + pm));
+            k += 1;
+        }
+        j += 1;
+    }
+    return out;
+}
 
 // Z of a board y (mm, down from the board's top edge) on a card whose left edge (board y 93) is at Z cz0
 function zOfY(cz0 is ValueWithUnits, y) returns ValueWithUnits
@@ -421,7 +521,7 @@ export const gaugeClusterHousing = defineFeature(function(context is Context, id
             definition.slot2 is SlotCard;
             annotation { "Name" : "Slot 3 card", "Default" : SlotCard.GPS }
             definition.slot3 is SlotCard;
-            annotation { "Name" : "Slot 4 card", "Default" : SlotCard.RADIO }
+            annotation { "Name" : "Slot 4 card", "Default" : SlotCard.RADIO_B }
             definition.slot4 is SlotCard;
             annotation { "Name" : "Slot 5 card", "Default" : SlotCard.EMPTY }
             definition.slot5 is SlotCard;
@@ -1151,17 +1251,33 @@ export const gaugeClusterHousing = defineFeature(function(context is Context, id
                 under = [mkBox(context, id + ("cja" ~ i), x - hc - jawT, x - hc, jawY0, rimY + 0.01 * mm, cz0 + 3 * mm, cz1 - 3 * mm),
                          mkBox(context, id + ("cjb" ~ i), x + hc, x + hc + jawT, jawY0, rimY + 0.01 * mm, cz0 + 3 * mm, cz1 - 3 * mm)];
                 var k = 0;
-                for (var co in cardCutouts(card))
+                for (var co in concatenateArrays([cardCutouts(card), cardJawStops(card)]))
                 {
-                    // the connector's opening through the plate, and the jaws stopped 1 mm short of it (both faces:
-                    // the connector body on the parts face, its solder tails on the back)
-                    cuts = append(cuts, mkBox(context, id + ("cco" ~ i ~ "x" ~ k), x + co[2] * mm - pm, x + co[3] * mm + pm,
-                                rimY - 1 * mm, 300 * mm, zOfY(cz0, co[1]) - pm, zOfY(cz0, co[0]) + pm));
+                    // the jaws stopped short of each connector and part near the top edge (both faces: the body on the
+                    // parts face, its solder tails on the back)
+                    const yr = coY(co);
                     cuts = append(cuts, mkBox(context, id + ("ccj" ~ i ~ "x" ~ k), x - 4 * mm, x + 4 * mm, jawY0 - 1 * mm, rimY,
-                                zOfY(cz0, co[1]) - pm, zOfY(cz0, co[0]) + pm));
+                                zOfY(cz0, yr[1]) - pm, zOfY(cz0, yr[0]) + pm));
+                    k += 1;
+                }
+                // raised pads on top, pockets underneath
+                k = 0;
+                for (var pd in cardPads(card))
+                {
+                    under = append(under, mkBox(context, id + ("cpd" ~ i ~ "x" ~ k), bnd[i] + cpGap, bnd[i + 1] - cpGap, rimY + pt - 0.01 * mm,
+                                rimY + pt + pd[2] * mm, zOfY(cz0, pd[1]), zOfY(cz0, pd[0])));
+                    k += 1;
+                }
+                k = 0;
+                for (var pk in cardPockets(card))
+                {
+                    cuts = append(cuts, mkBox(context, id + ("cpk" ~ i ~ "x" ~ k), x + pk[2] * mm, x + pk[3] * mm, rimY - 1 * mm,
+                                cy1 + pk[4] * mm, zOfY(cz0, pk[1]), zOfY(cz0, pk[0])));
                     k += 1;
                 }
             }
+            // connector openings through the plate: this slot's, and any of a neighbour's that reaches over this panel
+            cuts = concatenateArrays([cuts, panelOpenings(context, id + ("cco" ~ i), slotCards, cxs, bnd[i] + cpGap, bnd[i + 1] - cpGap, cz0, cy1, rimY, pm)]);
             boolAdd(context, id + ("cpu" ~ i), pl, under);
             cuts = append(cuts, cylY(context, id + ("cph" ~ i), hb[i][0], hb[i][1], rimY - 1 * mm, 300 * mm, definition.clearDia / 2));
             boolCut(context, id + ("cpcut" ~ i), pl, cuts);
@@ -1173,6 +1289,9 @@ export const gaugeClusterHousing = defineFeature(function(context is Context, id
         // the strip past slot 6 stays with the shell
         const strip = mkBox(context, id + "cps", bnd[size(cxs)] + cpGap, P2[1] + 1 * mm, rimY, rimY + pt, P2[2] - 1 * mm, P2[3] + 1 * mm);
         clipTo(context, id + "cpsc", strip, pClip);
+        const stripCuts = panelOpenings(context, id + "cpso", slotCards, cxs, bnd[size(cxs)] + cpGap, P2[1] + 1 * mm, cz0, cy1, rimY, pm);
+        if (size(stripCuts) > 0)
+            boolCut(context, id + "cpscut", strip, stripCuts);
         boolAdd(context, id + "cpsu", S, [strip]);
         opDeleteBodies(context, id + "pcldel", { "entities" : pClip });
 

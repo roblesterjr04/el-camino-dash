@@ -30,7 +30,7 @@ password made up each time and shown on the OLED. On a phone or laptop, join it,
 `.elcfw` files one at a time. The console writes its own file into its spare app slot and restarts. It sends a
 screen's file over CAN to every screen of that build, which shows its progress and restarts, and the audio card's file to the audio card. The OLED shows the
 progress and then each screen's result. Back on the right ring, or a hold on either knob, closes the hotspot (not while
-a file is still going or a phone or laptop is joined). It also closes after 10 minutes without a request: the page asks every 2 s while it is in front on the phone, so it stays open then. With no CAN bus (the
+a file is still going or a phone or laptop is joined). So does Menu or Left on the IR remote, joined or not. It also closes after 10 minutes without a request: the page asks every 2 s while it is in front on the phone, so it stays open then. With no CAN bus (the
 OLED says WAITING FOR CAN), a hold on the right knob opens the same hotspot. The console
 takes its own update over CAN too, from `tools/fw_update.py`. A new image is kept after 20 s; a reset before that brings
 the old one back. Steps and safeguards: [the top README](../../README.md#firmware-updates-without-usb).

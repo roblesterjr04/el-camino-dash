@@ -496,7 +496,8 @@ void fw_portal_draw(OledGfx &g, uint32_t now_ms, const lv_font_t *title, const l
   g.text(b, 4, 30, body, 15);
   snprintf(b, sizeof(b), "Password  %s", s_pass);
   g.text(b, 4, 46, body, 15);
-  g.text("then open 192.168.4.1          Back: close", 4, 61, small, 8);
+  g.text("then open 192.168.4.1", 4, 61, small, 8);
+  g.text("Back / Menu: close", 252, 61, small, 8, TextAlign::Right);
   (void)title;
 }
 

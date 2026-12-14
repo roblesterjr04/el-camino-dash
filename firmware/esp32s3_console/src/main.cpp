@@ -419,7 +419,13 @@ void loop() {
     // the update page has the knobs: the left soft key or a hold on either knob closes it, but not while a file goes
     // or a phone / laptop is joined (Wi-Fi traffic can put noise on the knob lines that reads as a push)
     const bool back = ev.key_click[0] || ev.key_hold[0] || ev.left_hold || ev.right_hold || ev.left_click;
-    if (back && fw_portal_clients() > 0) {
+    // the remote's Menu or Left (the left soft key): a decoded code, not noise, so also while a device is joined
+    const bool remote_back = ev.remote.click == RemoteKey::Menu || ev.remote.hold == RemoteKey::Menu ||
+                             ev.remote.click == RemoteKey::Left;
+    if (remote_back && !fw_portal_busy()) {
+      Serial.println("fw: closed by the remote");
+      fw_portal_stop();
+    } else if (back && fw_portal_clients() > 0) {
       Serial.println("fw: knob input ignored while a device is joined");
     } else if (back && !fw_portal_busy()) {
       Serial.printf("fw: closed by the knobs (%s%s%s%s%s)\n", ev.key_click[0] ? "left key click " : "",
