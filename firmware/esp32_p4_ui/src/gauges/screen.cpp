@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "face.h"
+#include "night.h"
 
 #if defined(ESP_PLATFORM)
 #include <esp_timer.h>
@@ -45,6 +46,19 @@ const char *media_artist(const GaugeData &d) {
 }
 
 int hour12(int h24) { return (h24 + 11) % 12 + 1; }
+
+const char *cardinal(float deg) {
+  static const char *const kNames[8] = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
+  return kNames[(int)floorf(deg / 45.0f + 0.5f) & 7];
+}
+
+void date_caps(char *out, size_t n, const GaugeData &d) {
+  size_t k = 0;
+  for (const char *p = d.date_text ? d.date_text : ""; *p && k + 1 < n; p++) {
+    if (*p != ',') out[k++] = *p >= 'a' && *p <= 'z' ? (char)(*p - 32) : *p;
+  }
+  out[k] = 0;
+}
 
 }  // namespace gauge
 
@@ -102,6 +116,7 @@ uint16_t *paint_dial(Face *f) {
   Geo g;
   g.s = (float)s_size / 800.0f;
   f->paint(c, g);
+  if (f->glow()) relight(c, g, *f->glow());
 
   // Reuse the least recently used slot.
   DialCache *slot = &s_cache[0];
@@ -146,9 +161,18 @@ void build_nodata(lv_obj_t *root) {
     lv_label_set_text(l, "NO SENSOR DATA");
     return;
   }
-  const bool fo = s_theme == GaugeTheme::Fallout;
-  const Rgb col = fo ? hex(0xffb347) : hex(0xff4a3d);
-  lv_obj_t *box = rect(s_nodata, cx - g.L(156), cy - g.L(40), g.L(312), g.L(80), hex(0x000000), g.L(12), 0.0f);
+  if (s_theme == GaugeTheme::Eighties || s_theme == GaugeTheme::Hunter || s_theme == GaugeTheme::Seventies) {
+    const bool sub = s_theme == GaugeTheme::Hunter, s70 = s_theme == GaugeTheme::Seventies;
+    rect(s_nodata, cx - g.L(165), cy - g.L(38), g.L(330), g.L(76), hex(sub ? 0xe8402f : s70 ? 0xff5a1e : 0xffb638), g.L(5));
+    lv_obj_t *l = label(s_nodata, sub ? &elc_np_44 : s70 ? &elc_bs_44 : &elc_mi_30, hex(sub ? 0x140302 : s70 ? 0x120500 : 0x04090a), cx, cy,
+                        g.L(320), Align::Center);
+    lv_label_set_text(l, "NO DATA");
+    return;
+  }
+  const bool hell = s_theme == GaugeTheme::Hellfire;
+  const bool fo = s_theme == GaugeTheme::Fallout || hell;  // both use the terminal font here
+  const Rgb col = hell ? hex(0xffc83a) : (fo ? hex(0xffb347) : hex(0xff4a3d));
+  lv_obj_t *box = rect(s_nodata, cx - g.L(156), cy - g.L(40), g.L(312), g.L(80), hex(0x3a0906), hell ? 0.0f : g.L(12), hell ? 1.0f : 0.0f);
   lv_obj_set_style_border_color(box, to_lv(col), 0);
   lv_obj_set_style_border_width(box, (lv_coord_t)fmaxf(2, g.L(4)), 0);
   lv_obj_set_style_border_opa(box, LV_OPA_COVER, 0);
@@ -191,6 +215,14 @@ void gauges_show(GaugeTheme theme, GaugeFace face, uint8_t variant) {
     s_face = make_modern(face);
   } else if (theme == GaugeTheme::Fallout) {
     s_face = make_fallout(face);
+  } else if (theme == GaugeTheme::Hellfire) {
+    s_face = make_hellfire(face);
+  } else if (theme == GaugeTheme::Eighties) {
+    s_face = make_eighties(face);
+  } else if (theme == GaugeTheme::Hunter) {
+    s_face = make_hunter(face, variant == 1);
+  } else if (theme == GaugeTheme::Seventies) {
+    s_face = make_seventies(face, (variant & kGaugeNight) != 0);
   } else {
     s_face = make_classic(face, variant);
   }
@@ -231,7 +263,12 @@ void gauges_update(const GaugeData &d, uint32_t now_ms) {
   }
   const float dt = s_last_ms ? (float)(now_ms - s_last_ms) / 1000.0f : 1.0f;
   s_last_ms = now_ms;
-  s_face->update(d, dt > 0.25f ? 0.25f : dt);
+  // The heading turns smoothly here, once, so that the compass, the degrees and the letters of a face always agree.
+  static SmoothHeading s_head;
+  GaugeData v = d;
+  if (d.heading_valid) v.heading_deg = s_head.step(d.heading_deg, dt > 0.25f ? 0.25f : dt, 3.0f);
+  else s_head.init = false;
+  s_face->update(v, dt > 0.25f ? 0.25f : dt);
   if (s_nodata) {
     show(s_nodata, s_face->uses_sensors() && !d.fresh);
   }
@@ -246,4 +283,5 @@ void gauges_set_hidden(bool hidden) {
 
 GaugeTheme gauges_theme() { return s_theme; }
 GaugeFace gauges_face() { return s_face_id; }
+bool gauges_red() { return s_have && s_theme == GaugeTheme::Hunter && s_variant == 1; }
 uint32_t gauges_last_paint_ms() { return s_paint_ms; }

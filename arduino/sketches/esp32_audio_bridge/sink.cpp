@@ -244,12 +244,12 @@ void AudioSink::status_tuple(uint8_t out[7]) const {
       break;
     default: break;
   }
-  const bool ducked = (_io && _io->chimes_ducking()) || rail_voice();
+  const bool ducked = (_io && (_io->chimes_ducking() || _io->stream_ducking())) || rail_voice();
   out[0] = (uint8_t)((_s.volume * 100 + 7) / 15);
   out[1] = (uint8_t)((_muted ? ELC_AUDIO_F_MUTED : 0) | (playing ? ELC_AUDIO_F_PLAYING : 0) |
                      (ducked ? ELC_AUDIO_F_DUCKED : 0));
   out[2] = _io ? _io->chimes_active() : 0;
-  out[3] = 0;  // no AUDIO_STREAM yet
+  out[3] = _io ? _io->stream_owner() : 0;
   out[4] = _caps.rear ? 0x0F : 0x03;
   out[5] = _s.source;
   out[6] = node;

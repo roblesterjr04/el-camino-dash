@@ -9,7 +9,7 @@ The firmware is two things on one classic ESP32:
 
 - **The audio sink** (channel protocol node type 5): one 48 kHz output that plays the source the console picks
   (Bluetooth, the radio card's audio on the I2S rail's RET, or off) through a 10-band equaliser and the master
-  volume, with calls, a voice card and the alert chimes mixed over it, then fader and balance to the front and rear
+  volume, with calls, a voice card, another board's AUDIO_STREAM over CAN (Doom's effects) and the alert chimes mixed over it, then fader and balance to the front and rear
   DACs. It answers AUDIO_CMD (STATUS, SOURCE, VOLUME, MEDIA, PLAY / STOP of the chimes) and NET RAIL, and has a menu
   page (chime volume, fader, balance, the Equalizer).
 - **The Bluetooth bridge** (heartbeat node type 1): A2DP sink and AVRCP from a phone, HFP hands-free calls, pairing

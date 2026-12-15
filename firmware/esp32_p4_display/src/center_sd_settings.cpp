@@ -160,6 +160,9 @@ void center_sd_settings_import(Preferences &prefs) {
   if (json_get_u8_field(j, "rlayout", &v) && !prefs.isKey("rlayout")) {
     prefs.putUChar("rlayout", v);
   }
+  if (json_get_u8_field(j, "rigred", &v) && !prefs.isKey("rigred")) {
+    prefs.putUChar("rigred", v);
+  }
   Serial.println("[sd] imported elcamino/settings.json → NVS");
 #else
   (void)prefs;
@@ -177,9 +180,10 @@ void center_sd_settings_sync(Preferences &prefs) {
   const uint8_t iface = prefs.getUChar("iface", 1);
   const uint8_t media = prefs.getUChar("media", 1);
   const uint8_t rlayout = prefs.getUChar("rlayout", 0);
+  const uint8_t rigred = prefs.getUChar("rigred", 0);
 
   String json;
-  json.reserve(tz.length() + 96);
+  json.reserve(tz.length() + 112);
   json = "{\"tz\":\"";
   append_json_escape(&json, tz);
   json += "\",\"view\":";
@@ -192,6 +196,8 @@ void center_sd_settings_sync(Preferences &prefs) {
   json += (unsigned)media;
   json += ",\"rlayout\":";
   json += (unsigned)rlayout;
+  json += ",\"rigred\":";
+  json += (unsigned)rigred;
   json += '}';
 
   File f = SD_MMC.open(kSettingsPath, "w", true);

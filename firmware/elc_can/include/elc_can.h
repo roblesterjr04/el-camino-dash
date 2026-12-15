@@ -8,12 +8,14 @@
 // bus, the controller does not sit retransmitting an unacknowledged frame forever. The exception is
 // BULK data (0x340 + node), which the controller retries: it is sent only to receivers that asked
 // for it (elc_bulk.h), so someone is there to acknowledge it, and the channel protocol's frames (elc_chan.h) and
-// the heartbeat while another node is heard on the bus: transfers do not repeat, and one lost frame loses its whole transfer.
+// the heartbeat while another node is heard on the bus: transfers do not repeat, and one lost frame loses its whole
+// transfer. AUDIO_STREAM frames too: one lost frame is a gap of up to 28 ms in the sound.
 //
 // The driver's transmit queue holds 16 frames. A frame that does not fit waits in a software queue (kSoftTxLen) and goes
 // out, in order, from later send() and poll() calls: a burst such as a card's whole settings page (the audio card's is
 // about 110 frames) is not cut off at the 16th frame. send() fails when the software queue is full, and for BULK data, which does not wait
-// there (its writer tries again). Bus-off empties both queues. send() and poll() belong to one task: there is no lock.
+// there (its writer tries again). Bus-off empties both queues. send() and poll() belong to one task: there is
+// no lock (sendStreamFrame() is the exception).
 //
 // Build flags: ELC_CAN_TX_PIN / ELC_CAN_RX_PIN (-1 disables CAN on that board).
 //
@@ -72,6 +74,9 @@ class ElcCan {
   void poll();
 
   bool send(const ElcCanFrame &f);
+  /** For a task other than the loop's: one AUDIO_STREAM frame (elc_audio_stream.h) straight into the driver's queue, which
+   *  has its own lock, waiting up to wait_ms for room. Not through the software queue or the USB link. */
+  bool sendStreamFrame(const ElcCanFrame &f, uint32_t wait_ms);
   /** Free places in the driver's transmit queue (0 when the driver is not running, or while frames wait in the
    *  software queue). Bulk senders (album art) fill only this many per pass, so a full queue is not counted as a
    *  failed send. */
@@ -81,6 +86,8 @@ class ElcCan {
   uint8_t node() const { return _node; }
   const ElcCanStats &stats() const { return _stats; }
 
+  /** The uptime in this node's last heartbeat, s: what every other node knows as its uptime. */
+  uint32_t sent_uptime_s() const { return _beat_s; }
   /** Node info from heartbeats; seen within max_age_ms. */
   bool nodeAlive(uint8_t node, uint32_t max_age_ms = 3000) const;
   const ElcCanNodeInfo &nodeInfo(uint8_t node) const { return _nodes[node % ELC_CAN_MAX_NODES]; }
@@ -90,6 +97,7 @@ class ElcCan {
 
  private:
   void heartbeat(uint32_t now);
+  uint32_t _beat_s = 0;
   void deliver(const ElcCanFrame &f, uint32_t now);
   bool bus_send(const ElcCanFrame &f, bool may_wait);
   void drain();

@@ -72,6 +72,7 @@ class Hub : public Shape {
  public:
   float cx = 0, cy = 0, r = 20;
   bool screw_slot = false;
+  Rgb light = hex(0xffffff);  // what it is lit by
   void draw(LvSurface &s) override;
 };
 
@@ -109,6 +110,102 @@ class Lamp : public Shape {
   bool lit = false;
   void set(bool v);
   void draw(LvSurface &s) override;
+};
+
+/** Up to 64 separate blocks, each lit or not (bar graphs, rings of ticks). Unlit ones are the dial's business; only the
+ *  blocks that change are repainted. */
+class Blocks : public Shape {
+ public:
+  ~Blocks() override { delete[] items_; }
+  /** Upright block. */
+  void add_rect(float x, float y, float w, float h, Rgb c);
+  /** Radial block between r0..r1 and psi0..psi1 around (cx, cy). */
+  void add_arc(float cx, float cy, float r0, float r1, float psi0, float psi1, Rgb c);
+  /** Bit i = block i. `alt` blocks use the alarm colour. */
+  void set(uint64_t lit, uint64_t alt = 0);
+  Rgb alarm = hex(0xff4b3a);
+  void draw(LvSurface &s) override;
+  /** Every block in its unlit colour `f(i)`, onto the dial. */
+  template <class F>
+  static void ghosts(Canvas888 &c, const Blocks &b, F &&f) {
+    for (int i = 0; i < b.n_; i++) paint_one(c, b.items_[i], f(i));
+  }
+
+ private:
+  struct Item {
+    Box box;
+    bool arc;
+    float v[6];
+    Rgb c;
+  };
+  template <class S>
+  static void paint_one(S &s, const Item &i, Rgb c) {
+    if (i.arc) arc_band(s, i.v[0], i.v[1], i.v[2], i.v[3], i.v[4], i.v[5], c, false);
+    else round_rect(s, i.v[0], i.v[1], i.v[2], i.v[3], 0.0f, c);
+  }
+  Item *push();
+  Item *items_ = nullptr;
+  int n_ = 0;
+  uint64_t lit_ = 0, alt_ = 0;
+};
+/** The first n bits. */
+inline uint64_t first_bits(int n) { return n <= 0 ? 0 : (n >= 64 ? ~0ull : (1ull << n) - 1); }
+
+/** A heading that turns the short way round through north. */
+struct SmoothHeading {
+  float v = 0;
+  bool init = false;
+  float step(float target, float dt, float rate) {
+    if (!init) {
+      v = target;
+      init = true;
+      return v;
+    }
+    v += wrap180(target - v) * (1.0f - expf(-rate * dt));
+    if (v < 0) v += 360.0f;
+    if (v >= 360.0f) v -= 360.0f;
+    return v;
+  }
+};
+
+/** A compass card that turns under a fixed mark: degrees every 30 (a ring), or N E S W (a small gyro or dash compass). */
+class CompassCard : public Shape {
+ public:
+  float cx = 0, cy = 0;
+  float r_out = 100, r_text = 66;
+  bool degrees = false;
+  float k = 1;  // pixels per design unit
+  Rgb ink = hex(0xffffff), north = hex(0xffffff), dead = hex(0x808080);  // dead: no heading
+  const lv_font_t *font = nullptr;
+  /** Heading; valid = false greys the card out, north up. */
+  void set(float deg, bool valid);
+  void draw(LvSurface &s) override;
+
+ private:
+  float deg_ = 0;
+  bool valid_ = false;
+};
+
+/** Mechanical counter: one window per digit, in a frame. */
+class Drums : public Shape {
+ public:
+  static constexpr int kMax = 8;
+  float cx = 0, y = 0, w = 10, h = 20, k = 1;
+  float gap = 4, rim = 8;  // between the wheels and around them, design units
+  const lv_font_t *font = nullptr;
+  Rgb frame_c = hex(0x404040), back = hex(0x101010), ink = hex(0xffffff), last_ink = hex(0x101010);
+  bool last_white = false;  // the tenths wheel is the other way round: last_ink on `ink`
+  void place(const Geo &g, float cx, float y, float w, float h);
+  void set(const char *s);
+  /** Height of the figures in pixels (to centre them in the windows). */
+  void figures(float px) { cap_ = px; }
+  void draw(LvSurface &s) override;
+
+ private:
+  Box cell(int i, int n) const;
+  Box frame(size_t n) const;
+  char s_[kMax + 1] = "";
+  float cap_ = 22;
 };
 
 /** Fallout CRT scanlines over everything beneath it. */

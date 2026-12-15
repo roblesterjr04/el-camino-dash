@@ -117,7 +117,7 @@ SH8601 brightness then logs that the panel IO handle is null.
 | `TSPS_BACKLIGHT_USE_PWM` / `TSPS_BACKLIGHT_ACTIVE_LOW` | 1 / 0 | backlight drive |
 | `TSPS_BACKLIGHT_LEVEL` | 51 | boot brightness, 0–255 |
 | `ELC_ILLUMINATION_GPIO` | 24 | dash-lights input, `-1` = none (then `elc_illumination_set_external()` applies) |
-| `ELC_ILLUMINATION_DIM_LEVEL` / `_FULL_LEVEL` | 100 / 255 | night and day backlight |
+| `ELC_ILLUMINATION_DIM_LEVEL` / `_FULL_LEVEL` | 100 / 255 | night and day backlight (60s and 70s: 60 % of the night level) |
 | `ELC_ILLUMINATION_LOW_IS_DIM` | 1 | set 0 if the harness inverts it |
 | `ELC_ILLUMINATION_DEBOUNCE_MS` | 150 | |
 | `ELC_DSI_NUM_FBS` | 1 | framebuffers (needs the pre-build patch) |
@@ -137,7 +137,7 @@ NVS: `cluster_i2c.h` defines the namespace `cluster` with the keys `th` (theme),
 - **Sensor UART:** [`docs/protocols/sensor_uart.md`](../../docs/protocols/sensor_uart.md). Every screen receives the
   same 115200 8N1 stream; only the center sends the `0xA5` keepalive (three TX pins on one RX would fight).
 - **Cluster I2C:** [`docs/protocols/cluster_i2c.md`](../../docs/protocols/cluster_i2c.md). Master: center. Slaves:
-  speedo `0x3C`, right screen `0x3D`. Registers `0x01` theme (0 Classic, 1 Fallout, 2 Modern), `0x02` center view
+  speedo `0x3C`, right screen `0x3D`. Registers `0x01` theme (0 Classic, 1 Fallout, 2 Modern, 3 Hellfire, 4 Eighties, 5 Hunter, 6 Seventies), `0x02` center view
   (0 Tach, 1 Clock, 2 Media, 3 Efficiency), `0x03` right-screen variant. On the DigiDash board the theme also travels
   on CAN (`0x210`); the side screens take whichever arrives.
 - **CAN:** none here directly; `SensorLink::feedBus()` takes the decoded `0x100`–`0x104` frames
@@ -159,5 +159,5 @@ NVS: `cluster_i2c.h` defines the namespace `cluster` with the keys `th` (theme),
   themselves.
 - `display_setup.h` still names the old env names (`esp32-p4-tsps`, `esp32-p4-tsps-ev7`, `esp32-p4-tsps-waveshare4c`);
   the envs are now `display-*` in `esp32_p4_display/platformio.ini`.
-- `docs/protocols/cluster_i2c.md` lists only themes 0–1 and views 0–2 and leaves out register `0x03`;
+- `docs/protocols/cluster_i2c.md` lists only views 0–2 and leaves out register `0x03`;
   `cluster_i2c.h` has Modern (2), Efficiency (3) and `0x03`.

@@ -21,6 +21,8 @@ void doom_engine_turn(int dx);
 #define DOOM_KEY_PREV_WEAPON '['
 #define DOOM_KEY_NEXT_WEAPON ']'
 void doom_engine_bind_extra_keys(void);
+/** Game tics run so far. */
+int doom_engine_gametic(void);
 int doom_engine_menu_active(void);
 /** A yes / no question is up (Quit Game, End Game...): it takes only 'y', 'n' and Esc, not Enter. */
 int doom_engine_menu_question(void);

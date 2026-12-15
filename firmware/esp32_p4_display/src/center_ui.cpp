@@ -54,6 +54,7 @@ static ClusterTheme s_theme = ClusterTheme::Classic;
 static uint8_t s_iface = ELC_CAN_SCREEN_CENTER;
 static uint8_t s_media = ELC_CAN_SCREEN_CENTER;
 static bool s_media_shown = false;
+static uint8_t s_red_mode = ELC_CAN_RED_AUTO;  // Hunter: red with the dash lights, always or never
 static bool s_right_layout2 = false;  // right screen, Classic: fuel + lamps (else four gauges)
 
 static Arduino_Canvas *s_fs_canvas = nullptr;
@@ -190,6 +191,8 @@ void center_ui_begin(Arduino_GFX *gfx, Preferences *prefs) {
     s_media = prefs->getUChar("media", ELC_CAN_SCREEN_CENTER);
     s_media_shown = prefs->getBool("mshown", false);
     s_right_layout2 = prefs->getUChar("rlayout", 0) == 1;
+    s_red_mode = prefs->getUChar("rigred", ELC_CAN_RED_AUTO);
+    if (s_red_mode > ELC_CAN_RED_OFF) s_red_mode = ELC_CAN_RED_AUTO;
   }
   if (s_iface > ELC_CAN_SCREEN_RIGHT) s_iface = ELC_CAN_SCREEN_CENTER;
   if (s_media > ELC_CAN_SCREEN_RIGHT) s_media = ELC_CAN_SCREEN_CENTER;
@@ -209,6 +212,14 @@ bool center_ui_media_shown() {
   return s_media == ELC_CAN_SCREEN_CENTER ? s_view == CenterViewMode::Media : s_media_shown;
 }
 
+static uint8_t cluster_flags() {
+  return elc_can_with_red_mode((uint8_t)((center_menu_dim_with_lights() ? ELC_CAN_CLUSTER_DIM_WITH_LIGHTS : 0) |
+                                         (center_ui_media_shown() ? ELC_CAN_CLUSTER_MEDIA_SHOWN : 0) |
+                                         (s_right_layout2 ? ELC_CAN_CLUSTER_RIGHT_LAYOUT2 : 0) |
+                                         (elc_illumination_is_night() ? ELC_CAN_CLUSTER_LIGHTS_ON : 0)),
+                               s_red_mode);
+}
+
 void center_ui_sync_cluster_bus() {
   cluster_i2c_broadcast_center_theme(s_theme, (ClusterCenterSubview)(uint8_t)s_view);
   ElcCanClusterState st;
@@ -217,10 +228,7 @@ void center_ui_sync_cluster_bus() {
   st.interface_screen = s_iface;
   st.media_screen = s_media;
   st.brightness = center_menu_brightness();
-  st.flags = (uint8_t)((center_menu_dim_with_lights() ? ELC_CAN_CLUSTER_DIM_WITH_LIGHTS : 0) |
-                       (center_ui_media_shown() ? ELC_CAN_CLUSTER_MEDIA_SHOWN : 0) |
-                       (s_right_layout2 ? ELC_CAN_CLUSTER_RIGHT_LAYOUT2 : 0) |
-                       (elc_illumination_is_night() ? ELC_CAN_CLUSTER_LIGHTS_ON : 0));
+  st.flags = cluster_flags();
   center_can_send_cluster(st);
 }
 
@@ -278,6 +286,21 @@ void center_ui_set_right_layout2(bool fuel_and_lamps) {
   center_ui_sync_cluster_bus();
 }
 
+uint8_t center_ui_red_mode() { return s_red_mode; }
+bool center_ui_rigged_for_red() { return elc_can_rigged_for_red((uint8_t)s_theme, cluster_flags()); }
+
+void center_ui_set_red_mode(uint8_t mode) {
+  if (mode > ELC_CAN_RED_OFF || mode == s_red_mode) {
+    return;
+  }
+  s_red_mode = mode;
+  if (s_prefs) {
+    s_prefs->putUChar("rigred", mode);
+    center_sd_settings_sync(*s_prefs);
+  }
+  center_ui_sync_cluster_bus();
+}
+
 void center_ui_show_media(bool on) {
   if (s_media == ELC_CAN_SCREEN_CENTER) {
     center_ui_set_view(on ? CenterViewMode::Media : CenterViewMode::Tach);
@@ -303,7 +326,7 @@ static CenterViewMode next_view(CenterViewMode v) {
 void center_ui_apply_setting(const ElcCanSettingRequest &r) {
   switch (r.setting) {
     case ELC_CAN_SET_THEME:
-      if (r.value <= 2) center_ui_set_theme(cluster_theme_from_reg(r.value));
+      if (r.value <= 6) center_ui_set_theme(cluster_theme_from_reg(r.value));
       break;
     case ELC_CAN_SET_CENTER_VIEW:
       if (r.value <= 3) center_ui_set_view((CenterViewMode)r.value);
@@ -319,13 +342,22 @@ void center_ui_apply_setting(const ElcCanSettingRequest &r) {
       if (r.value <= 1) center_ui_set_right_layout2(r.value == 1);
       break;
     case ELC_CAN_SET_TIME_ZONE: center_ui_set_time_zone(r.value); break;
+    case ELC_CAN_SET_RIG_RED: center_ui_set_red_mode(r.value); break;
     default: break;
   }
   center_ui_sync_cluster_bus();  // answer every request, so the asker sees the outcome even when nothing changed
 }
 
 ClusterTheme center_ui_next_theme(ClusterTheme t) {
-  return t == ClusterTheme::Classic ? ClusterTheme::Modern : (t == ClusterTheme::Modern ? ClusterTheme::Fallout : ClusterTheme::Classic);
+  switch (t) {
+    case ClusterTheme::Classic: return ClusterTheme::Seventies;
+    case ClusterTheme::Seventies: return ClusterTheme::Eighties;
+    case ClusterTheme::Eighties: return ClusterTheme::Modern;
+    case ClusterTheme::Modern: return ClusterTheme::Fallout;
+    case ClusterTheme::Fallout: return ClusterTheme::Hellfire;
+    case ClusterTheme::Hellfire: return ClusterTheme::Hunter;
+    default: return ClusterTheme::Classic;
+  }
 }
 
 void center_ui_set_view(CenterViewMode v) {

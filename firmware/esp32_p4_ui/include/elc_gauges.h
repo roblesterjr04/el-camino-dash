@@ -15,8 +15,9 @@
 #include <lvgl.h>
 #include <stdint.h>
 
-/** Same numbering as the cluster bus theme register (0 Classic, 1 Fallout, 2 Modern). */
-enum class GaugeTheme : uint8_t { Classic = 0, Fallout = 1, Modern = 2 };
+/** Same numbering as the cluster bus theme register. The names on the screens are in ui_theme.h (Classic is "60s",
+ *  Eighties is "80s", Seventies is "70s"). */
+enum class GaugeTheme : uint8_t { Classic = 0, Fallout = 1, Modern = 2, Hellfire = 3, Eighties = 4, Hunter = 5, Seventies = 6 };
 
 enum class GaugeFace : uint8_t {
   Speedo,  // left display
@@ -41,8 +42,10 @@ struct GaugeData {
   bool odo_valid = false;
   float odo_mi = 0;
   float trip_mi = 0;
-  /** Gear 1..3, 0 = stopped / unknown. */
-  int8_t gear = 0;
+  /** Where the car points, from the GPS card (heading_can.h): 0 = north, clockwise. Invalid until it has moved. There
+   *  is no gear here on purpose: nothing in the car measures it, and no face may show a guess. */
+  bool heading_valid = false;
+  float heading_deg = 0;
   bool econ_valid = false;
   float mpg_avg = 0, mpg_inst = 0;
   float dte_mi = 0;
@@ -82,8 +85,15 @@ struct GaugeData {
 void gauges_begin(lv_obj_t *parent, int x, int y, int size);
 
 /** Switch face / theme. The dial is painted (once, then cached) when a face is first shown. variant:
- *  right display Classic layout (0 = four gauges, 1 = fuel with warning lamps). */
+ *  right display Classic layout (0 = four gauges, 1 = fuel with warning lamps); any Hunter face: 1 = rigged for red; any
+ *  Classic or Seventies face: + kGaugeNight = lit from the rim, for when the dash lights are on. */
+constexpr uint8_t kGaugeNight = 2;
+/** Night backlight for those two, % of the other themes' (elc_backlight_set_night_pct): old bulbs were dim. */
+constexpr uint8_t kBulbNightPct = 60;
 void gauges_show(GaugeTheme theme, GaugeFace face, uint8_t variant = 0);
+
+/** The themes lit by bulbs under the rim when the dash lights are on (kGaugeNight). Their backlight also goes lower then. */
+inline bool gauges_bulb_lit(GaugeTheme t) { return t == GaugeTheme::Classic || t == GaugeTheme::Seventies; }
 
 /** Feed the latest values; animates needles toward them. Call every frame. */
 void gauges_update(const GaugeData &d, uint32_t now_ms);
@@ -93,6 +103,8 @@ void gauges_set_hidden(bool hidden);
 
 GaugeTheme gauges_theme();
 GaugeFace gauges_face();
+/** The face showing is Hunter rigged for red: the menu and the call card follow. */
+bool gauges_red();
 
 /** Milliseconds the last dial paint took (shown by the `perf` console commands). */
 uint32_t gauges_last_paint_ms();

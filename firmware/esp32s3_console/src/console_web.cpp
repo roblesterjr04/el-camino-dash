@@ -95,7 +95,8 @@ const Def kDefs[] = {
     {"follow", ConsoleUi::kRFollow, "Dim with lights", true},
     {"iface", ConsoleUi::kRIface, "Menu on", true},
     {"media", ConsoleUi::kRMedia, "Media on", true},
-    {"layout", ConsoleUi::kRLayout, "Right layout (Classic)", true},
+    {"layout", ConsoleUi::kRLayout, "Right layout (60s)", true},
+    {"red", ConsoleUi::kRRed, "Rig for red (Hunter)", true},
     {"zone", ConsoleUi::kRZone, "Time zone", true},
     {"contrast", ConsoleUi::kRContrast, "Console contrast", false},
     {"drive", ConsoleUi::kRDrive, "Console brightness", false},
@@ -254,7 +255,7 @@ std::string ConsoleWeb::diagnostics(const ConsoleWebBoard &b, uint32_t now_ms) {
     row("Charging", s.charging == 0 && s.rpm > 400 ? 2 : 1, s.charging < 0 ? "Key off" : (s.charging ? "Yes" : "No"));
     if (s.odo_valid) snprintf(v, sizeof(v), "%.1f mi", s.odo_tenths * 0.1);
     row("Odometer", s.odo_valid ? 1 : 2, s.odo_valid ? v : "Not stored");
-    const unsigned faults = _ui._sdec.value().faults;
+    const unsigned faults = _ui._s.faults;
     snprintf(v, sizeof(v), "0x%04X", faults);
     row("Sender faults", faults ? 2 : 0, faults ? v : "None");
   }
@@ -303,10 +304,10 @@ std::string ConsoleWeb::settings(uint32_t now_ms) const {
   j.open('{').flag("center", center).open('[', "items");
   for (const Def &d : kDefs) {
     const int val = _ui.setting_get(d.row), n = _ui.setting_count(d.row);
-    const bool classic_only = d.row == ConsoleUi::kRLayout && _ui._cl.theme != 0;
+    const bool idle = _ui.setting_only(d.row) != nullptr;
     _ui.setting_text(d.row, val, v, sizeof(v));
     j.open('{').str("id", d.id).str("label", d.label).num("value", val).str("text", v);
-    j.flag("on", (center || !d.center) && !classic_only);
+    j.flag("on", (center || !d.center) && !idle);
     if (n) {
       j.open('[', "options");
       for (int i = 0; i < n; i++) {
@@ -409,7 +410,7 @@ const char *ConsoleWeb::set(const char *id, const char *value, uint32_t now_ms) 
   for (const Def &d : kDefs) {
     if (strcmp(id, d.id) != 0) continue;
     if (d.center && !(_ui.alive(now_ms) && _ui._have_cl)) return "The center screen is not heard";
-    if (d.row == ConsoleUi::kRLayout && _ui._cl.theme != 0) return "Only in the Classic theme";
+    if (_ui.setting_only(d.row)) return d.row == ConsoleUi::kRRed ? "Only in the Hunter theme" : "Only in the 60s theme";
     const int n = _ui.setting_count(d.row);
     if (n ? (v < 0 || v >= n) : (v < 10 || v > 100)) return "Out of range";
     if (v != _ui.setting_get(d.row)) _ui.setting_set(d.row, (int)v, now_ms);

@@ -1,5 +1,5 @@
 // Host renderer: draws gauge faces with the firmware's LVGL code and writes PPM images.
-//   render <out.ppm> <theme 0..2> <face 0..5> <variant> [W H] [nodata] [steps]
+//   render <out.ppm> <theme 0..6> <face 0..5> <variant> [W H] [nodata] [steps]
 //   PHONE="<mode>" adds the call card (`phone demo <mode>`, e.g. "active muted"), 4 min 32 s into the call.
 //   MENU="<page>[:<keys>]" opens the menu on that page (0 home, 2 … 6 phone; 1 is reserved) over the face, then feeds knob keys
 //   (comma separated: r<n> rotate, p press, b back); with PHONE the phone demo runs underneath.
@@ -37,7 +37,8 @@ static GaugeData sample(int step) {
   d.odo_valid = true;
   d.odo_mi = 96671.7f;
   d.trip_mi = 12.3f;
-  d.gear = 3;
+  d.heading_valid = !getenv("NOHEAD");
+  d.heading_deg = getenv("HEAD") ? (float)atof(getenv("HEAD")) : 312.0f + (float)step;
   d.econ_valid = true;
   d.mpg_avg = 17.6f;
   d.mpg_inst = 21;
@@ -60,6 +61,30 @@ static GaugeData sample(int step) {
     d.media_detail = "PRESET 3 \xC2\xB7 STEREO";
     d.media_signal = 0.8f;
     d.media_elapsed = d.media_duration = 0;
+  }
+  if (getenv("TROUBLE")) {  // every warning at once: overheating, no oil pressure, low fuel, not charging, over the redline
+    d.coolant_f = 244;
+    d.oil_psi = 5;
+    d.fuel_pct = 8;
+    d.charging = 0;
+    d.amp = -18;
+    d.rpm = 5400;
+    d.mph = 104;
+    d.banner = "LOW OIL PRESSURE";
+  }
+  if (getenv("LONG")) {  // long titles, accents and a script the theme may lack
+    d.media_title = "Señor Blues (Live at the Montréal Jazz Festival) – 2004 Remaster";
+    d.media_artist = "Sigur Rós, Björk & Москва Symphony Orchestra";
+    d.media_elapsed = 3725;
+    d.media_duration = 4210;
+  }
+  if (getenv("BOOT")) {  // no wall time yet, no phone
+    d.time_valid = false;
+    d.date_text = nullptr;
+    d.place_text = "Boot clock";
+    d.hour = 0;
+    d.minute = 3;
+    d.media_connected = false;
   }
   // A synthetic 200×200 cover (sunset gradient, sun, stripes) in a 208-px stride like the P4 decoder's.
   static uint16_t art[208 * 200];
@@ -131,6 +156,8 @@ int main(int argc, char **argv) {
     s_th = (uint8_t)atoi(argv[2]);
     static UiMenuHost host;
     host.theme = []() { return s_th; };
+    host.red_mode = []() { return (uint8_t)(gauges_red() ? 1 : 0); };
+    host.set_red_mode = [](uint8_t) {};
     static ElcCanTime s_tm;  // a fixed UTC-4 until a zone is picked: "UTC-4"
     s_tm.utc = 1790712987u;
     s_tm.offset_min = -240;

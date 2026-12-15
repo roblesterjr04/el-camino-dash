@@ -2,6 +2,7 @@
 
 #include <accessory_can.h>
 #include <el_camino_speed.h>
+#include <heading_can.h>
 
 namespace {
 constexpr uint8_t kFlagAltOk = 0x01;
@@ -22,8 +23,12 @@ void gauge_fill_sensors(GaugeData &d, const SensorLink &link, float wheel_circum
   float odo = 0.0f;
   d.odo_valid = link.odometerMiles(&odo);
   d.odo_mi = odo;
-  // Three-speed automatic: a rough gear from road speed and revs, for display only.
-  d.gear = !d.fresh ? 0 : (d.mph < 4.0f ? 1 : ((d.mph > 55.0f || d.rpm > 4200.0f) ? 3 : 2));
+  d.heading_valid = heading_can_get(&d.heading_deg, millis());
+  if (!d.heading_valid && d.fresh && (link.demo() || link.testing())) {
+    // Made-up driving (the demo, test data) on a bench without a GPS fix: a made-up heading, the same on every screen.
+    d.heading_valid = true;
+    d.heading_deg = heading_can_made_up();
+  }
   d.econ_valid = d.fresh && p.has_fuel_economy;
   d.mpg_avg = d.econ_valid ? (float)p.mpg_average_x10 * 0.1f : 0.0f;
   d.mpg_inst = d.econ_valid ? (float)p.mpg_instant_x10 * 0.1f : 0.0f;

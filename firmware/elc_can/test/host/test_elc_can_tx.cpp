@@ -217,12 +217,15 @@ static void test_retry() {
   can.send(frame(0x321, 1));
   can.send(frame(0x220, 0));  // periodic: single shot always
   can.send(frame(0x715, 0));  // a heartbeat: retried
-  can.send(frame(ELC_CH_AUDIO_STREAM + 1, 0));
+  can.send(frame(ELC_CAN_ID_GAME_INPUT, 0));  // clicks and knob steps beside an audio stream: retried
+  can.send(frame(ELC_CH_AUDIO_STREAM + 1, 0));  // retried, from the loop or from the stream's own task
+  CHECK(can.sendStreamFrame(frame(ELC_CH_AUDIO_STREAM + 1, 1), 10));
   bus(99);
   CHECK(s_wire.size() >= 4 && in_order(sent(0x321), 2));
   for (const auto &m : s_wire) {
     if (m.identifier == 0x714) continue;  // our own heartbeat from poll()
-    CHECK(m.ss == (((m.identifier == 0x321 && m.data[0] == 1) || m.identifier == 0x715) ? 0u : 1u));
+    CHECK(m.ss == (((m.identifier == 0x321 && m.data[0] == 1) || m.identifier == 0x715 || m.identifier == ELC_CAN_ID_GAME_INPUT ||
+                  m.identifier == ELC_CH_AUDIO_STREAM + 1) ? 0u : 1u));
   }
   hear(can);
   for (int i = 0; i < 60; i++) can.send(frame(0x321, (uint16_t)i));
@@ -230,6 +233,7 @@ static void test_retry() {
   s_now += 3500;  // the others are gone: the first frame is retried for ever
   can.poll();
   CHECK(!can.send(frame(0x220, 9)));
+  CHECK(!can.sendStreamFrame(frame(ELC_CH_AUDIO_STREAM + 1, 2), 10));
   hear(can);  // they are back
   run(can, 10);
   CHECK(in_order(sent(0x321), 16));  // what the driver held, nothing that waited behind it

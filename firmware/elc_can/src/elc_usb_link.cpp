@@ -267,6 +267,14 @@ void usb_unstall(void *) {
 
 void elc_usb_begin(uint32_t baud) {
   Serial.setRxBufferSize(kRxBuffer);
+#if ELC_USB_HWCDC
+  // A cable with no program reading the port must not stop the board. HWCDC waits 20 x this timeout for room on every
+  // write; at its default of 100 ms each log line and each frame held the loop for 2 s (the console froze after every
+  // tool that closed the port, and on button presses, 2026-12-14). Now a write waits 20 ms at most, then is cut short;
+  // the buffer holds about 0.4 s of a busy bus for a reader that is only slow.
+  Serial.setTxBufferSize(8192);
+  Serial.setTxTimeoutMs(1);
+#endif
   Serial.begin(baud);
 #if ELC_USB_HWCDC
   static esp_timer_handle_t s_unstall = nullptr;
@@ -336,7 +344,21 @@ bool elc_usb_send_frame(const ElcCanFrame &f) {
   if (!s_active) return false;
   uint8_t w[ELC_USB_MAX_WIRE];
   const size_t n = elc_usb_encode_frame(f, w, sizeof(w));
-  if (!n || Serial.write(w, n) != n) return false;  // one write: records never split around other output
+  if (!n) return false;
+#if ELC_USB_HWCDC
+  static bool s_unread = false;  // the last write found no room in time: drop frames, without waiting, until there is
+  if (s_unread && Serial.availableForWrite() < (int)n) {
+    s_stats.unread++;
+    return false;
+  }
+  s_unread = Serial.write(w, n) != n;  // one write: records never split around other output
+  if (s_unread) {
+    s_stats.unread++;
+    return false;
+  }
+#else
+  if (Serial.write(w, n) != n) return false;
+#endif
   s_stats.frames_up++;
   return true;
 }
@@ -350,10 +372,10 @@ bool elc_usb_take_frame(ElcCanFrame &f) {
 }
 
 void elc_usb_describe(char *out, size_t n) {
-  snprintf(out, n, "usb: %s%s, %lu baud, up %lu down %lu dropped %lu bad %lu unstalled %lu", s_active ? "relay " : "off",
+  snprintf(out, n, "usb: %s%s, %lu baud, up %lu down %lu dropped %lu bad %lu unstalled %lu unread %lu", s_active ? "relay " : "off",
            s_active ? (s_mode == ElcUsbMode::Gateway ? "(gateway)" : "(peer)") : "", (unsigned long)s_baud,
            (unsigned long)s_stats.frames_up, (unsigned long)s_stats.frames_down, (unsigned long)s_stats.dropped,
-           (unsigned long)s_stats.bad, (unsigned long)s_stats.unstalls);
+           (unsigned long)s_stats.bad, (unsigned long)s_stats.unstalls, (unsigned long)s_stats.unread);
 }
 
 #elif !defined(ARDUINO_ARCH_AVR) && !defined(ELC_USB_PORT_EXTERNAL)  // host build: no port

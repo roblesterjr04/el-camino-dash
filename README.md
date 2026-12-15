@@ -2,9 +2,9 @@
 
 A modular, open hardware and firmware digital instrument cluster, built on a CAN bus and plug-in cards.
 
-![The three round screens with the Classic theme: speedometer, tach and clock, and the fuel, oil, temperature and charge gauges](assets/readme/cluster_classic.jpg)
+![The three round screens with the 60s theme: speedometer, tach and clock, and the fuel, oil, temperature and charge gauges](assets/readme/cluster_classic.jpg)
 
-<sub>The Classic faces as drawn by the firmware's own gauge code (rendered on a PC with
+<sub>The 60s faces as drawn by the firmware's own gauge code (rendered on a PC with
 [`tools/gauge_preview`](tools/gauge_preview/)).</sub>
 
 The reference build is the dash of a **1964 Chevrolet El Camino**: three round touch screens sit where the original
@@ -135,7 +135,9 @@ Ideas for cards nobody has built yet: transmission or oil temperature, wideband 
 - **Gauges.** Speed, odometer and trip, tach, fuel, oil pressure, coolant temperature, battery voltage, charge lamp,
   efficiency. Vector faces (LVGL) scale to 720×720 and 800×800 panels. If sensor data stops for 400 ms the needles
   fall to rest and the face shows **NO DATA** rather than a false zero.
-- **Themes.** Classic (black glass, chrome, cream numerals), Modern (flat, orange arcs) and Fallout (green phosphor).
+- **Themes.** 60s (black glass, chrome, cream numerals), 80s (digital dash: teal segments and bar graphs), Modern (flat,
+  orange arcs), Fallout (green phosphor), Hellfire (1990s shooter pixel art), 70s (a 1970s German sports car) and Hunter (a submarine's control room, all red at night).
+  Every theme shows the direction of travel from the GPS card.
   A long press on the center screen changes all three screens at once.
 
   ![The Modern and Fallout themes on all three screens](assets/readme/cluster_themes.jpg)

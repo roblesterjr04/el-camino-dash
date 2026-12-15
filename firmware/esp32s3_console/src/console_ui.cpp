@@ -15,6 +15,7 @@
 namespace {
 
 constexpr uint32_t kSensorFreshMs = 1000;
+constexpr uint32_t kTestStaleMs = 1000;  // test sensor data ends this long after its last frame (as SENSOR_TEST_STALE_MS)
 constexpr uint32_t kOwnEchoMs = 2000;     // our own setting's echo does not toast
 constexpr uint32_t kVolHoldMs = 1500;     // our volume wins over the bridge's stale echo
 constexpr uint32_t kStatusMs = 3000;      // the audio card's STATUS is 1 Hz
@@ -23,11 +24,17 @@ constexpr uint8_t kArtMaxTries = 20;
 
 const char *const kViewName[4] = {"Tachometer", "Clock", "Media", "Efficiency"};
 const char *const kScreenName[3] = {"Left", "Center", "Right"};
-// Display menu order Classic, Modern, Fallout; on the wire 0 Classic, 1 Fallout, 2 Modern.
-const uint8_t kThemeWire[3] = {0, 2, 1};
-const char *const kThemeName[3] = {"Classic", "Modern", "Fallout"};
+// Display menu order; on the wire 0 Classic (shown as 60s), 1 Fallout, 2 Modern, 3 Hellfire, 4 Eighties (80s), 5 Hunter, 6 Seventies (70s).
+constexpr int kThemes = 7;
+const uint8_t kThemeWire[kThemes] = {0, 6, 4, 2, 1, 3, 5};
+const char *const kThemeName[kThemes] = {"60s", "70s", "80s", "Modern", "Fallout", "Hellfire", "Hunter"};
 
-int theme_index(uint8_t wire) { return wire == 2 ? 1 : (wire == 1 ? 2 : 0); }
+int theme_index(uint8_t wire) {
+  for (int i = 0; i < kThemes; i++) {
+    if (kThemeWire[i] == wire) return i;
+  }
+  return 0;
+}
 int clampi(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); }
 
 }  // namespace
@@ -229,10 +236,25 @@ void ConsoleUi::feed(const ElcCanFrame &f, uint32_t now_ms) {
     _booted = true;
     return;
   }
-  if (_sdec.feed(f)) {
+  // While test data runs, the sensor card goes on sending the real 0x100..0x104 and the center sends the test values on
+  // the same IDs: following those would flip between the two. So, like the screens, the test frames win until none came
+  // for 1 s.
+  if (_test_ms && now_ms - _test_ms > kTestStaleMs) {
+    _test_ms = 0;
+    _tdec.reset();
+  }
+  const bool test = _tdec.feed(f);
+  if (test || _sdec.feed(f)) {
+    if (test) {
+      if (!_tdec.complete()) return;
+      _test_ms = now_ms ? now_ms : 1;
+    } else if (_test_ms) {
+      return;
+    }
     _center_ms = _sensor_ms = now_ms;
     _booted = true;
-    const ElcCanSensor &v = _sdec.value();
+    const ElcCanSensor &v = test ? _tdec.value() : _sdec.value();
+    _s.faults = v.faults;
     _s.mph = (float)v.speed_rpm / 60.0f * WHEEL_CIRCUMFERENCE_M * 2.23694f;
     _s.rpm = (float)v.engine_rpm;
     _s.fuel = elc_units_fuel_pct(v.pot_adc);
@@ -240,8 +262,10 @@ void ConsoleUi::feed(const ElcCanFrame &f, uint32_t now_ms) {
     _s.coolant = elc_units_coolant_f(v.therm_adc);
     _s.amp = elc_units_amp(v.voltage_adc);
     _s.charging = !(v.flags & ELC_SENSOR_FLAG_IGN_ON) ? -1 : ((v.flags & ELC_SENSOR_FLAG_ALT_OK) ? 1 : 0);
-    _s.odo_valid = v.odometer_tenths_mile != 0xFFFFFFFFu;
-    _s.odo_tenths = _s.odo_valid ? v.odometer_tenths_mile : 0;
+    if (!test || v.odometer_tenths_mile != 0xFFFFFFFFu) {  // test data has no odometer: the real one stays
+      _s.odo_valid = v.odometer_tenths_mile != 0xFFFFFFFFu;
+      _s.odo_tenths = _s.odo_valid ? v.odometer_tenths_mile : 0;
+    }
     _s.econ = v.has_fuel_economy;
     _s.avg = v.mpg_average_x10 * 0.1f;
     _s.inst = v.mpg_instant_x10 * 0.1f;
@@ -430,14 +454,21 @@ const ConsoleAlert *ConsoleUi::alert(uint32_t now_ms) {
 int ConsoleUi::setting_count(uint16_t id) const {
   switch (id) {
     case kRView: return 4;
-    case kRTheme: return 3;
+    case kRTheme: return kThemes;
     case kRFollow: return 2;
     case kRIface: case kRMedia: return 3;
     case kRLayout: return 2;
+    case kRRed: return 3;
     case kRZone: return ELC_TIME_ZONE_COUNT;
     case kRContrast: return 3;
     default: return 0;  // brightness, OLED drive: 10..100 in 5s
   }
+}
+
+const char *ConsoleUi::setting_only(uint16_t id) const {
+  if (id == kRLayout && _cl.theme != 0) return "60s only";
+  if (id == kRRed && _cl.theme != ELC_CAN_THEME_HUNTER) return "Hunter only";
+  return nullptr;
 }
 
 int ConsoleUi::setting_get(uint16_t id) const {
@@ -449,6 +480,7 @@ int ConsoleUi::setting_get(uint16_t id) const {
     case kRIface: return _cl.interface_screen % 3;
     case kRMedia: return _cl.media_screen % 3;
     case kRLayout: return (_cl.flags & ELC_CAN_CLUSTER_RIGHT_LAYOUT2) ? 1 : 0;
+    case kRRed: return elc_can_red_mode(_cl.flags);
     case kRZone: return (int)_time.zone <= ELC_TIME_ZONE_COUNT ? (int)_time.zone - 1 : -1;  // -1: not one of the list
     case kRContrast: return (int)_contrast;
     case kRDrive: return _drive;
@@ -495,6 +527,11 @@ void ConsoleUi::setting_set(uint16_t id, int v, uint32_t now_ms, bool undo) {
       _cl.flags = (uint8_t)(v ? (_cl.flags | ELC_CAN_CLUSTER_RIGHT_LAYOUT2) : (_cl.flags & ~ELC_CAN_CLUSTER_RIGHT_LAYOUT2));
       setting(ELC_CAN_SET_RIGHT_LAYOUT, (uint8_t)v, now_ms, what);
       break;
+    case kRRed:
+      snprintf(what, sizeof(what), "rig-for-red%s", u);
+      _cl.flags = elc_can_with_red_mode(_cl.flags, (uint8_t)v);
+      setting(ELC_CAN_SET_RIG_RED, (uint8_t)v, now_ms, what);
+      break;
     case kRZone:
       _time.zone = (uint8_t)(v + 1);  // the center's 0x220 confirms it, with the new offset
       setting(ELC_CAN_SET_TIME_ZONE, (uint8_t)(v + 1), now_ms, "time-zone");
@@ -514,11 +551,12 @@ void ConsoleUi::setting_set(uint16_t id, int v, uint32_t now_ms, bool undo) {
 void ConsoleUi::setting_text(uint16_t id, int v, char *out, size_t n) const {
   switch (id) {
     case kRView: snprintf(out, n, "%s", kViewName[v & 3]); break;
-    case kRTheme: snprintf(out, n, "%s", kThemeName[v % 3]); break;
+    case kRTheme: snprintf(out, n, "%s", kThemeName[v % kThemes]); break;
     case kRBright: snprintf(out, n, "%d%%", v); break;
     case kRFollow: snprintf(out, n, "%s", v == 0 ? "On" : "Off"); break;
     case kRIface: case kRMedia: snprintf(out, n, "%s", kScreenName[v % 3]); break;
     case kRLayout: snprintf(out, n, "%s", v ? "Fuel + lamps" : "Four gauges"); break;
+    case kRRed: snprintf(out, n, "%s", v == ELC_CAN_RED_ON ? "On" : v == ELC_CAN_RED_OFF ? "Off" : "Auto"); break;
     case kRZone:
       if (v < 0 && !(_time_ms && (_time.flags & ELC_CAN_TIME_VALID))) snprintf(out, n, "Not set");
       else elc_time_zone_text((uint8_t)(v + 1), _time.offset_min, out, n);
@@ -685,14 +723,14 @@ void ConsoleUi::build_rows() {
       break;
     }
     case kMDisplay: {
-      static const uint16_t kIds[10] = {kRView, kRTheme, kRBright, kRFollow, kRIface, kRMedia, kRLayout, kRZone, kRContrast, kRDrive};
-      static const char *const kLabels[10] = {"Center view", "Theme", "Brightness", "Dim with lights", "Menu on",
-                                             "Media on", "Right layout", "Time zone", "OLED contrast", "OLED drive"};
-      for (int k = 0; k < 10; k++) {
+      static const uint16_t kIds[11] = {kRView, kRTheme, kRBright, kRFollow, kRIface, kRMedia, kRLayout, kRRed, kRZone, kRContrast, kRDrive};
+      static const char *const kLabels[11] = {"Center view", "Theme", "Brightness", "Dim with lights", "Menu on",
+                                             "Media on", "Right layout", "Rig for red", "Time zone", "OLED contrast", "OLED drive"};
+      for (int k = 0; k < 11; k++) {
         const int val = (_mode == ConsoleMode::Edit && _edit_id == kIds[k]) ? _edit_val : setting_get(kIds[k]);
         setting_text(kIds[k], val, v, sizeof(v));
-        const bool classic_only = kIds[k] == kRLayout && _cl.theme != 0;
-        row_add(ConsoleRow::Setting, kIds[k], 0, kLabels[k], classic_only ? "Classic only" : v, classic_only);
+        const char *only = setting_only(kIds[k]);
+        row_add(ConsoleRow::Setting, kIds[k], 0, kLabels[k], only ? only : v, only != nullptr);
       }
       break;
     }

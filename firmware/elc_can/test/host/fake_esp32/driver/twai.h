@@ -6,6 +6,7 @@ typedef int esp_err_t;
 #define ESP_OK 0
 #define ESP_FAIL -1
 #define TWAI_MODE_NORMAL 0
+#define pdMS_TO_TICKS(ms) (ms)
 enum twai_state_t { TWAI_STATE_STOPPED, TWAI_STATE_RUNNING, TWAI_STATE_BUS_OFF, TWAI_STATE_RECOVERING };
 struct twai_general_config_t { uint32_t tx_queue_len, rx_queue_len; };
 struct twai_timing_config_t {};

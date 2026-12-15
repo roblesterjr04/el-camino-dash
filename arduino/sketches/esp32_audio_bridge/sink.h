@@ -50,6 +50,9 @@ class SinkIo {
   virtual bool node_alive(uint8_t node) = 0;
   virtual uint8_t chimes_active() = 0;
   virtual bool chimes_ducking() = 0;
+  /** The node whose AUDIO_STREAM plays (ElcStreamSink), 0 = none, and whether it ducks the music. */
+  virtual uint8_t stream_owner() { return 0; }
+  virtual bool stream_ducking() { return false; }
   /** The chime volume changed: the soft chime once at it, so it can be heard. */
   virtual void chime_preview(uint8_t volume) = 0;
   /** Something the output depends on changed (music, the RET holder, volume, mute, EQ, fader): read it back. */

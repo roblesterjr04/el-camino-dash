@@ -6,10 +6,12 @@
 
 #include <elc_can.h>
 #include <elc_fw_esp32.h>
+#include <heading_can.h>
 #include <sensor_link.h>
 #include <chan_screen.h>
 #include <media_can.h>
 #include <menu_can.h>
+#include <panel_color.h>
 #include <phone_can.h>
 
 #include "center_camera.h"
@@ -46,6 +48,7 @@ static void on_frame(const ElcCanFrame &f, void *) {
     center_doom_game_input(g);
     return;
   }
+  if (panel_color_frame(f)) return;  // this screen's white balance
   if (menu_can_frame(f)) {  // the console driving the menu (applied if the center is the interface screen)
     return;
   }
@@ -61,6 +64,7 @@ static void on_frame(const ElcCanFrame &f, void *) {
     if (f.id == ELC_CAN_ID_SENSOR_ECON + ELC_CAN_SENSOR_TEST_OFFSET && s_test.complete()) center_sensor_test(s_test.value());
     return;
   }
+  heading_can_frame(f, millis());
   if (center_gps_can_frame(f)) {  // the GPS card: clock and position
     return;
   }
@@ -78,6 +82,8 @@ static void on_frame(const ElcCanFrame &f, void *) {
 static bool send_frame(const ElcCanFrame &f) { return s_can.running() && s_can.send(f); }
 
 bool center_can_send(const ElcCanFrame &f) { return send_frame(f); }
+
+bool center_can_stream_frame(const ElcCanFrame &f, uint32_t wait_ms) { return s_can.sendStreamFrame(f, wait_ms); }
 
 void center_can_begin() {
   s_can.onFrame(on_frame, nullptr);
@@ -97,6 +103,7 @@ void center_can_begin() {
 
 void center_can_poll() {
   s_can.poll();
+  heading_can_center_uptime(s_can.sent_uptime_s());
   chan_screen_poll(millis());
   elc_fw_esp32_poll(millis(), s_can.running());  // restarts into a new image; keeps one that runs well
 }

@@ -2,16 +2,21 @@
 // virtual clock, presses scripted keys and writes the round panel's framebuffer as PPM files.
 //
 //   host IWAD PANEL_W PANEL_H MODE OUTDIR "ms:key:down ..." "ms ms ..."
+//   down: 1 press, 0 release, 2 a tap as the firmware sends one (both at once, through doom_keys.h).
 //   MODE: fit | fill. key: up down left right fire use enter esc tab strafel strafer, or one character.
+//   DOOM_WAV=file in the environment also writes the sound effects, 16 kHz mono (doom_sound.c).
 //   Each shot ms writes OUTDIR/shot_<ms>.ppm at the first frame drawn at or after that time; exits after the last.
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
+#include "doom_keys.h"
 #include "doom_scale.h"
+#include "doom_sound.h"
 #include "doomgeneric.h"
 #include "doomkeys.h"
+#include "doomstat.h"
 #include "i_video.h"
 
 static uint32_t s_now;  // virtual milliseconds
@@ -83,17 +88,44 @@ void DG_DrawFrame(void) {
   if (s_ishot >= s_nshots) exit(0);
 }
 
-void DG_SleepMs(uint32_t ms) { s_now += ms ? ms : 1; }
+// ---- the sound effects into a WAV, in step with the virtual clock
+static FILE *s_wav;
+static uint32_t s_wav_n;
+void doom_sound_lock(void) {}
+void doom_sound_unlock(void) {}
+static void wav_header(void) {
+  const uint32_t bytes = s_wav_n * 2, rate = DOOM_SOUND_RATE, h[11] = {0x46464952, 36 + bytes, 0x45564157, 0x20746d66, 16,
+      1 | 1 << 16, rate, rate * 2, 2 | 16 << 16, 0x61746164, bytes};
+  fseek(s_wav, 0, SEEK_SET);
+  fwrite(h, 4, 11, s_wav);
+}
+static void wav_end(void) {
+  wav_header();
+  fclose(s_wav);
+  printf("sound: %d effects in memory, %u started, %u samples\n", doom_sound_cached(), doom_sound_started(), (unsigned)s_wav_n);
+}
+static void wav_run(void) {
+  int16_t pcm[16];
+  if (!s_wav) return;
+  for (; s_wav_n / 16 < s_now; s_wav_n += 16) {
+    doom_sound_mix(pcm, 16);
+    fwrite(pcm, 2, 16, s_wav);
+  }
+}
+
+void DG_SleepMs(uint32_t ms) {
+  s_now += ms ? ms : 1;
+  wav_run();
+}
 uint32_t DG_GetTicksMs(void) { return s_now; }
 
 int DG_GetKey(int *pressed, unsigned char *key) {
-  if (s_iev < s_nev && s_ev[s_iev].ms <= s_now) {
-    *pressed = s_ev[s_iev].down;
-    *key = s_ev[s_iev].key;
-    s_iev++;
-    return 1;
+  static doom_keys_t keys;
+  for (; s_iev < s_nev && s_ev[s_iev].ms <= s_now; s_iev++) {
+    if (s_ev[s_iev].down == 2) doom_keys_tap(&keys, s_ev[s_iev].key);
+    else doom_keys_push(&keys, s_ev[s_iev].down, s_ev[s_iev].key);
   }
-  return 0;
+  return doom_keys_next(&keys, gametic, pressed, key);
 }
 
 void DG_SetWindowTitle(const char *title) { (void)title; }
@@ -120,7 +152,20 @@ int main(int argc, char **argv) {
   char *sh = strdup(argv[7]);
   for (char *tok = strtok(sh, " "); tok; tok = strtok(NULL, " ")) s_shots[s_nshots++] = (uint32_t)atoi(tok);
 
+  if (getenv("DOOM_WAV") && (s_wav = fopen(getenv("DOOM_WAV"), "wb"))) {
+    wav_header();
+    atexit(wav_end);
+  }
+
   char *dargv[] = {"doom", "-iwad", argv[1], NULL};
   doomgeneric_Create(3, dargv);
-  for (;;) doomgeneric_Tick();
+  int use = 0, weapon = -1;
+  for (;;) {
+    doomgeneric_Tick();
+    const player_t *p = &players[consoleplayer];
+    if (gamestate != GS_LEVEL || demoplayback) continue;
+    if (p->usedown && !use) printf("%u use\n", (unsigned)s_now);
+    use = p->usedown;
+    if ((int)p->readyweapon != weapon) printf("%u weapon %d\n", (unsigned)s_now, (weapon = (int)p->readyweapon) + 1);
+  }
 }

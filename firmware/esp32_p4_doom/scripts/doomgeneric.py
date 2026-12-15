@@ -38,6 +38,53 @@ if _head(dest) != DOOMGENERIC_COMMIT:
     _git("fetch", "-q", "--depth", "1", "origin", DOOMGENERIC_COMMIT, cwd=dest)
     _git("checkout", "-q", "--force", "FETCH_HEAD", cwd=dest)
 
+
+# The engine's big tables are static arrays, which the linker puts in internal RAM: about 200 KB, and with that gone the
+# display's loop stack and draw buffers do not fit (the center reset at boot). They become pointers that
+# doomgeneric_Create() fills with calloc(): on the P4 anything over 4 KB comes from PSRAM. Nothing in the engine takes
+# their sizeof. PlatformIO's "RAM:" line does not count this memory (.dram1.bss); see the .map file.
+# (file, the definition, its replacement, the header's extern and its replacement, the pointer, count, element size)
+BIG_TABLES = [
+    ("r_plane.c", "visplane_t\t\tvisplanes[MAXVISPLANES];", "visplane_t*\t\tvisplanes;", None, "visplanes", "MAXVISPLANES"),
+    ("r_plane.c", "short\t\t\topenings[MAXOPENINGS];", "short*\t\t\topenings;", None, "openings", "MAXOPENINGS"),
+    ("d_loop.c", "static ticcmd_set_t ticdata[BACKUPTICS];", "static ticcmd_set_t *ticdata;", None, "ticdata", "BACKUPTICS"),
+    ("r_main.c", "int\t\t\tviewangletox[FINEANGLES/2];", "int*\t\t\tviewangletox;",
+     ("r_state.h", "extern int\t\tviewangletox[FINEANGLES/2];", "extern int*\t\tviewangletox;"), "viewangletox", "FINEANGLES/2"),
+    ("r_main.c", "lighttable_t*\t\tzlight[LIGHTLEVELS][MAXLIGHTZ];", "lighttable_t*\t\t(*zlight)[MAXLIGHTZ];",
+     ("r_main.h", "extern lighttable_t*\tzlight[LIGHTLEVELS][MAXLIGHTZ];", "extern lighttable_t*\t(*zlight)[MAXLIGHTZ];"),
+     "zlight", "LIGHTLEVELS"),
+    ("r_bsp.c", "drawseg_t\tdrawsegs[MAXDRAWSEGS];", "drawseg_t*\tdrawsegs;",
+     ("r_bsp.h", "extern drawseg_t\tdrawsegs[MAXDRAWSEGS];", "extern drawseg_t*\tdrawsegs;"), "drawsegs", "MAXDRAWSEGS"),
+    ("r_things.c", "vissprite_t\tvissprites[MAXVISSPRITES];", "vissprite_t*\tvissprites;",
+     ("r_things.h", "extern vissprite_t\tvissprites[MAXVISSPRITES];", "extern vissprite_t*\tvissprites;"),
+     "vissprites", "MAXVISSPRITES"),
+    ("statdump.c", "static wbstartstruct_t captured_stats[MAX_CAPTURES];", "static wbstartstruct_t *captured_stats;", None,
+     "captured_stats", "MAX_CAPTURES"),
+]
+
+
+def _replace(name, old, new):
+    """One replacement in an engine file; nothing when it is already done. Stops the build if the text is not there."""
+    path = os.path.join(src, name)
+    with open(path, encoding="latin-1", newline="") as f:
+        text = f.read()
+    if new in text:
+        return
+    if text.count(old) != 1:
+        raise SystemExit("doomgeneric: %s is not as expected (%r)" % (name, old))
+    with open(path, "w", encoding="latin-1", newline="") as f:
+        f.write(text.replace(old, new))
+
+
+for _file, _old, _new, _extern, _name, _count in BIG_TABLES:
+    _alloc = ("\nvoid elc_alloc_%s(void) { if (!%s) %s = calloc(%s, sizeof(*%s)); "
+              "if (!%s) I_Error(\"no memory for %s\"); }" % (_name, _name, _name, _count, _name, _name, _name))
+    _replace(_file, _old, "extern void* calloc(size_t, size_t); extern void I_Error(char *, ...);\n" + _new + _alloc)
+    if _extern:
+        _replace(*_extern)
+_calls = "".join("\n\t{ extern void elc_alloc_%s(void); elc_alloc_%s(); }" % (t[4], t[4]) for t in BIG_TABLES)
+_replace("doomgeneric.c", "    myargv = argv;", "    myargv = argv;" + _calls)
+
 env.Append(CPPPATH=[src])  # noqa: F821
 
 # The engine sources are compiled as project sources (build_src_filter in platformio.ini names them, so they get

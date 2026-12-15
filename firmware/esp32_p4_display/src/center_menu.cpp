@@ -10,6 +10,7 @@
 #include <menu_can.h>
 #include <sensor_link.h>
 #include <ui_menu.h>
+#include <ui_theme.h>
 
 #include "center_audio_link.h"
 #include "center_camera.h"
@@ -111,6 +112,8 @@ UiMenuHost make_host() {
   h.self_screen = kUiScreenCenter;
   h.theme = h_theme;
   h.set_theme = h_set_theme;
+  h.red_mode = center_ui_red_mode;
+  h.set_red_mode = center_ui_set_red_mode;
   h.center_view = h_center_view;
   h.set_center_view = h_set_center_view;
   h.interface_screen = center_ui_interface_screen;
@@ -200,8 +203,7 @@ void center_menu_hold_feedback(uint32_t held_ms, bool active) {
     ui_menu_hold_feedback(false, 0, nullptr);
     return;
   }
-  const ClusterTheme nt = center_ui_next_theme(center_ui_cluster_theme());
-  const char *next = nt == ClusterTheme::Classic ? "Classic" : (nt == ClusterTheme::Modern ? "Modern" : "Fallout");
+  const char *next = ui_theme_name((uint8_t)center_ui_next_theme(center_ui_cluster_theme()));
   static char buf[64];
   if (held_ms < 3000) {
     ui_menu_hold_feedback(true, (int32_t)(held_ms * 1000 / 3000), "Keep holding: next view");

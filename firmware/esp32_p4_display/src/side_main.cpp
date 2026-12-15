@@ -15,10 +15,12 @@
 #include <fw_overlay.h>
 #include <gauge_console.h>
 #include <gauge_link.h>
+#include <heading_can.h>
 #include <chan_screen.h>
 #include <media_can.h>
 #include <menu_can.h>
 #include <p4_screen.h>
+#include <panel_color.h>
 #include <p4_touch.h>
 #include <phone_can.h>
 #include <sensor_link.h>
@@ -105,6 +107,8 @@ static void on_can_frame(const ElcCanFrame &f, void *) {
     if (f.id == ELC_CAN_ID_SENSOR_ECON + ELC_CAN_SENSOR_TEST_OFFSET && s_test.complete()) s_link.feedTest(s_test.value());
     return;
   }
+  heading_can_frame(f, millis());  // the GPS card
+  if (panel_color_frame(f)) return;
   cluster_peer_frame(f);  // settings, center status, audio bridge
   ElcCanClusterState st;
   if (elc_can_decode_cluster_state(f, st)) {
@@ -152,6 +156,21 @@ static void request_classic2(bool v, const char *why) {
   }
 }
 
+/** The speedometer's hidden hold: ask the center to start its game (0x4C0, start request). Only the opt-in Doom firmware
+ *  there answers, and only when parked. True once the center's status says a game runs. The ID is the console's, which
+ *  sends it only while a game runs; this stops as soon as one does. */
+static bool request_game() {
+  if (cluster_peer_center_flags() & ELC_CAN_STATUS_GAME) return true;
+  static uint8_t s_seq = 0;
+  ElcCanGameInput g;
+  g.flags = ELC_GAME_START;
+  g.seq = ++s_seq;  // a new number each time: the center skips one it has just seen
+  ElcCanFrame f;
+  elc_can_encode_game_input(g, f);
+  Serial.printf("left: game start request%s\n", can_send(f) ? "" : " (not sent)");
+  return false;
+}
+
 static bool menu_is_interface() { return cluster_peer_state().interface_screen == s_role; }
 
 static void drain_uart_text() {
@@ -191,6 +210,7 @@ void side_setup(uint8_t role) {
     const int w = panel->width(), h = panel->height(), size = w < h ? w : h;
     gauges_begin(p4_screen_gauge_parent(), (w - size) / 2, (h - size) / 2, size);
   }
+  panel_color_begin(role, can_send);
   elc_illumination_gpio_poll();
 #if SIDE_TOUCH_ENABLE
   p4_touch_begin(SIDE_TOUCH_SDA, SIDE_TOUCH_SCL);
@@ -243,6 +263,8 @@ void side_setup(uint8_t role) {
       pc.on_hold = []() { request_classic2(!s_classic2, "3s hold"); };
       pc.hold_enabled = []() { return s_theme == ClusterTheme::Classic; };
       pc.hold_message = "Release: switch layout";
+    } else {
+      pc.on_hidden_hold = request_game;
     }
     cluster_peer_begin(pc);
     phone_can_begin(can_send, pc.node);  // the menu's Phone page sends phone commands
@@ -310,12 +332,18 @@ void side_loop() {
   }
 
   const bool media = cluster_peer_show_media();
+  const bool bulbs = gauges_bulb_lit((GaugeTheme)(uint8_t)s_theme);
+  elc_backlight_set_night_pct(bulbs ? kBulbNightPct : 100);
+  const uint8_t lights = elc_can_rigged_for_red((uint8_t)s_theme, cluster_peer_state().flags) ? 1  // Hunter
+                         : bulbs && elc_illumination_is_night()                               ? kGaugeNight  // 60s, 70s
+                                                                                              : 0;
   if (media) {
-    gauges_show((GaugeTheme)(uint8_t)s_theme, GaugeFace::Media);
+    gauges_show((GaugeTheme)(uint8_t)s_theme, GaugeFace::Media, lights);
   } else if (s_right) {
-    gauges_show((GaugeTheme)(uint8_t)s_theme, GaugeFace::Right, s_classic2 ? 0 : 1);
+    gauges_show((GaugeTheme)(uint8_t)s_theme, GaugeFace::Right,
+                s_theme == ClusterTheme::Classic ? (uint8_t)(lights | (s_classic2 ? 0 : 1)) : lights);
   } else {
-    gauges_show((GaugeTheme)(uint8_t)s_theme, GaugeFace::Speedo);
+    gauges_show((GaugeTheme)(uint8_t)s_theme, GaugeFace::Speedo, lights);
   }
   if (!ui_menu_is_open()) {  // while the menu covers the face, leave it be
     GaugeData gd;
@@ -329,6 +357,7 @@ void side_loop() {
     gauges_update(gd, now);
   }
   phone_can_poll(cluster_peer_state().media_screen == s_role, now);  // call card on the media screen
+  panel_color_poll(now);
   const bool updating = fw_overlay_poll(elc_fw_esp32_target(), now);  // over everything while an update arrives
   test_badge_poll(s_link.testing() && !updating);
   p4_screen_frame();

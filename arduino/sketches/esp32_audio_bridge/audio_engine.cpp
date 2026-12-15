@@ -9,6 +9,8 @@
 
 #include "audio_dsp.h"
 #include "chimes.h"
+
+#include <new>
 #include "driver/gpio.h"
 #include "driver/i2s_std.h"
 #include "freertos/FreeRTOS.h"
@@ -42,6 +44,10 @@ constexpr size_t kCallRing = 2048;
 constexpr size_t kMicRing = 1024;
 constexpr size_t kMicMaxLag = 480;  // samples kept waiting for the stack at most (30 ms at 16 kHz)
 
+// A stream over CAN: 60 ms held (can_channels.md), room for twice that.
+constexpr size_t kStreamRing = 2048;
+constexpr uint32_t kStreamHoldMs = 60;
+
 constexpr float kDrift = 0.004f;      // trim per unit of relative ring error
 constexpr float kDriftMax = 0.003f;   // +-0.3 %: far beyond any crystal, short of an audible pitch change
 constexpr float kVoiceDuck = 0.25f;   // music under a voice card (-12 dB)
@@ -65,6 +71,11 @@ struct Settings {
   uint32_t call_gen = 0;  // bumps for every call start (the rings are cleared)
   int32_t call_gain_q15 = 32767;
   bool mic_muted = false;
+  bool stream = false;
+  uint32_t stream_gen = 0;  // bumps for every stream opened (the ring is cleared)
+  uint32_t stream_rate = 16000;
+  float stream_level = 1.0f;
+  bool stream_duck = false;
 };
 Settings s_set;
 
@@ -121,6 +132,7 @@ struct Player {
   }
 };
 Player s_bt, s_call;
+Player *s_stream = nullptr;  // in PSRAM with its ring and table: internal RAM is short. nullptr without PSRAM
 volatile bool s_bt_open = false;       // A2DP has begun its stream (begin .. end)
 volatile uint32_t s_bt_write_ms = 0;   // its last write
 volatile Music s_music_now = Music::Off;  // what the task plays (for A2DP's writer: wait for room, or drop)
@@ -265,9 +277,9 @@ void engine_task(void *) {
   dsp::Eq10 eq;
   eq.set_rate(kRate);
   dsp::Decimator dec;
-  Ramp vol, fade, duck, voice_gain;
+  Ramp vol, fade, duck, voice_gain, stream_gain;
   Settings cur;
-  uint32_t eq_gen = 0, call_gen = 0;
+  uint32_t eq_gen = 0, call_gen = 0, stream_gen = 0;
   Music music = Music::Off;
   bool call = false;
   float fb[4] = {1, 1, 1, 1};
@@ -298,6 +310,13 @@ void engine_task(void *) {
         s_call.target = cur.call_rate * 24 / 1000;
         dec.configure(kRate, (int)(kRate / cur.call_rate));
       }
+    }
+    if (s_stream && cur.stream_gen != stream_gen) {
+      stream_gen = cur.stream_gen;
+      s_stream->drain();
+      s_stream->underruns = 0;
+      s_stream->rate = cur.stream_rate;
+      s_stream->target = cur.stream_rate * kStreamHoldMs / 1000;
     }
     dsp::fader_balance(s_tx1 ? cur.fader : 0, cur.balance, fb);
 
@@ -347,7 +366,8 @@ void engine_task(void *) {
     }
     if (music != Music::Off && !call) eq.process(ml, mr, kBlock);
     const float level = cur.muted ? 0.0f : dsp::volume_gain(cur.volume);
-    const float d = cur.rail_voice && have_ret ? kVoiceDuck : 1.0f;
+    const bool stream = s_stream && cur.stream && !call;
+    const float d = (cur.rail_voice && have_ret) || (stream && cur.stream_duck) ? kVoiceDuck : 1.0f;
     {
       // one gain for both channels: compute it on the left, copy the ramp to the right
       static float g[kBlock];
@@ -389,9 +409,19 @@ void engine_task(void *) {
       voice_gain.v = 0;  // the next voice fades in
     }
 
+    // ---- a stream over CAN
+    static float sm[kBlock];
+    if (stream) {
+      s_stream->render(sm, sm, kBlock);
+      stream_gain.apply(sm, kBlock, level * cur.stream_level);
+    } else {
+      stream_gain.v = 0;  // the next one fades in
+    }
+
     // ---- mix to 16 bits, the chimes over it all, then fader / balance into the slots
     for (size_t i = 0; i < kBlock; i++) {
-      float l = ml[i] + (voice ? vl[i] : 0), r = mr[i] + (voice ? vr[i] : 0);
+      const float s = stream ? sm[i] : 0;
+      float l = ml[i] + (voice ? vl[i] : 0) + s, r = mr[i] + (voice ? vr[i] : 0) + s;
       l = l > 0.99997f ? 0.99997f : (l < -1.0f ? -1.0f : l);
       r = r > 0.99997f ? 0.99997f : (r < -1.0f ? -1.0f : r);
       pcm[2 * i] = (int16_t)(l * 32768.0f);
@@ -447,6 +477,14 @@ bool engine_begin(const EnginePins &pins) {
   }
   dsp::alloc = alloc_big;
   bool ok = s_bt.ring.init(kBtRing, 2) && s_call.ring.init(kCallRing, 1);
+#if defined(BOARD_HAS_PSRAM)
+  if (void *p = heap_caps_malloc(sizeof(Player), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)) {
+    Player *st = new (p) Player();
+    st->ch = 1;
+    st->rate = st->cfg_rate = 16000;
+    if (st->ring.init(kStreamRing, 1) && st->rs.configure(16000, kRate, 1)) s_stream = st;
+  }
+#endif
   dsp::alloc = alloc_fast;
   s_bt.ch = 2;
   s_bt.target = kBtTarget;
@@ -510,6 +548,35 @@ void engine_status(char *out, size_t n) {
            s_rx1 ? "in" : "none", ret_db, (unsigned long)s_ret_short, s_rx0 ? "in" : "none", adc_db);
   s_busy_max_us = 0;
 }
+
+// ---- a stream over CAN ----
+
+void engine_stream_open(uint32_t rate, uint8_t level_pct, bool duck) {
+  post([&](Settings &s) {
+    s.stream = true;
+    s.stream_gen++;
+    s.stream_rate = rate;
+    s.stream_level = (float)(level_pct > 100 ? 100 : level_pct) / 100.0f;
+    s.stream_duck = duck;
+  });
+}
+
+void engine_stream_level(uint8_t level_pct, bool duck) {
+  post([&](Settings &s) {
+    s.stream_level = (float)(level_pct > 100 ? 100 : level_pct) / 100.0f;
+    s.stream_duck = duck;
+  });
+}
+
+void engine_stream_close() { post([&](Settings &s) { s.stream = false; }); }
+
+void engine_stream_write(const int16_t *pcm, size_t n) {
+  if (s_stream && s_stream->ring.write(pcm, n) < n) s_stream->overruns++;
+}
+
+bool engine_has_stream() { return s_ok && s_stream; }
+
+uint32_t engine_stream_underruns() { return s_stream ? s_stream->underruns : 0; }
 
 // ---- A2DP in ----
 

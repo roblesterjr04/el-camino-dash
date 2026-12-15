@@ -102,6 +102,14 @@ static void test_cluster_and_heartbeat() {
   CHECK(elc_can_decode_cluster_state(f, c) && c.theme == 2 && c.center_subview == 3);
   CHECK(c.interface_screen == ELC_CAN_SCREEN_LEFT && c.media_screen == ELC_CAN_SCREEN_RIGHT);
   CHECK(c.brightness == 60 && c.flags == ELC_CAN_CLUSTER_MEDIA_SHOWN);
+  // Rig for red: Hunter only; auto follows the dash lights.
+  const uint8_t lights = ELC_CAN_CLUSTER_LIGHTS_ON;
+  CHECK(elc_can_red_mode(0x0F) == ELC_CAN_RED_AUTO && elc_can_red_mode(0x30) == ELC_CAN_RED_AUTO);
+  CHECK(elc_can_with_red_mode(0x3F, ELC_CAN_RED_OFF) == 0x2F && elc_can_red_mode(0x2F) == ELC_CAN_RED_OFF);
+  CHECK(!elc_can_rigged_for_red(5, 0) && elc_can_rigged_for_red(5, lights));
+  CHECK(elc_can_rigged_for_red(5, elc_can_with_red_mode(0, ELC_CAN_RED_ON)));
+  CHECK(!elc_can_rigged_for_red(5, elc_can_with_red_mode(lights, ELC_CAN_RED_OFF)));
+  CHECK(!elc_can_rigged_for_red(3, elc_can_with_red_mode(lights, ELC_CAN_RED_ON)));
   // A center from before these settings: 2 bytes, defaults for the rest.
   f.len = 2;
   CHECK(elc_can_decode_cluster_state(f, c) && c.theme == 2 && c.interface_screen == ELC_CAN_SCREEN_CENTER);
@@ -118,6 +126,18 @@ static void test_cluster_and_heartbeat() {
   ElcCanSettingRequest rr;
   CHECK(f.id == ELC_CAN_ID_SETTING_REQUEST && elc_can_decode_setting_request(f, rr));
   CHECK(rr.setting == ELC_CAN_SET_MEDIA_SCREEN && rr.value == ELC_CAN_SCREEN_LEFT && rr.from_node == ELC_CAN_NODE_TSPS);
+
+  ElcCanScreenColor sc{ELC_CAN_SCREEN_CENTER, ELC_CAN_COLOR_SET | ELC_CAN_COLOR_PICTURE, 255, 245, 230}, sd;
+  elc_can_encode_screen_color(sc, f);
+  CHECK(f.id == 0x21A && elc_can_decode_screen_color(f, sd) && sd.screen == sc.screen && sd.flags == sc.flags);
+  CHECK(sd.r == 255 && sd.g == 245 && sd.b == 230);
+  f.len = 4;
+  CHECK(!elc_can_decode_screen_color(f, sd));
+  ElcCanScreenColorState ss{ELC_CAN_SCREEN_RIGHT, 255, 245, 230, ELC_CAN_COLOR_SAVE, 60, 1234}, sr;
+  elc_can_encode_screen_color_state(ss, f);
+  CHECK(f.id == 0x21D && elc_can_decode_screen_color_state(f, sr) && sr.screen == ELC_CAN_SCREEN_RIGHT);
+  CHECK(sr.b == 230 && sr.flags == ELC_CAN_COLOR_SAVE && sr.fps == 60 && sr.copy_10us == 1234);
+  CHECK(!elc_can_decode_screen_color(f, sd));
 
   ElcCanCenterStatus cs;
   cs.flags = ELC_CAN_STATUS_GPS_FIX | ELC_CAN_STATUS_AUDIO;
@@ -515,6 +535,13 @@ static void test_gps_card() {
   uint8_t fix = 0;
   f = mk(0x223, {0, 0, 0, 0, 0, 0, 3, 9});
   CHECK(elc_can_decode_gps_fix(f, &fix) && fix == 3);
+  ElcCanGpsMotion m;
+  f = mk(0x223, {0xC4, 0x09, 0xE0, 0x79, 0xFB, 0xFF, 3, 9});  // 25 m/s, 312 degrees, 5 m below sea level
+  CHECK(elc_can_decode_gps_motion(f, m) && m.speed_mps > 24.99f && m.speed_mps < 25.01f);
+  CHECK(m.heading_deg > 311.99f && m.heading_deg < 312.01f && m.altitude_m == -5 && m.fix_type == 3 && m.satellites == 9);
+  f.len = 7;
+  CHECK(!elc_can_decode_gps_motion(f, m));
+  f = mk(0x223, {0, 0, 0, 0, 0, 0, 3, 9});
   CHECK(!elc_can_decode_gps_time(f, t) && !elc_can_decode_gps_position(f, &lat, &lon));
 }
 

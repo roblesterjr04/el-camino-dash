@@ -250,7 +250,7 @@ void set_hidden(lv_obj_t *o, bool hidden) {
 }
 
 const lv_font_t *code_font(int theme) {
-  return theme == 1 ? &elc_vt_120d : (theme == 2 ? &elc_sa_136d : &elc_bc_64d);
+  return (theme == 1 || theme == 3) ? &elc_vt_120d : (theme == 2 || theme == 4 ? &elc_sa_136d : (theme & 0x7F) == 5 ? &elc_np_128d : theme == 6 ? &elc_bs_76d : &elc_bc_64d);
 }
 
 void card_destroy() {
@@ -286,7 +286,7 @@ void key_clicked(lv_event_t *e) {
 }
 
 void card_build(int theme) {
-  T = ui_theme((uint8_t)theme);
+  T = ui_theme((uint8_t)(theme & 0x7F), theme & 0x80);  // 0x80: rigged for red
   lv_obj_t *parent = p4_screen_ui_parent();
   const int w = lv_disp_get_hor_res(nullptr), h = lv_disp_get_ver_res(nullptr);
   const int d = w < h ? w : h;
@@ -545,7 +545,7 @@ void phone_can_poll(bool show_here, uint32_t now_ms) {
   const bool pair_on_page = ui_menu_is_open() && ui_menu_page() == UiMenuPage::Phone;
   const bool want = show_here && heard(now_ms) &&
                     (s_st.call != ELC_CAN_CALL_IDLE || ((s_st.flags & ELC_CAN_PHONE_CONFIRM) && !pair_on_page));
-  const int theme = (int)(uint8_t)gauges_theme();
+  const int theme = (int)(uint8_t)gauges_theme() | (gauges_red() ? 0x80 : 0);
   if (C.root && C.theme != theme) {
     card_destroy();  // rebuilt below in the new theme's colours and fonts if still needed
   }

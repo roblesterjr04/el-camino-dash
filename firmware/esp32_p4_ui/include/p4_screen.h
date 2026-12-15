@@ -4,6 +4,8 @@
 #include <Arduino_GFX_Library.h>
 #include <lvgl.h>
 
+#include "color_gain.h"
+
 /**
  * LVGL owns the panel. LVGL renders in direct mode straight into the DSI framebuffer and only the
  * rows it touched are written back from cache, so a small change (a needle, a label) costs little.
@@ -56,6 +58,11 @@ bool p4_screen_set_direct(bool on);
 uint16_t *p4_screen_direct_begin();
 void p4_screen_direct_present();
 
+/** This panel's white balance, on everything LVGL draws. False (and no change) if a gain is too low. The task filling the
+ *  screen in direct mode applies it itself (Doom, to its palette); the backup camera's picture goes without. */
+bool p4_screen_set_color(uint8_t r, uint8_t g, uint8_t b);
+const ColorGain &p4_screen_color();
+
 /** Parent object for LVGL UI above the legacy layer. */
 lv_obj_t *p4_screen_ui_parent();
 
@@ -76,6 +83,7 @@ struct P4ScreenStats {
   uint32_t flushed_rows;  // rows written back to the panel in the last second
   float bands_changed;    // average legacy-layer bands (16 rows) that changed per frame
   bool double_buffered;   // panel flips between two framebuffers (no tearing)
+  float copy_ms;          // per frame: moving drawn strips into the framebuffer (the white balance is in here)
   uint32_t flips;         // buffer flips in the last second
   float flip_wait_ms;     // per flip: waiting for the panel to let go of the old buffer
   float flip_sync_ms;     // per flip: copying redrawn areas into the other buffer

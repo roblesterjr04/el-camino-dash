@@ -20,6 +20,8 @@ void elc_illumination_gpio_poll(void);
 // User brightness from the menu (10..100 %) applied on top of the illumination dim/full level;
 // follow_lights=false keeps full brightness regardless of the headlight input.
 void elc_backlight_set_user(uint8_t pct, bool follow_lights);
+// The night level for this theme, % of ELC_ILLUMINATION_DIM_LEVEL. Cheap: call it every frame.
+void elc_backlight_set_night_pct(uint8_t pct);
 bool elc_illumination_is_night(void);
 // Night state from elsewhere (the center's, over CAN). Applied only on a screen that follows the center: one built
 // without an illumination input (ELC_ILLUMINATION_GPIO < 0) or one told to with elc_illumination_use_external(true).

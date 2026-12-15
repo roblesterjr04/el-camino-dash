@@ -11,7 +11,9 @@ Everything here runs on a Mac or Linux computer; nothing here is flashed to a bo
 | [`radio_sim.py`](#radio_simpy) | Bench & simulation | Simulated AM/FM radio card (used by `can_relay.py`) |
 | [`screenshot.py`](#screenshotpy) | Bench & simulation | Saves what a round display shows as a PNG, over its USB console |
 | [`can_test.py`](#can_testpy) | Bench & service | Sends made-up sensor readings (or any CAN frame) to the cluster through a board's USB port |
+| `audio_stream_test.py` | Bench | Plays a tone or a WAV through the audio card over CAN (AUDIO_STREAM), from a USB-CAN adapter or a board's USB link, and prints the card's count of lost frames |
 | [`fw_update.py`](#fw_updatepy) | Bench & service | Sends an `.elcfw` firmware file over CAN to every board of its build (or one node), from a USB-CAN adapter or a board's USB link |
+| `screen_color.py` | Bench | Matches the whites of the three screens by eye: a test picture on all of them and live red / green / blue per screen, over a board's USB link (`--help`) |
 | [`gauge_preview/`](gauge_preview/) | Previews | Renders the gauge faces, call card and menu on the host with the firmware's own code |
 | [`doom_preview/`](doom_preview/) | Previews | Runs the Doom firmware's engine and scaler headless on the host and saves round-panel frames |
 | [`console_preview/`](console_preview/) | Previews | Renders the console OLED's screens on the host with the console firmware's own code |

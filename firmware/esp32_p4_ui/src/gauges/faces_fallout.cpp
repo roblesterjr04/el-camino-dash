@@ -118,13 +118,9 @@ class FalloutTach : public FalloutFace {
     }
   }
   void build(lv_obj_t *root, const Geo &g) override {
-    for (int i = 0; i < 3; i++) {
-      gear_box_[i] = rect(root, g.X(200 + 55 * (float)i), g.Y(222), g.L(40), g.L(54), kFg);
-      gear_l_[i] = label(root, &elc_vt_56, kDim, g.X(220 + 55 * (float)i), g.Y(249), g.L(40), Align::Center);
-      char b[4];
-      snprintf(b, sizeof(b), "%d", i + 1);
-      lv_label_set_text(gear_l_[i], b);
-    }
+    point_box_ = rect(root, g.X(194), g.Y(222), g.L(60), g.L(54), kFg);  // the heading: "NW" lit, then the degrees
+    point_ = label(root, &elc_vt_56, kBg, g.X(224), g.Y(249), g.L(60), Align::Center);
+    deg_ = label(root, &elc_vt_56, kFg, g.X(266), g.Y(249), g.L(110), Align::Left);
     speed_ = label(root, &elc_vt_120d, kFg, g.X(582), g.Y(246), g.L(220), Align::Right);
     rpm_ = label(root, &elc_vt_56, kFg, g.X(612), g.Y(360), g.L(300), Align::Right);
     amp_.build(root, g, 318, 419, 9, 25, 22, 6);
@@ -133,14 +129,10 @@ class FalloutTach : public FalloutFace {
     scanlines(root, g);
   }
   void update(const GaugeData &d, float) override {
-    const int gear = d.fresh ? d.gear : 0;
-    if (gear != gear_) {
-      gear_ = gear;
-      for (int i = 0; i < 3; i++) {
-        show(gear_box_[i], gear == i + 1);
-        set_color(gear_l_[i], gear == i + 1 ? kBg : kDim);
-      }
-    }
+    set_text(point_, d.heading_valid ? cardinal(d.heading_deg) : "--");
+    char h[8] = "---";
+    if (d.heading_valid) snprintf(h, sizeof(h), "%03d", (int)(d.heading_deg + 0.5f) % 360);
+    set_text(deg_, h);
     char b[32];
     snprintf(b, sizeof(b), "%03d", d.fresh ? (int)(d.mph + 0.5f) : 0);
     set_text(speed_, b);
@@ -157,8 +149,7 @@ class FalloutTach : public FalloutFace {
   }
 
  private:
-  lv_obj_t *gear_box_[3] = {}, *gear_l_[3] = {};
-  int gear_ = -1;
+  lv_obj_t *point_box_ = nullptr, *point_ = nullptr, *deg_ = nullptr;
   lv_obj_t *speed_ = nullptr, *rpm_ = nullptr, *trip_ = nullptr, *odo_ = nullptr;
   SegBar amp_;
 };

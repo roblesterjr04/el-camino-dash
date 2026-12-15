@@ -49,8 +49,10 @@ struct UiMenuHost {
   uint8_t self_screen = kUiScreenCenter;
 
   // ---- cluster settings
-  uint8_t (*theme)() = nullptr;  // 0 Classic, 1 Fallout, 2 Modern
+  uint8_t (*theme)() = nullptr;  // 0 Classic, 1 Fallout, 2 Modern, 3 Hellfire, 4 Eighties, 5 Hunter, 6 Seventies
   void (*set_theme)(uint8_t) = nullptr;
+  uint8_t (*red_mode)() = nullptr;         // Hunter rigged for red: ELC_CAN_RED_* (auto = with the dash lights)
+  void (*set_red_mode)(uint8_t) = nullptr;
   uint8_t (*center_view)() = nullptr;
   void (*set_center_view)(uint8_t) = nullptr;
   uint8_t (*interface_screen)() = nullptr;

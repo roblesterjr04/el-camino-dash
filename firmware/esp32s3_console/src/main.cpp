@@ -46,6 +46,7 @@ static Preferences s_prefs;
 static char s_line[64];
 static size_t s_line_n = 0;
 static bool s_log_tx = true;
+static uint32_t s_loop_max_ms = 0;  // the longest time between two passes of loop() (state)
 static bool s_all_on = false;
 
 // ---- bench demo: a pretend center, sensor pack and audio bridge, so the pages and menus work with no bus ----
@@ -63,7 +64,7 @@ static void demo_apply(const ElcCanFrame &f) {
   ElcCanPhoneCommandMsg c;
   if (elc_can_decode_setting_request(f, r)) {
     switch (r.setting) {
-      case ELC_CAN_SET_THEME: s_demo_cl.theme = r.value % 3; break;
+      case ELC_CAN_SET_THEME: s_demo_cl.theme = r.value % 7; break;
       case ELC_CAN_SET_CENTER_VIEW: s_demo_cl.center_subview = r.value & 3; break;
       case ELC_CAN_SET_INTERFACE_SCREEN: s_demo_cl.interface_screen = r.value % 3; break;
       case ELC_CAN_SET_MEDIA_SCREEN: s_demo_cl.media_screen = r.value % 3; break;
@@ -71,6 +72,7 @@ static void demo_apply(const ElcCanFrame &f) {
       case ELC_CAN_SET_DIM_WITH_LIGHTS:
         s_demo_cl.flags = (uint8_t)(r.value ? (s_demo_cl.flags | ELC_CAN_CLUSTER_DIM_WITH_LIGHTS) : (s_demo_cl.flags & ~ELC_CAN_CLUSTER_DIM_WITH_LIGHTS));
         break;
+      case ELC_CAN_SET_RIG_RED: s_demo_cl.flags = elc_can_with_red_mode(s_demo_cl.flags, r.value); break;
       case ELC_CAN_SET_TIME_ZONE: s_demo_zone = r.value; break;
       case ELC_CAN_SET_RIGHT_LAYOUT:
         s_demo_cl.flags = (uint8_t)(r.value ? (s_demo_cl.flags | ELC_CAN_CLUSTER_RIGHT_LAYOUT2) : (s_demo_cl.flags & ~ELC_CAN_CLUSTER_RIGHT_LAYOUT2));
@@ -276,6 +278,9 @@ static void handle_line(char *line) {
     Serial.printf("CAN: %s\n", buf);
     s_ui.describe(buf, sizeof(buf), now);
     Serial.println(buf);
+    Serial.printf("up %lu s, last reset: %s; longest loop pass %lu ms\n", (unsigned long)(now / 1000), reset_text(),
+                  (unsigned long)s_loop_max_ms);
+    s_loop_max_ms = 0;  // since the last state
   } else if (!strcmp(cmd, "shot")) {
     shot();
   } else if (!strcmp(cmd, "oled") && arg) {
@@ -408,6 +413,9 @@ void setup() {
 void loop() {
   s_can.poll();  // first: frames are stamped with millis() as they arrive, and nothing below may be older than them
   const uint32_t now = millis();
+  static uint32_t s_pass_ms = 0;
+  if (s_pass_ms && now - s_pass_ms > s_loop_max_ms) s_loop_max_ms = now - s_pass_ms;
+  s_pass_ms = now;
 
   // A new image is kept once the console has run 20 s (its own Wi-Fi page can always put another on, so running is
   // enough); one that finished arriving over CAN restarts the console here.
@@ -438,14 +446,13 @@ void loop() {
     ev = ConsoleInputEvents();
   }
   {
-    // A game on the center (console_game.h): the start code at rest; while it runs, the input goes to it instead.
+    // A game on the center (console_game.h): while it runs, the input goes to it instead.
     const bool game = s_ui.game_on(now);
     ElcCanGameInput gi;
     if (s_game.poll(ev, console_input_remote_down(), game, now, &gi)) {
       ElcCanFrame f;
       elc_can_encode_game_input(gi, f);
-      const bool ok = s_can.running() && s_can.send(f);
-      if (s_log_tx && (gi.flags & ELC_GAME_START)) Serial.printf("tx 0x4C0 game start request%s\n", ok ? "" : " (not sent)");
+      if (s_can.running()) s_can.send(f);
     }
     if (game) ev = ConsoleInputEvents();
   }
@@ -470,7 +477,10 @@ void loop() {
   if (s_demo) demo_feed(now);
   ElcCanFrame test[ELC_CAN_SENSOR_FRAMES];  // the web page's Test tab
   if (s_web.sensor_test().poll(now, test)) {
-    for (const ElcCanFrame &f : test) s_can.send(f);
+    for (const ElcCanFrame &f : test) {
+      s_can.send(f);
+      s_ui.feed(f, now);  // our own frames do not come back to us
+    }
   }
   s_ui.tick(now);
   send_actions();

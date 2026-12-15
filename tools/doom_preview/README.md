@@ -34,8 +34,9 @@ For other scripts, run the binary itself:
 build/doom_preview IWAD PANEL_W PANEL_H fit|fill OUTDIR "MS:KEY:DOWN ..." "MS MS ..."
 ```
 
-`KEY` is `up down left right fire use enter esc tab strafel strafer run` or one character; `DOWN` is 1 or 0. Each
+`KEY` is `up down left right fire use enter esc tab strafel strafer run` or one character; `DOWN` is 1, 0, or 2 for a tap. Each
 shot `MS` writes `OUTDIR/shot_<ms>.ppm` at the first frame drawn at or after that time; the run ends after the last.
+With `DOOM_WAV=file.wav` in the environment it also writes the sound effects (16 kHz mono, `src/doom_sound.c`).
 
 | File | |
 | --- | --- |

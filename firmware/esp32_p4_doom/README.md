@@ -19,8 +19,8 @@ the console's knobs or a BLE gamepad, without giving up the gauges:
 Builds for both envs. The engine, the scaler and the menu / movement / fire inputs have been run on a PC through
 [`tools/doom_preview`](../../tools/doom_preview/). **Not yet run on a board**: the panel bring-up, touch and TF card
 code are the cluster's own (tested there), but this app's frame rate, the touch layout's feel and the flash-WAD
-path have not been tried on hardware. No sound (the display boards have no audio output; the audio card is a
-separate node).
+path have not been tried on hardware. No sound in this app (the display boards have no audio output). The cluster's
+`-doom` build streams the sound effects to the audio card: `src/doom_sound.c`, built when `FEATURE_SOUND` is defined.
 
 ## What it does
 
@@ -100,7 +100,7 @@ key stays down 160 ms after its last character and the terminal's auto-repeat ho
 
 - Saves and settings are not kept (the engine's config directory is `.`, which has no file system here). A TF card
   config directory would fix it.
-- Sound and music.
+- Sound here; music anywhere.
 - The console's knobs over CAN as a controller; the second touch point (move and fire at once).
 
 ## License

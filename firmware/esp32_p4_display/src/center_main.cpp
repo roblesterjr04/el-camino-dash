@@ -11,6 +11,7 @@
 #include <elc_gauges.h>
 #include <gauge_link.h>
 #include <p4_screen.h>
+#include <panel_color.h>
 #include <p4_touch.h>
 #include <media_can.h>
 #include <phone_can.h>
@@ -111,6 +112,7 @@ void center_setup() {
     const int w = gfx->width(), h = gfx->height(), size = w < h ? w : h;
     gauges_begin(p4_screen_gauge_parent(), (w - size) / 2, (h - size) / 2, size);
   }
+  panel_color_begin(ELC_CAN_SCREEN_CENTER, center_can_send);
   elc_illumination_gpio_poll();
   s_prefs.begin("center", false);
   // Older builds stored Wi-Fi credentials; the cluster never uses Wi-Fi, so drop them (the SD copy is rewritten below).
@@ -346,7 +348,11 @@ void center_loop() {
 
   center_camera_loop(now);
   const bool fullscreen = center_ui_fullscreen();
-  gauges_show((GaugeTheme)(uint8_t)center_ui_cluster_theme(), face_for(center_ui_view_mode()));
+  const GaugeTheme theme = (GaugeTheme)(uint8_t)center_ui_cluster_theme();
+  const bool bulbs = gauges_bulb_lit(theme);
+  elc_backlight_set_night_pct(bulbs ? kBulbNightPct : 100);
+  gauges_show(theme, face_for(center_ui_view_mode()),
+              center_ui_rigged_for_red() ? 1 : (bulbs && elc_illumination_is_night() ? kGaugeNight : 0));
   gauges_set_hidden(fullscreen);
   p4_screen_set_legacy_visible(fullscreen);
   // While the menu covers the face, leave it be (the menu is what's moving).
@@ -364,6 +370,7 @@ void center_loop() {
   }
   // Call card while this is the media screen; never over the reversing camera.
   phone_can_poll(center_ui_media_screen() == ELC_CAN_SCREEN_CENTER && !center_camera_showing(), now);
+  panel_color_poll(now);
   const bool updating = fw_overlay_poll(elc_fw_esp32_target(), now);  // over everything while an update arrives
   test_badge_poll(s_link.testing() && !updating && !center_camera_showing());
   p4_screen_note_app_us((uint32_t)(esp_timer_get_time() - draw_t0));

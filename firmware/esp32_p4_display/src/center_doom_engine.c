@@ -8,6 +8,12 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+#include <freertos/FreeRTOS.h>
+#include <freertos/idf_additions.h>
+#include <freertos/semphr.h>
+#include <freertos/task.h>
+#include <esp_heap_caps.h>
+
 #include "d_event.h"
 #include "doomgeneric.h"
 #include "m_controls.h"
@@ -37,7 +43,7 @@ void __wrap_I_Error(char *fmt, ...) {
   abort();
 }
 
-int doom_engine_create(int argc, char **argv) {
+static int create_here(int argc, char **argv) {
   const int r = setjmp(s_jmp);
   if (r) {
     s_inside = 0;
@@ -49,7 +55,7 @@ int doom_engine_create(int argc, char **argv) {
   return DOOM_ENGINE_OK;
 }
 
-int doom_engine_tick(void) {
+static int tick_here(void) {
   const int r = setjmp(s_jmp);
   if (r) {
     s_inside = 0;
@@ -60,6 +66,46 @@ int doom_engine_tick(void) {
   s_inside = 0;
   return DOOM_ENGINE_OK;
 }
+
+// The engine runs in a task of its own, for its stack: the renderer recurses through the BSP tree and wants 64 KB, which
+// the display cannot spare in internal RAM, so it is in PSRAM and made only when a game first starts. The loop task waits
+// while the engine works, so the two never run at once and nothing here needs a lock.
+#define ENGINE_STACK (64 * 1024)
+static SemaphoreHandle_t s_go, s_done;
+static TaskHandle_t s_task;
+static int s_argc, s_result;
+static char **s_argv;  // set for a create, NULL for a tick
+
+static void engine_task(void *arg) {
+  (void)arg;
+  for (;;) {
+    xSemaphoreTake(s_go, portMAX_DELAY);
+    s_result = s_argv ? create_here(s_argc, s_argv) : tick_here();
+    xSemaphoreGive(s_done);
+  }
+}
+
+static int run(int argc, char **argv) {
+  s_argc = argc;
+  s_argv = argv;
+  xSemaphoreGive(s_go);
+  xSemaphoreTake(s_done, portMAX_DELAY);
+  return s_result;
+}
+
+int doom_engine_create(int argc, char **argv) {
+  if (!s_go) s_go = xSemaphoreCreateBinary();
+  if (!s_done) s_done = xSemaphoreCreateBinary();
+  if (!s_go || !s_done ||
+      (!s_task && xTaskCreatePinnedToCoreWithCaps(engine_task, "doom", ENGINE_STACK, NULL, uxTaskPriorityGet(NULL), &s_task,
+                                                  xPortGetCoreID(), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS)) {
+    snprintf(s_error, sizeof(s_error), "no memory for the engine's task");
+    return DOOM_ENGINE_ERROR;
+  }
+  return run(argc, argv);
+}
+
+int doom_engine_tick(void) { return run(0, NULL); }
 
 const char *doom_engine_error(void) { return s_error; }
 
@@ -75,6 +121,8 @@ void doom_engine_bind_extra_keys(void) {
   key_prevweapon = DOOM_KEY_PREV_WEAPON;
   key_nextweapon = DOOM_KEY_NEXT_WEAPON;
 }
+
+int doom_engine_gametic(void) { return gametic; }
 
 int doom_engine_menu_active(void) { return menuactive ? 1 : 0; }
 

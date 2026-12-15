@@ -151,10 +151,16 @@ error stops it until the next restart.
 
 **Starting it:**
 
-- the IR remote (Apple or Sirius, through the console): **Up Up Down Down Left Right Left Right Select**, each
-  within 2 s of the last;
+- **hold a finger on the speedometer for 3 s** (the left screen; nothing shows while holding). It asks again every half
+  second until the game runs or the finger lifts. Not while the left screen is the media screen: its hold switches the
+  media view;
 - a paired Bluetooth gamepad: **Start + Select** (Menu + View on an Xbox pad) held 2 s;
 - the serial console: `doom`.
+
+**Sound.** The effects (no music yet) are mixed on the center and streamed over CAN to the audio card, which plays them
+over the music at the master volume ([AUDIO_STREAM](../../docs/protocols/can_channels.md#audio_stream-0x300--node-raw);
+about a third of the bus while a game runs). Doom's own Sound Volume menu sets their level. Without an audio card the game
+is silent. `doom status` says whether the card granted the stream. Code: `src/center_doom_sound.cpp`.
 
 **Controls.** Doom quits back to the gauges from its own menu (Quit Game, then yes), the console's right
 knob held, the pad's Home button or `doom stop`.
@@ -164,14 +170,14 @@ knob held, the pad's Home button or `doom stop`.
 | move | Up / Down | left knob turn | left stick, d-pad |
 | turn | Left / Right | right knob turn | right stick (proportional), d-pad |
 | strafe | Vol + / − (Sirius) | | left stick sideways |
-| fire | Select | right knob push | RT or X |
-| use / open | Play, Sirius SEL | left knob push | A or Y |
+| fire | Select, Sirius SEL | right knob push | RT or X |
+| use / open | Play, Sirius MUTE | left knob push | A or Y |
 | run | | | LT, B or left stick push |
 | weapons | digits 1–7 (Sirius) | left ring flick: previous / next | LB / RB |
 | map | Display (Sirius) | | View |
 | menu | Menu | left soft key; right soft key = Enter | Menu |
 
-In Doom's menus the arrows move; Select, Play, the right push, the right soft key and A choose, and answer its
+In Doom's menus the arrows move; Select / SEL, Play / MUTE, the right push, the right soft key and A choose, and answer its
 questions (Quit Game, End Game) with yes; Menu / the left soft key / the pad's Menu go back or answer no.
 
 **Gamepad.** The center's ESP32-C6 does BLE only, so the pad must pair over BLE HID: an Xbox Series or One pad with
@@ -228,11 +234,11 @@ The `-doom` env adds `doom`, `doom stop`, `doom status` and `pad`, `pad pair`, `
 
 The full list with what each command does is in [`../README.md`](../README.md); `help` prints it on the board.
 
-- Center (`center_shell.cpp`): `help`, `perf`, `shot [legacy]`, `demo on|off`, `theme 0|1|2`, `view 0..3`,
+- Center (`center_shell.cpp`): `help`, `perf`, `shot [legacy]`, `demo on|off`, `theme 0..5`, `view 0..3`,
   `tap <x> <y> [ms]`, `drag <x> <y1> <y2> [ms]`, `knob left|right|press|back`, `menu on left|center|right`,
   `media on left|center|right`, `cam [on|off|auto|pins|timing|pclk|vsync|bits]`, `audio`, `can`,
   `alerts [ack [all]]`, `tz [<posix>|<hours>]`, `chan [query]`.
-- Left / right (`gauge_console.cpp` + `side_main.cpp`): `help`, `perf`, `shot`, `demo on|off`, `theme 0|1|2`,
+- Left / right (`gauge_console.cpp` + `side_main.cpp`): `help`, `perf`, `shot`, `demo on|off`, `theme 0..5`,
   `variant 0|1` (right; 0 = four gauges, 1 = fuel + lamps, asked of the center), `can`, `chan [query]`.
 - Every screen: `role [left|center|right|auto]`, `phone`, `phone demo …`, `menu`, `menu rotate <n>|press|back|open <page>`,
   `fw` (build, app slots, an update arriving or why the last failed), `fw good` (keep a new image now).
@@ -254,7 +260,7 @@ The full list with what each command does is in [`../README.md`](../README.md); 
 - **A center setting:** add the `ElcCanSetting` number in `elc_can_codec.h` and `can_bus.md`, apply it where the
   center takes `0x212` (`center_ui.cpp`), store it in the `center` namespace, add it to `center_sd_settings.cpp` if it
   should survive a new board, and send it in `0x210` if the side screens need it.
-- **A center view:** add a `CenterViewMode` (keep the stored numbers), a `GaugeFace` and faces in all three themes in
+- **A center view:** add a `CenterViewMode` (keep the stored numbers), a `GaugeFace` and faces in all four themes in
   [`esp32_p4_ui`](../esp32_p4_ui/README.md#extending-it), map it in `face_for()` (`center_main.cpp`), and update the
   view cycle and the menu.
 - **A console command:** center: a branch in `handle_shell_line()` (`center_shell.cpp`) and the `help` text; side:

@@ -279,11 +279,12 @@ void tsps_backlight_set_level(uint8_t level) {
 static uint8_t s_user_pct = 100;   // menu brightness (10..100)
 static bool s_follow_lights = true;  // dim when the illumination input says headlights are on
 static int8_t s_night = -1;          // debounced illumination state (-1 = not read yet)
+static uint8_t s_night_pct = 100;     // the theme's own night level, % of the dim level
 static int16_t s_applied = -1;
 
 static void elc_backlight_apply(void) {
   const bool dim = s_follow_lights && s_night == 1;
-  const uint32_t base = dim ? (uint32_t)ELC_ILLUMINATION_DIM_LEVEL : (uint32_t)ELC_ILLUMINATION_FULL_LEVEL;
+  const uint32_t base = dim ? (uint32_t)ELC_ILLUMINATION_DIM_LEVEL * s_night_pct / 100u : (uint32_t)ELC_ILLUMINATION_FULL_LEVEL;
   uint32_t level = base * s_user_pct / 100u;
   if (level < 8u) {
     level = 8u;
@@ -298,6 +299,16 @@ void elc_backlight_set_user(uint8_t pct, bool follow_lights) {
   s_user_pct = pct < 10 ? 10 : (pct > 100 ? 100 : pct);
   s_follow_lights = follow_lights;
   elc_backlight_apply();
+}
+
+void elc_backlight_set_night_pct(uint8_t pct) {
+  if (pct == s_night_pct) {
+    return;
+  }
+  s_night_pct = pct;
+  if (s_applied >= 0) {
+    elc_backlight_apply();
+  }
 }
 
 bool elc_illumination_is_night(void) { return s_night == 1; }
@@ -385,6 +396,7 @@ void elc_illumination_gpio_poll(void) {
 #else
 void elc_illumination_gpio_poll(void) {}
 void elc_backlight_set_user(uint8_t, bool) {}
+void elc_backlight_set_night_pct(uint8_t) {}
 bool elc_illumination_is_night(void) { return false; }
 void elc_illumination_set_external(bool) {}
 void elc_illumination_use_external(bool) {}

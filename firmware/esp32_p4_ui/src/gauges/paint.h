@@ -556,6 +556,28 @@ void round_rect_ring(S &s, float x, float y, float w, float h, float r, float t,
   });
 }
 
+/** Filled convex polygon (corners clockwise on screen), n ≤ 8. */
+template <class S>
+void poly(S &s, const float (*p)[2], int n, Rgb c) {
+  float nx[8], ny[8];
+  Box b{p[0][0], p[0][1], p[0][0], p[0][1]};
+  for (int i = 0; i < n; i++) {
+    const float *a = p[i], *e = p[(i + 1) % n];
+    const float l = fmaxf(vlen(e[0] - a[0], e[1] - a[1]), 1e-3f);
+    nx[i] = (e[1] - a[1]) / l;
+    ny[i] = -(e[0] - a[0]) / l;
+    b = box_union(b, Box{a[0], a[1], a[0], a[1]});
+  }
+  fill(s, box_grow(b, 1), [&](float x, float y, Rgb &o) {
+    float d = -1e9f;
+    for (int i = 0; i < n; i++) {
+      d = fmaxf(d, (x - p[i][0]) * nx[i] + (y - p[i][1]) * ny[i]);
+    }
+    o = c;
+    return cover(d);
+  });
+}
+
 // ---------------------------------------------------------------- text
 
 enum class Align : uint8_t { Left, Center, Right };
@@ -570,6 +592,10 @@ float text_width(const lv_font_t *font, const char *s);
  */
 void text(Canvas888 &s, const lv_font_t *font, const char *str, float x, float y, Align align, Rgb c,
           float angle = 0.0f, float opa = 1.0f);
+/** The same, upright, inside a DRAW_MAIN event (text that moves with a live part). */
+void text(LvSurface &s, const lv_font_t *font, const char *str, float x, float y, Align align, Rgb c);
+/** Anchor y for a line whose baseline sits at `y`. */
+inline float on_base(const lv_font_t *font, float y) { return y - ((float)font->line_height * 0.5f - (float)font->base_line); }
 
 /**
  * Text along a circle of radius r (the middle of the line box sits on the circle) centred at psi.

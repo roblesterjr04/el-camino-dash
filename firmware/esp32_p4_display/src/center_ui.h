@@ -41,6 +41,11 @@ void center_ui_leave_fullscreen();
  *  0x210 flag bit2; false = four gauges. */
 bool center_ui_right_layout2();
 void center_ui_set_right_layout2(bool fuel_and_lamps);
+/** Hunter's rig for red (0x212 setting 13, NVS "rigred" + settings.json): ELC_CAN_RED_*, sent in 0x210 flag bits 4-5. */
+uint8_t center_ui_red_mode();
+void center_ui_set_red_mode(uint8_t mode);
+/** Red now: the theme, the setting and the dash lights. */
+bool center_ui_rigged_for_red();
 /** Bench/console: simulate a finger on the screen for hold_ms (implemented in main.cpp). */
 void center_inject_touch(int16_t x, int16_t y, uint32_t hold_ms);
 void center_inject_drag(int16_t x, int16_t y1, int16_t y2, uint32_t ms);
@@ -75,5 +80,5 @@ void center_ui_draw_fullscreen(Arduino_GFX *gfx);
 CenterViewMode center_ui_view_mode();
 
 ClusterTheme center_ui_cluster_theme();
-/** Theme order for the 10 s hold: Classic → Modern → Fallout → Classic. */
+/** Theme order for the 10 s hold: 60s → 70s → 80s → Modern → Fallout → Hellfire → Hunter → 60s. */
 ClusterTheme center_ui_next_theme(ClusterTheme t);

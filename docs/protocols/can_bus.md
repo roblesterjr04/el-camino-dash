@@ -104,7 +104,7 @@ All multi-byte fields are little-endian.
 | `0x103` | center | 20 Hz | odometer tenths u32 (`0xFFFFFFFF` unknown), distance to empty tenths u32 |
 | `0x104` | center | 20 Hz | instant MPG ×10 u16, trip MPG ×10 u16, bit0 = has fuel economy (5 bytes) |
 | `0x108`–`0x10C` | console, or `tools/can_test.py` | 10 Hz while testing | test sensor data: the layouts of `0x100`–`0x104` (see *Test sensor data*) |
-| `0x210` | center | on change + every 5 s | cluster state: theme u8 (0 Classic, 1 Fallout, 2 Modern), center sub-view u8, interface screen u8, media screen u8, brightness % u8 (10–100), flags u8 (see below) |
+| `0x210` | center | on change + every 5 s | cluster state: theme u8 (0 Classic, named "60s" on the screens, 1 Fallout, 2 Modern, 3 Hellfire, 4 Eighties, named "80s", 5 Hunter, 6 Seventies, named "70s"), center sub-view u8, interface screen u8, media screen u8, brightness % u8 (10–100), flags u8 (see below) |
 | `0x211` | a display / console | on demand | album art request: slot u8, art id u8, first chunk u16, variant u8 (see below) |
 | `0x212` | a display / console | on demand | setting request: setting u8, value u8, from node u8 (see below) |
 | `0x213` | center | 1 Hz | center status: flags u8, reserved u8 (was Wi-Fi RSSI), reserved u8 (was the `0x214` serial); reserved bytes are sent as 0 |
@@ -113,6 +113,8 @@ All multi-byte fields are little-endian.
 | `0x216` | any node | on input | menu input for the interface screen: event u8 (1 rotate, 2 press, 3 back, 4 open a page), value s8, from node u8. The screens act on it; the console has its own menu and does not send it |
 | `0x217` | interface screen | on change + 1 s while open | menu state: open u8, screen u8, page u8 (0 home, 2 brightness, 3 theme, 4 screens, 5 service, 6 phone, 7 accessories, 8 time zone; 1 reserved, was Wi-Fi, and ignored), opened by u8 (0 touch, 1 console), text serial u8 |
 | `0x218` / `0x219` | interface screen | with `0x217` | menu texts for a node that drives the menu with `0x216`: the focused item or page / its value or state, 5 frames of `[serial << 4 \| chunk]` + 7 bytes each |
+| `0x21A` | `tools/screen_color.py` | on demand | a screen's white balance: screen u8 (0 left, 1 center, 2 right, `0xFF` all), flags u8 (bit0 use these gains, bit1 save what is in use, bit2 test picture for 5 s), red, green, blue u8 (n/255, at least 153; lower is refused). No flags: only asks |
+| `0x21B`–`0x21D` | left / center / right screen | answers `0x21A` | red, green, blue u8 in use, flags u8 (bit1 they are the saved ones, bit2 test picture on), frames/s u8, time copying drawn pixels per frame u16 (10 µs) |
 | `0x220` | center | 1 Hz | time: UTC s u32, local offset min s16, flags u8 (bit0 valid, bit1 GPS fix, bit2 reserved, was network time), time zone u8 (as setting 12; 0 = another zone, or an older center) |
 | `0x221` | — | — | reserved (was the street name); nothing sends it |
 | `0x222`–`0x226` | GPS card (node from its slot) | 5 Hz / 1 Hz | position, motion, quality, time (sent on the PPS edge), status: layouts in [`gps_card.md`](../hardware/gps_card.md#can-messages) |
@@ -130,7 +132,10 @@ goes on sending `0x100`–`0x104` and two nodes must never send the same ID.
 - A screen that has all five shows them instead of its sensor UART, the demo drive and `0x100`–`0x104`, with a
   **TEST DATA** badge. It drops them once none came for 1 s.
 - The center also passes them on as `0x100`–`0x104` and on the SENSOR channel, and its warnings work on them, so the
-  console and the accessories show the same.
+  accessories show the same. The console reads the test frames itself, like the screens: a sensor card on the bus goes
+  on sending its real `0x100`–`0x104` next to the center's, so a node that reads only those gets both in turn.
+- There is no test heading: without a GPS course every screen works out the same made-up one from the uptime in the
+  center's heartbeat (`0x701`).
 - The odometer is sent as unknown (`0xFFFFFFFF`): the screens keep the real one.
 - Send from one place at a time. With a test speed above zero the screens refuse firmware updates, as when driving.
 
@@ -148,7 +153,8 @@ Screens are 0 left (speedometer), 1 center, 2 right.
 
 `0x210` flags: bit0 dims with the headlights, bit1 media showing on the media screen, bit2 the right screen's second
 Classic layout (fuel + lamps), bit3 the dash lights are on (the center's illumination input; the side screens
-ignore their own GPIO24, which DigiDash3 does not wire, and dim from this bit; the center re-sends `0x210` as soon as it changes). Older 2-byte frames still
+ignore their own GPIO24, which DigiDash3 does not wire, and dim from this bit; the center re-sends `0x210` as soon as it changes), bits 4–5 rig for red (0 auto, 1 on, 2 off: the Hunter theme is all red, in auto while bit3 is set;
+the other themes ignore it). Older 2-byte frames still
 decode (center, center, 100 %, dims).
 
 Any node changes a setting with `0x212`; the center applies it, saves it and answers with a fresh `0x210` (even
@@ -156,7 +162,7 @@ when nothing changed, so the asker sees the outcome). Settings:
 
 | # | Setting | Value |
 | --- | --- | --- |
-| 1 | theme | 0–2 |
+| 1 | theme | 0–6 |
 | 2 | center view | 0 tach, 1 clock, 2 media, 3 efficiency (media on a side screen shows it there instead) |
 | 3 | interface screen | 0–2 |
 | 4 | media screen | 0–2 (media shown here stays shown there) |
@@ -168,6 +174,7 @@ when nothing changed, so the asker sees the outcome). Settings:
 | 10 | action: open a center-only page on the center | 2 sensor log, 3 GPS data, 4 phone (1 reserved, was Wi-Fi; ignored) |
 | 11 | right screen layout (Classic) | 0 four gauges, 1 fuel + lamps; the right screen follows `0x210` bit2 |
 | 12 | time zone | 1 Eastern, 2 Central, 3 Mountain, 4 Arizona, 5 Pacific, 6 Alaska, 7 Hawaii, 8 Atlantic, 9 UTC (`elc_time_zones.h`); the center saves its daylight saving rule and answers with `0x220` |
+| 13 | rig for red (Hunter) | 0 auto: red while the dash lights are on, 1 on, 2 off; in `0x210` bits 4–5 |
 
 `0x213` flags: bit0 reserved (was Wi-Fi connected), bit1 GPS fix, bit2 NMEA arriving, bit3 audio bridge heard,
 bit4 demo on, bit5 a game has the center screen (the console forwards its remote and knobs in `0x4C0`; only the
@@ -336,22 +343,23 @@ pushes, and has an outer ring that pushes left or right. Every push and the righ
 - A change made elsewhere shows as a toast (theme, view, menu on, media on, source). Without the center's heartbeat for
   2.5 s it shows the bowtie.
 
-### Game input (`0x4C0`, console → center)
+### Game input (`0x4C0`, console → center; start request: left screen → center)
 
 Only used with the opt-in Doom firmware on the center (`display-waveshare3c4-doom`,
 [`firmware/esp32_p4_display/README.md`](../../firmware/esp32_p4_display/README.md)); a normal center ignores it.
 
 | Byte | Field |
 | --- | --- |
-| 0 | flags: bit0 start request (the remote's start code was entered; the center decides whether it may start), bit1 forwarding (the console is sending its input instead of acting on it) |
+| 0 | flags: bit0 start request (the speedometer was held for 3 s; the center decides whether it may start), bit1 forwarding (the console is sending its input instead of acting on it) |
 | 1 | remote button held now: 0 none, 1 up, 2 down, 3 left, 4 right, 5 select, 6 menu, 7 play, 8 vol+, 9 vol−, 10 mute, 11 band, 12 display, 13 power, 14–22 digits 1–9, 23 Sirius SEL |
 | 2 | left knob detents since the last frame, s8, + clockwise |
 | 3 | right knob detents, s8 |
 | 4 | events since the last frame: bit0 left click, bit1 right click, bit2 / bit3 soft key left / right, bit4 / bit5 left / right hold, bit6 / bit7 left ring flicked left / right |
 | 5 | sequence number |
 
-The console sends it every 50 ms while `0x213` bit5 is set (and at once on a step or event), and a start request
-three times with one sequence number. The center counts steps and events once per sequence number and lets go of the
+The console sends it every 50 ms while `0x213` bit5 is set (and at once on a step or event), and never otherwise. The left
+screen sends a start request every 500 ms of a hold, with a new sequence number each time, only while bit5 is clear, so
+the two do not send this ID together. The center counts steps and events once per sequence number and lets go of the
 remote's button when no frame comes for 300 ms.
 
 ## Reserved

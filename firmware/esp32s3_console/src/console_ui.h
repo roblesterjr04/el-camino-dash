@@ -38,6 +38,7 @@ struct ConsoleSensors {
   bool fresh = false;
   float mph = 0, rpm = 0, fuel = 0, coolant = 100, oil = 0, amp = 0;
   int8_t charging = -1;  // 1 charging, 0 not (warning), -1 key off / unknown
+  uint16_t faults = 0;  // the sender's fault bits
   bool odo_valid = false;
   uint32_t odo_tenths = 0;
   bool econ = false;
@@ -193,7 +194,7 @@ class ConsoleUi {
     kRSrcPick,                                                                          // source page (arg = code)
     kRPhStatus, kRPhPair, kRPhStop, kRPhVoice, kRPhRedial, kRPhPaired,                  // phone page (arg = index)
     kRPhConnect, kRPhDisconnect, kRPhForget,                                            // one phone
-    kRView, kRTheme, kRBright, kRFollow, kRIface, kRMedia, kRLayout, kRZone, kRContrast, kRDrive,  // display settings
+    kRView, kRTheme, kRBright, kRFollow, kRIface, kRMedia, kRLayout, kRRed, kRZone, kRContrast, kRDrive,  // display settings
     kRTripReset,
     kRAccNode, kRAccItem, kRAccOpt, kRAdvanced,                                         // accessories (arg)
     kRYes, kRNo,                                                                        // confirmation
@@ -244,7 +245,9 @@ class ConsoleUi {
   // display settings (the old OLED menu's items)
   int setting_get(uint16_t id) const;
   void setting_set(uint16_t id, int v, uint32_t now_ms, bool undo = false);
-  int setting_count(uint16_t id) const;  // choices (0 = a number range)
+  int setting_count(uint16_t id) const;
+  /** "60s only" and the like while the setting does nothing in the current theme, else nullptr. */
+  const char *setting_only(uint16_t id) const;  // choices (0 = a number range)
   void setting_text(uint16_t id, int v, char *out, size_t n) const;
 
   // frames and messages out
@@ -310,6 +313,8 @@ class ConsoleUi {
 
   // bus state
   ElcCanSensorDecoder _sdec;
+  ElcCanSensorDecoder _tdec{ELC_CAN_SENSOR_TEST_OFFSET};  // test data: shown instead of the real readings (can_bus.md)
+  uint32_t _test_ms = 0;                                  // the last complete test reading, 0 = not testing
   ConsoleSensors _s;
   uint32_t _sensor_ms = 0, _center_ms = 0, _boot_ms = 0;
   bool _booted = false;

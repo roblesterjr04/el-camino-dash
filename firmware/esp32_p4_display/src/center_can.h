@@ -24,6 +24,8 @@ void center_can_send_status(const ElcCanCenterStatus &st);
 void center_can_send_time(const ElcCanTime &t);
 /** Put one frame on the bus (false when CAN is off or the queue is full). */
 bool center_can_send(const ElcCanFrame &f);
+/** One AUDIO_STREAM frame, from any task (ElcCan::sendStreamFrame). */
+bool center_can_stream_frame(const ElcCanFrame &f, uint32_t wait_ms);
 /** Next setting request (0x212) from another screen or the console; false when none is waiting. */
 bool center_can_take_setting(ElcCanSettingRequest *out);
 

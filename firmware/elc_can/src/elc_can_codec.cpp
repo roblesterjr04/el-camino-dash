@@ -130,6 +130,48 @@ bool elc_can_decode_setting_request(const ElcCanFrame &f, ElcCanSettingRequest &
   return true;
 }
 
+void elc_can_encode_screen_color(const ElcCanScreenColor &c, ElcCanFrame &out) {
+  frame(out, ELC_CAN_ID_SCREEN_COLOR, 5);
+  out.data[0] = c.screen;
+  out.data[1] = c.flags;
+  out.data[2] = c.r;
+  out.data[3] = c.g;
+  out.data[4] = c.b;
+}
+
+bool elc_can_decode_screen_color(const ElcCanFrame &f, ElcCanScreenColor &out) {
+  if (f.id != ELC_CAN_ID_SCREEN_COLOR || f.len < 5) return false;
+  out.screen = f.data[0];
+  out.flags = f.data[1];
+  out.r = f.data[2];
+  out.g = f.data[3];
+  out.b = f.data[4];
+  return true;
+}
+
+void elc_can_encode_screen_color_state(const ElcCanScreenColorState &s, ElcCanFrame &out) {
+  frame(out, (uint16_t)(ELC_CAN_ID_SCREEN_COLOR_STATE + (s.screen <= ELC_CAN_SCREEN_RIGHT ? s.screen : 0)), 7);
+  out.data[0] = s.r;
+  out.data[1] = s.g;
+  out.data[2] = s.b;
+  out.data[3] = s.flags;
+  out.data[4] = s.fps;
+  out.data[5] = (uint8_t)(s.copy_10us & 0xFF);
+  out.data[6] = (uint8_t)(s.copy_10us >> 8);
+}
+
+bool elc_can_decode_screen_color_state(const ElcCanFrame &f, ElcCanScreenColorState &out) {
+  if (f.id < ELC_CAN_ID_SCREEN_COLOR_STATE || f.id > ELC_CAN_ID_SCREEN_COLOR_STATE + ELC_CAN_SCREEN_RIGHT || f.len < 7) return false;
+  out.screen = (uint8_t)(f.id - ELC_CAN_ID_SCREEN_COLOR_STATE);
+  out.r = f.data[0];
+  out.g = f.data[1];
+  out.b = f.data[2];
+  out.flags = f.data[3];
+  out.fps = f.data[4];
+  out.copy_10us = (uint16_t)(f.data[5] | (f.data[6] << 8));
+  return true;
+}
+
 void elc_can_encode_center_status(const ElcCanCenterStatus &s, ElcCanFrame &out) {
   frame(out, ELC_CAN_ID_CENTER_STATUS, 3);
   out.data[0] = s.flags;
@@ -367,6 +409,16 @@ bool elc_can_decode_gps_position(const ElcCanFrame &f, double *lat, double *lon)
 bool elc_can_decode_gps_fix(const ElcCanFrame &f, uint8_t *fix_type) {
   if (f.id != ELC_CAN_ID_GPS_MOTION || f.len < 8) return false;
   *fix_type = f.data[6];
+  return true;
+}
+
+bool elc_can_decode_gps_motion(const ElcCanFrame &f, ElcCanGpsMotion &out) {
+  if (f.id != ELC_CAN_ID_GPS_MOTION || f.len < 8) return false;
+  out.speed_mps = (float)get16(f.data) * 0.01f;
+  out.heading_deg = (float)(get16(f.data + 2) % 36000u) * 0.01f;
+  out.altitude_m = (int16_t)get16(f.data + 4);
+  out.fix_type = f.data[6];
+  out.satellites = f.data[7];
   return true;
 }
 

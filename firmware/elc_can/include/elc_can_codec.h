@@ -62,6 +62,10 @@ static const uint8_t ELC_CAN_CLUSTER_MEDIA_SHOWN = 0x02;      // flags: the medi
 static const uint8_t ELC_CAN_CLUSTER_RIGHT_LAYOUT2 = 0x04;    // flags: the right screen's second Classic layout (fuel + lamps)
 static const uint8_t ELC_CAN_CLUSTER_LIGHTS_ON = 0x08;        // flags: the center's illumination input says the dash lights are on
                                                               // (the side screens have no input of their own: GPIO24 is their USB D-)
+static const uint8_t ELC_CAN_CLUSTER_RED_MASK = 0x30;         // flags: Hunter's rig for red, ELC_CAN_RED_* << ELC_CAN_CLUSTER_RED_SHIFT
+static const uint8_t ELC_CAN_CLUSTER_RED_SHIFT = 4;
+static const uint8_t ELC_CAN_THEME_HUNTER = 5;
+enum : uint8_t { ELC_CAN_RED_AUTO = 0, ELC_CAN_RED_ON = 1, ELC_CAN_RED_OFF = 2 };  // auto: red while the dash lights are on
 struct ElcCanClusterState {
   uint8_t theme = 0;
   uint8_t center_subview = 0;
@@ -72,10 +76,23 @@ struct ElcCanClusterState {
 };
 void elc_can_encode_cluster_state(const ElcCanClusterState &s, ElcCanFrame &out);
 bool elc_can_decode_cluster_state(const ElcCanFrame &f, ElcCanClusterState &out);
+/** The rig for red setting (ELC_CAN_RED_*) in 0x210's flags. */
+inline uint8_t elc_can_red_mode(uint8_t flags) {
+  const uint8_t m = (uint8_t)((flags & ELC_CAN_CLUSTER_RED_MASK) >> ELC_CAN_CLUSTER_RED_SHIFT);
+  return m > ELC_CAN_RED_OFF ? (uint8_t)ELC_CAN_RED_AUTO : m;
+}
+inline uint8_t elc_can_with_red_mode(uint8_t flags, uint8_t mode) {
+  return (uint8_t)((flags & ~ELC_CAN_CLUSTER_RED_MASK) | ((mode << ELC_CAN_CLUSTER_RED_SHIFT) & ELC_CAN_CLUSTER_RED_MASK));
+}
+/** The screens are to be red now: only the Hunter theme has it. */
+inline bool elc_can_rigged_for_red(uint8_t theme, uint8_t flags) {
+  const uint8_t m = elc_can_red_mode(flags);
+  return theme == ELC_CAN_THEME_HUNTER && (m == ELC_CAN_RED_ON || (m == ELC_CAN_RED_AUTO && (flags & ELC_CAN_CLUSTER_LIGHTS_ON)));
+}
 
 /** Settings a display or the console can ask the center to change (0x212). */
 enum ElcCanSetting : uint8_t {
-  ELC_CAN_SET_THEME = 1,             // 0 Classic, 1 Fallout, 2 Modern
+  ELC_CAN_SET_THEME = 1,             // 0 Classic ("60s"), 1 Fallout, 2 Modern, 3 Hellfire, 4 Eighties ("80s"), 5 Hunter, 6 Seventies ("70s")
   ELC_CAN_SET_CENTER_VIEW = 2,       // CenterViewMode
   ELC_CAN_SET_INTERFACE_SCREEN = 3,  // ELC_CAN_SCREEN_*
   ELC_CAN_SET_MEDIA_SCREEN = 4,      // ELC_CAN_SCREEN_*
@@ -87,6 +104,7 @@ enum ElcCanSetting : uint8_t {
   ELC_CAN_ACT_OPEN_CENTER_PAGE = 10, // action: open a center-only page there (2 sensor log, 3 GPS data, 4 phone; 1 reserved, was Wi-Fi)
   ELC_CAN_SET_RIGHT_LAYOUT = 11,     // 0 four gauges, 1 fuel + lamps (Classic only; 0x210 flag bit2)
   ELC_CAN_SET_TIME_ZONE = 12,        // 1.. = ELC_TIME_ZONES[value - 1] (elc_time_zones.h); echoed in 0x220
+  ELC_CAN_SET_RIG_RED = 13,          // ELC_CAN_RED_*: Hunter in red (0x210 flag bits 4-5)
 };
 struct ElcCanSettingRequest {
   uint8_t setting = 0;
@@ -95,6 +113,28 @@ struct ElcCanSettingRequest {
 };
 void elc_can_encode_setting_request(const ElcCanSettingRequest &r, ElcCanFrame &out);
 bool elc_can_decode_setting_request(const ElcCanFrame &f, ElcCanSettingRequest &out);
+
+/** A screen's white balance (0x21A, answered on 0x21B + screen). A frame without ELC_CAN_COLOR_SET only asks. */
+static const uint8_t ELC_CAN_SCREEN_ALL = 0xFF;
+static const uint8_t ELC_CAN_COLOR_SET = 0x01;      // use these gains now
+static const uint8_t ELC_CAN_COLOR_SAVE = 0x02;     // request: keep what is in use; answer: what is in use is what is kept
+static const uint8_t ELC_CAN_COLOR_PICTURE = 0x04;  // the test picture: 5 s, so ask again every second
+struct ElcCanScreenColor {
+  uint8_t screen = ELC_CAN_SCREEN_ALL;
+  uint8_t flags = 0;
+  uint8_t r = 255, g = 255, b = 255;
+};
+void elc_can_encode_screen_color(const ElcCanScreenColor &c, ElcCanFrame &out);
+bool elc_can_decode_screen_color(const ElcCanFrame &f, ElcCanScreenColor &out);
+struct ElcCanScreenColorState {
+  uint8_t screen = 0;
+  uint8_t r = 255, g = 255, b = 255;
+  uint8_t flags = 0;
+  uint8_t fps = 0;
+  uint16_t copy_10us = 0;  // moving drawn pixels to the panel's buffer, per frame: what the correction makes slower
+};
+void elc_can_encode_screen_color_state(const ElcCanScreenColorState &s, ElcCanFrame &out);
+bool elc_can_decode_screen_color_state(const ElcCanFrame &f, ElcCanScreenColorState &out);
 
 /** What the center knows that the other displays cannot see (0x213), for a menu on another screen. */
 // 0x01 reserved (was Wi-Fi connected)
@@ -112,11 +152,11 @@ void elc_can_encode_center_status(const ElcCanCenterStatus &s, ElcCanFrame &out)
 bool elc_can_decode_center_status(const ElcCanFrame &f, ElcCanCenterStatus &out);
 
 /**
- * Game input (0x4C0, console -> center). Sent every 50 ms while the center's status has ELC_CAN_STATUS_GAME, and three
- * times (same sequence) for a start request. Steps and events count once per sequence number: a receiver ignores a
- * frame whose sequence it has already seen (the repeats of a start request).
+ * Game input (0x4C0). From the console, every 50 ms while the center's status has ELC_CAN_STATUS_GAME; from the left
+ * screen, a start request (a 3 s hold on the speedometer), only while it does not. Steps and events count once per
+ * sequence number: a receiver ignores a frame whose sequence it has just seen.
  */
-static const uint8_t ELC_GAME_START = 0x01;    // flags: the start code was entered (the center decides if it may)
+static const uint8_t ELC_GAME_START = 0x01;    // flags: start a game (the center decides if it may)
 static const uint8_t ELC_GAME_FORWARD = 0x02;  // flags: the console is forwarding its input (not acting on it)
 // events
 static const uint8_t ELC_GAME_EV_LEFT_CLICK = 0x01, ELC_GAME_EV_RIGHT_CLICK = 0x02;
@@ -295,6 +335,15 @@ bool elc_can_decode_gps_time(const ElcCanFrame &f, ElcCanGpsTime &out);
 bool elc_can_decode_gps_position(const ElcCanFrame &f, double *lat, double *lon);
 /** 0x223's fix type: 0 none, 2 2D, 3 3D. */
 bool elc_can_decode_gps_fix(const ElcCanFrame &f, uint8_t *fix_type);
+/** All of 0x223. The heading is the course over ground: it means nothing while the car stands (the card then sends 0). */
+struct ElcCanGpsMotion {
+  float speed_mps = 0;
+  float heading_deg = 0;  // 0 = north, clockwise, 0..360
+  int16_t altitude_m = 0;
+  uint8_t fix_type = 0;   // 0 none, 2 2D, 3 3D
+  uint8_t satellites = 0;
+};
+bool elc_can_decode_gps_motion(const ElcCanFrame &f, ElcCanGpsMotion &out);
 
 // ---- phone (HFP calls, pairing) on the audio bridge ----
 //

@@ -194,9 +194,7 @@ and `remote KEY [hold]` presses a button without a remote.
 
 ### Doom (with the opt-in center firmware)
 
-At rest the console watches the remote for **Up Up Down Down Left Right Left Right Select** (each within 2 s of the
-last) and asks the center to start Doom (`0x4C0`, start request). The center decides: only the
-`display-waveshare3c4-doom` firmware does anything with it, and only when parked
+A 3 s hold on the speedometer starts it, not the console
 ([`../esp32_p4_display/README.md`](../esp32_p4_display/README.md#doom-on-the-center-screen-opt-in)). While the
 center's status says a game has its screen (`0x213` bit5), the console does nothing with its knobs and remote and
 sends them to the center in `0x4C0` every 50 ms instead (`src/console_game.cpp`, host-tested). Holding the right

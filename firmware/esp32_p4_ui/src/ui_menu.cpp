@@ -9,6 +9,7 @@
 #include <accessory_can.h>
 #include <chan_screen.h>
 #include <elc_fonts.h>
+#include <elc_gauges.h>
 #include <elc_time_zones.h>
 #include <p4_screen.h>
 #include <phone_can.h>
@@ -64,6 +65,9 @@ using Theme = UiTheme;
 Theme theme_for(uint8_t t) { return ui_theme(t); }
 
 uint8_t host_theme() { return H && H->theme ? H->theme() : 0; }
+/** What the menu is drawn for: the theme, +0x80 while Hunter is rigged for red. */
+uint8_t host_look() { return (uint8_t)(host_theme() | (host_theme() == 5 && gauges_red() ? 0x80 : 0)); }
+Theme look_for(uint8_t look) { return ui_theme(look & 0x7F, (look & 0x80) != 0); }
 
 enum class Act : uint8_t { View, Page };
 struct Item {
@@ -120,6 +124,8 @@ bool s_follow = true;
 lv_obj_t *s_svc_val[kUiServiceRows];
 lv_obj_t *s_svc_dot[kUiServiceRows];
 lv_obj_t *s_demo_btn_lbl = nullptr;
+lv_obj_t *s_red_lbl = nullptr;  // Theme page, Hunter only
+uint8_t s_red_shown = 0;
 lv_obj_t *s_tz_name = nullptr, *s_tz_clock = nullptr, *s_tz_cap = nullptr;
 lv_obj_t *s_screen_btn[2][3];  // [menu / media][left, center, right]
 int s_screens_sig = -1;
@@ -281,10 +287,8 @@ const char *item_sub(int i) {
     case UiMenuPage::Brightness:
       snprintf(buf, sizeof(buf), "%u%%%s", (unsigned)s_level, s_follow ? " \xC2\xB7 dims with lights" : "");
       return buf;
-    case UiMenuPage::Theme: {
-      const uint8_t th = host_theme();
-      return th == 1 ? "Fallout" : (th == 2 ? "Modern" : "Classic");
-    }
+    case UiMenuPage::Theme:
+      return ui_theme_name(host_theme());
     case UiMenuPage::Screens: {
       static const char *const kLower[3] = {"left", "center", "right"};
       const uint8_t m = H->interface_screen ? H->interface_screen() : kUiScreenCenter;
@@ -533,40 +537,55 @@ void theme_pick(lv_event_t *e) {
   H->set_theme(t);  // the page rebuilds in the new theme once the change arrives (tick)
 }
 
+/** "Rig for red: Auto": one button that says what it is set to and steps through the three. */
+void red_text() {
+  static const char *const kModes[3] = {"Auto", "On", "Off"};
+  if (s_red_lbl && H->red_mode) {
+    s_red_shown = H->red_mode();
+    lv_label_set_text_fmt(s_red_lbl, "Rig for red: %s", kModes[s_red_shown % 3]);
+  }
+}
+void red_tap(lv_event_t *) {
+  if (H->red_mode && H->set_red_mode) H->set_red_mode((uint8_t)((H->red_mode() + 1) % 3));
+}
+
 void build_theme(lv_obj_t *page) {
   page_title(page, "Theme");
-  struct Opt {
-    uint8_t id;
-    const char *name;
-  };
-  const Opt opts[] = {{0, "Classic"}, {2, "Modern"}, {1, "Fallout"}};
+  const uint8_t opts[] = {0, 6, 4, 2, 1, 3, 5};  // the order of the 10 s hold and the console
   const int n = sizeof(opts) / sizeof(opts[0]);
   for (int i = 0; i < n; i++) {
-    const int cx = kW / 2 + (i - (n - 1) / 2.0f) * 225;
-    const Theme pt = theme_for(opts[i].id);
-    const bool on = host_theme() == opts[i].id;
-    lv_obj_t *ring = box(page, cx - 100, 262, 200, 200);
+    // four above three, so both rows fit the circle
+    const int cx = i < 4 ? kW / 2 + (int)((i - 1.5f) * 156) : kW / 2 + (i - 5) * 156, y = i < 4 ? 180 : 376;
+    const Theme pt = opts[i] == 5 ? look_for(host_look() == 0x85 ? 0x85 : 5) : theme_for(opts[i]);
+    const bool on = host_theme() == opts[i];
+    lv_obj_t *ring = box(page, cx - 66, y, 132, 132);
     lv_obj_set_style_radius(ring, LV_RADIUS_CIRCLE, 0);
     outline(ring, on ? T.accent : T.line, on ? 5 : 2);
     lv_obj_add_flag(ring, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_set_style_transform_zoom(ring, 240, LV_STATE_PRESSED);
-    lv_obj_add_event_cb(ring, theme_pick, LV_EVENT_CLICKED, (void *)(intptr_t)opts[i].id);
-    lv_obj_t *face = box(ring, 12, 12, 176, 176);
+    lv_obj_add_event_cb(ring, theme_pick, LV_EVENT_CLICKED, (void *)(intptr_t)opts[i]);
+    lv_obj_t *face = box(ring, on ? 4 : 7, on ? 4 : 7, 114, 114);
     lv_obj_set_style_radius(face, LV_RADIUS_CIRCLE, 0);
     fill(face, pt.bg);
     outline(face, pt.line, 2);
     lv_obj_clear_flag(face, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_t *big = label(face, "Aa", pt.label, pt.text);
-    lv_obj_align(big, LV_ALIGN_CENTER, 0, S(-14));
-    lv_obj_t *bar = box(face, 43, 122, 90, 8);
+    lv_obj_align(big, LV_ALIGN_CENTER, 0, S(-12));
+    lv_obj_t *bar = box(face, 29, 82, 56, 6);
     lv_obj_set_style_radius(bar, S(4), 0);
     fill(bar, pt.accent);
-    lv_obj_t *nm = label(page, opts[i].name, T.body, on ? T.text : T.dim);
-    lv_obj_align(nm, LV_ALIGN_TOP_MID, S(cx - kW / 2), S(494));
+    lv_obj_t *nm = label(page, ui_theme_name(opts[i]), T.body, on ? T.text : T.dim);
+    lv_obj_align(nm, LV_ALIGN_TOP_MID, S(cx - kW / 2), S(y + 138));
   }
-  lv_obj_t *cap = label(page, "Applies to all three displays.\nOr hold the center screen 10 s.", T.sub, T.faint);
+  const bool red = host_theme() == 5 && H->red_mode && H->set_red_mode;
+  if (red) {
+    lv_obj_t *b = pill(page, kW / 2 - 165, 568, 330, 62, "", red_tap);
+    s_red_lbl = lv_obj_get_child(b, 0);
+    red_text();
+  }
+  lv_obj_t *cap = label(page, red ? "Auto: red with the headlights on" : "Applies to all three displays.\nOr hold the center screen 10 s.", T.sub, T.faint);
   lv_obj_set_style_text_align(cap, LV_TEXT_ALIGN_CENTER, 0);
-  lv_obj_align(cap, LV_ALIGN_TOP_MID, 0, S(560));
+  lv_obj_align(cap, LV_ALIGN_TOP_MID, 0, S(red ? 640 : 590));
   add_back(page);
 }
 
@@ -1044,7 +1063,7 @@ lv_obj_t *ph_text(const char *text, const lv_font_t *font, lv_color_t color, int
 
 const lv_font_t *ph_code_font() {
   const uint8_t th = host_theme();
-  return th == 1 ? &elc_vt_120d : (th == 2 ? &elc_sa_136d : &elc_bc_64d);
+  return (th == 1 || th == 3) ? &elc_vt_120d : (th == 2 || th == 4 ? &elc_sa_136d : th == 5 ? &elc_np_128d : &elc_bc_64d);
 }
 
 void ph_refresh_status() {
@@ -1770,6 +1789,7 @@ void clear_page_refs() {
   memset(s_screen_btn, 0, sizeof(s_screen_btn));
   s_demo_btn_lbl = nullptr;
   s_tz_name = s_tz_clock = s_tz_cap = nullptr;
+  s_red_lbl = nullptr;
   s_ph_st1 = s_ph_st2 = s_ph_body = s_ph_left = nullptr;
   s_ph_n = 0;
   s_ac_st1 = s_ac_st2 = s_ac_body = s_ac_big = nullptr;
@@ -1780,7 +1800,7 @@ void tick(lv_timer_t *) {
   if (!s_root) {
     return;
   }
-  if (host_theme() != s_theme_built) {
+  if (host_look() != s_theme_built) {
     ui_menu_open(s_page_id);  // theme changed (here or from another screen): rebuild in the new one
     return;
   }
@@ -1797,6 +1817,8 @@ void tick(lv_timer_t *) {
     }
   } else if (s_page_id == UiMenuPage::Service) {
     if (slow) svc_refresh();
+  } else if (s_page_id == UiMenuPage::Theme) {
+    if (s_red_lbl && H->red_mode() != s_red_shown) red_text();
   } else if (s_page_id == UiMenuPage::TimeZone) {
     tz_refresh();
   } else if (s_page_id == UiMenuPage::Screens) {
@@ -1851,14 +1873,14 @@ void ui_menu_open(UiMenuPage page) {
     return;
   }
   const bool was_open = s_root != nullptr;
-  if (was_open && host_theme() != s_theme_built) {
+  if (was_open && host_look() != s_theme_built) {
     ui_menu_close();  // theme changed while open: rebuild everything
     ui_menu_open(page);
     return;
   }
   if (!s_root) {
-    s_theme_built = host_theme();
-    T = theme_for(s_theme_built);
+    s_theme_built = host_look();
+    T = look_for(s_theme_built);
     if (H->brightness) s_level = H->brightness();
     if (H->dim_with_lights) s_follow = H->dim_with_lights();
     p4_screen_set_tear_free(false);  // menu motion is big; favour frame rate over tear-free flips
@@ -2014,12 +2036,10 @@ void ui_menu_describe(char *m, size_t nm, char *sb, size_t ns) {
       snprintf(m, nm, "Brightness %u%%", (unsigned)s_level);
       snprintf(sb, ns, "%s", s_follow ? "Dims with headlights" : "Fixed level");
       break;
-    case UiMenuPage::Theme: {
-      const uint8_t th = host_theme();
-      snprintf(m, nm, "Theme %s", th == 1 ? "Fallout" : (th == 2 ? "Modern" : "Classic"));
+    case UiMenuPage::Theme:
+      snprintf(m, nm, "Theme %s", ui_theme_name(host_theme()));
       snprintf(sb, ns, "All three screens");
       break;
-    }
     case UiMenuPage::Screens:
       snprintf(m, nm, "Menu %s \xC2\xB7 Media %s",
                ui_screen_name(H->interface_screen ? H->interface_screen() : kUiScreenCenter), ui_screen_name(media_screen()));
@@ -2065,10 +2085,10 @@ void ui_menu_hold_feedback(bool active, int32_t progress, const char *message) {
   // Setting a style repaints the whole 776 px ring, so only restyle when the theme changes; the
   // value and text are set only when they change (each repaints just what moved).
   static int s_styled = -1;
-  const uint8_t th = host_theme();
+  const uint8_t th = host_look();
   if (s_styled != (int)th) {
     s_styled = (int)th;
-    const Theme t = theme_for(th);
+    const Theme t = look_for(th);
     lv_obj_set_style_arc_color(s_hold_arc, t.accent, LV_PART_INDICATOR);
     lv_obj_set_style_text_font(s_hold_lbl, t.sub, 0);
     lv_obj_set_style_text_color(s_hold_lbl, t.accent, 0);

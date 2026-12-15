@@ -6,6 +6,7 @@
 #include <stdio.h>
 
 #include "face.h"
+#include "night.h"
 
 namespace gauge {
 
@@ -20,6 +21,30 @@ const Rgb kRed = hex(0xe8392b);
 const Rgb kNeedle = hex(0xe3241c);
 const Rgb kAmber = hex(0xe8a33d);
 const Rgb kEngrave = hex(0x40444a);
+
+// The moving parts' colours in the light there is, set by light_up() before a face is made (one face exists at a time).
+// paint() always uses daylight colours: the finished dial is relit as a whole.
+bool s_night = false;
+Rgb pInkDim, pTickMinor;  // small print on the dial: painted stronger at night, when there is less light on it
+Rgb lInk, lInkDim, lCapText, lNeedle, lAmber, lHub;
+
+void light_up(bool night) {
+  s_night = night;
+  pInkDim = night ? kInk : kInkDim;
+  pTickMinor = night ? mul(kTick, 0.85f) : kTickMinor;
+  const auto l = [&](Rgb c, float r) { return night ? lit(kGreenGlow, c, r) : c; };
+  lInk = l(kInk, 370);  // readouts: as bright as the figures out at the rim, whatever their place
+  lInkDim = l(kInkDim, 370);
+  lCapText = night ? lInk : kEngrave;  // on the metal cap, which is nearly dark at night
+  lNeedle = l(kNeedle, 370);
+  lAmber = night ? lInk : kAmber;  // amber under green light is mud
+  lHub = l(hex(0xffffff), 120);
+}
+
+class ClassicFace : public Face {
+ public:
+  const Glow *glow() const override { return s_night ? &kGreenGlow : nullptr; }
+};
 
 #define IC_MUSIC "\xEE\x90\x85"
 
@@ -107,7 +132,7 @@ Needle *classic_needle(Face *, Needle *n, const Geo &g, float cx, float cy, floa
   n->tail = g.L(tail);
   n->w_base = g.L(wb);
   n->w_tip = g.L(wt);
-  n->color = kNeedle;
+  n->color = lNeedle;
   n->style = NeedleStyle::Classic;
   return n;
 }
@@ -116,12 +141,13 @@ Hub *hub_at(Hub *h, float cx, float cy, float r) {
   h->cx = cx;
   h->cy = cy;
   h->r = r;
+  h->light = lHub;
   return h;
 }
 
 // ---------------------------------------------------------------- speedometer
 
-class ClassicSpeedo : public Face {
+class ClassicSpeedo : public ClassicFace {
  public:
   static float psi_for(float mph) { return -123.0f + 246.0f * clampf(mph, 0.0f, 125.0f) / 120.0f; }
 
@@ -144,11 +170,11 @@ class ClassicSpeedo : public Face {
     screw(c, g.X(318), g.Y(334), g.L(15));
     screw(c, g.X(482), g.Y(334), g.L(15));
     window(c, g.X(270), g.Y(452), g.L(260), g.L(64), g.L(10));
-    text(c, &elc_bc_34, "MPH", g.X(400), g.Y(560), Align::Center, kEngrave);
+    text(c, &elc_bc_34, "MPH", g.X(400), g.Y(560), Align::Center, s_night ? hex(0x000000) : kEngrave);
   }
 
   void build(lv_obj_t *root, const Geo &g) override {
-    odo_ = label(root, &elc_bc_46, kInk, g.X(400), g.Y(485), g.L(248), Align::Center);
+    odo_ = label(root, &elc_bc_46, lInk, g.X(400), g.Y(485), g.L(248), Align::Center);
     needle_ = classic_needle(this, add<Needle>(root), g, g.cx(), g.cy(), 268, 50, 15, 5);
     hub_at(add<Hub>(root), g.cx(), g.cy(), g.L(28));
   }
@@ -165,7 +191,7 @@ class ClassicSpeedo : public Face {
       } else {
         snprintf(b, sizeof(b), "------");
       }
-      set_color(odo_, kInk);
+      set_color(odo_, lInk);
     }
     set_text(odo_, b);
   }
@@ -178,7 +204,7 @@ class ClassicSpeedo : public Face {
 
 // ---------------------------------------------------------------- tachometer
 
-class ClassicTach : public Face {
+class ClassicTach : public ClassicFace {
  public:
   static float psi_for(float rpm) { return -110.0f + 220.0f * clampf(rpm, 0.0f, 6000.0f) / 6000.0f; }
 
@@ -190,7 +216,7 @@ class ClassicTach : public Face {
       const float rpm = (float)k * 500.0f;
       const bool major = k % 2 == 0, red = rpm >= 5000.0f;
       tick(c, cx, cy, psi_for(rpm), g.L(major ? 212 : 230), g.L(258), g.L(major ? 6.5f : 3.5f),
-           red ? kRed : (major ? kTick : kTickMinor));
+           red ? kRed : (major ? kTick : pTickMinor));
     }
     chrome_ring(c, g, 266, 278);
     char b[8];
@@ -198,29 +224,33 @@ class ClassicTach : public Face {
       snprintf(b, sizeof(b), "%d", v);
       numeral(c, g, &elc_bc_64d, b, 332, psi_for((float)v * 100.0f), v >= 50 ? hex(0xff6a5c) : kInk);
     }
-    text_arc(c, &elc_bc_34, "RPM", cx, cy, g.L(334), 214, false, kInkDim, g.L(3));
-    text_arc(c, &elc_bc_34, "x100", cx, cy, g.L(334), 146, false, kInkDim, g.L(3));
+    text_arc(c, &elc_bc_34, "RPM", cx, cy, g.L(334), 214, false, pInkDim, g.L(3));
+    text_arc(c, &elc_bc_34, "x100", cx, cy, g.L(334), 146, false, pInkDim, g.L(3));
     brushed_cap(c, cx, cy, g.L(158), g.L(14));
-    text(c, &elc_bc_34, "TACH", g.X(400), g.Y(596), Align::Center, kInkDim);
+    window(c, g.X(328), g.Y(710), g.L(144), g.L(54), g.L(9));  // the heading
+    text(c, &elc_bc_34, "TACH", g.X(400), g.Y(596), Align::Center, pInkDim);
   }
 
   void build(lv_obj_t *root, const Geo &g) override {
     needle_ = classic_needle(this, add<Needle>(root), g, g.cx(), g.cy(), 258, 46, 15, 5);
     hub_at(add<Hub>(root), g.cx(), g.cy(), g.L(26));
+    head_ = label(root, &elc_bc_46, lInk, g.X(400), g.Y(737), g.L(136), Align::Center);
   }
 
   void update(const GaugeData &d, float dt) override {
     needle_->set(psi_for(rpm_.step(d.fresh ? d.rpm : 0.0f, dt, 10.0f)));
+    set_text(head_, d.heading_valid ? cardinal(d.heading_deg) : "\xE2\x80\x94");
   }
 
  private:
   Needle *needle_ = nullptr;
+  lv_obj_t *head_ = nullptr;
   Smooth rpm_;
 };
 
 // ---------------------------------------------------------------- clock
 
-class ClassicClock : public Face {
+class ClassicClock : public ClassicFace {
  public:
   bool uses_sensors() const override { return false; }
 
@@ -229,7 +259,7 @@ class ClassicClock : public Face {
     dial_bg(c, g);
     for (int m = 0; m < 60; m++) {
       if (m % 5 != 0) {
-        tick(c, cx, cy, (float)m * 6.0f, g.L(340), g.L(352), g.L(2.5f), kTickMinor);
+        tick(c, cx, cy, (float)m * 6.0f, g.L(340), g.L(352), g.L(2.5f), pTickMinor);
       }
     }
     for (int h = 1; h <= 12; h++) {
@@ -246,8 +276,8 @@ class ClassicClock : public Face {
   }
 
   void build(lv_obj_t *root, const Geo &g) override {
-    date_ = label(root, &elc_bc_34, kEngrave, g.X(400), g.Y(292), g.L(380), Align::Center);
-    place_ = label(root, &elc_b_22, kEngrave, g.X(400), g.Y(532), g.L(400), Align::Center);
+    date_ = label(root, &elc_bc_34, lCapText, g.X(400), g.Y(292), g.L(380), Align::Center);
+    place_ = label(root, &elc_b_22, lCapText, g.X(400), g.Y(532), g.L(400), Align::Center);
     hour_ = classic_needle(this, add<Needle>(root), g, g.cx(), g.cy(), 160, 34, 18, 8);
     min_ = classic_needle(this, add<Needle>(root), g, g.cx(), g.cy(), 262, 40, 14, 5);
     hub_at(add<Hub>(root), g.cx(), g.cy(), g.L(24));
@@ -268,7 +298,7 @@ class ClassicClock : public Face {
 
 // ---------------------------------------------------------------- fuel economy
 
-class ClassicEcon : public Face {
+class ClassicEcon : public ClassicFace {
  public:
   static float psi_avg(float v) { return -64.0f + 128.0f * clampf(v, 0.0f, 40.0f) / 40.0f; }
   static float psi_inst(float v) { return -50.0f + 100.0f * clampf(v, 0.0f, 40.0f) / 40.0f; }
@@ -279,7 +309,7 @@ class ClassicEcon : public Face {
     for (int v = 0; v <= 40; v += 2) {
       const bool major = v % 10 == 0;
       tick(c, cx, cy, psi_avg((float)v), g.L(major ? 262 : 278), g.L(298), g.L(major ? 6.5f : 3.2f),
-           major ? kTick : kTickMinor);
+           major ? kTick : pTickMinor);
     }
     char b[8];
     for (int v = 0; v <= 40; v += 10) {
@@ -297,17 +327,17 @@ class ClassicEcon : public Face {
       tick(c, px, py, psi_inst((float)v), g.L(70), g.L(84), g.L(v % 20 == 0 ? 3.5f : 2.5f), kTick);
     }
     text(c, &elc_b_22, "0", polar_x(px, g.L(100), psi_inst(0) - 8), polar_y(py, g.L(100), psi_inst(0) - 8),
-         Align::Center, kInkDim);
+         Align::Center, pInkDim);
     text(c, &elc_b_22, "40", polar_x(px, g.L(100), psi_inst(40) + 8), polar_y(py, g.L(100), psi_inst(40) + 8),
-         Align::Center, kInkDim);
-    text(c, &elc_b_22, "INSTANT", px, g.Y(624), Align::Center, kInkDim);
+         Align::Center, pInkDim);
+    text(c, &elc_b_22, "INSTANT", px, g.Y(624), Align::Center, pInkDim);
 
-    text_arc(c, &elc_bc_34, "MILES TO EMPTY", cx, cy, g.L(290), 180, false, kInkDim, g.L(3));
+    text_arc(c, &elc_bc_34, "MILES TO EMPTY", cx, cy, g.L(290), 180, false, pInkDim, g.L(3));
     window(c, g.X(328), g.Y(710), g.L(144), g.L(54), g.L(9));
   }
 
   void build(lv_obj_t *root, const Geo &g) override {
-    dte_ = label(root, &elc_bc_46, kInk, g.X(400), g.Y(737), g.L(136), Align::Center);
+    dte_ = label(root, &elc_bc_46, lInk, g.X(400), g.Y(737), g.L(136), Align::Center);
     inst_ = classic_needle(this, add<Needle>(root), g, g.X(400), g.Y(590), 78, 14, 8, 3);
     hub_at(add<Hub>(root), g.X(400), g.Y(590), g.L(11));
     avg_ = classic_needle(this, add<Needle>(root), g, g.cx(), g.cy(), 296, 40, 15, 5);
@@ -335,7 +365,7 @@ class ClassicEcon : public Face {
 
 // ---------------------------------------------------------------- media
 
-class ClassicMedia : public Face {
+class ClassicMedia : public ClassicFace {
  public:
   bool uses_sensors() const override { return false; }
 
@@ -344,19 +374,19 @@ class ClassicMedia : public Face {
     dial_bg(c, g);
     arc_band(c, cx, cy, g.L(352), g.L(362), -140, 140, hex(0x2a2a2c), true);
     for (int k = 0; k <= 8; k++) {
-      tick(c, cx, cy, -140.0f + 280.0f * (float)k / 8.0f, g.L(370), g.L(380), g.L(2.5f), kTickMinor);
+      tick(c, cx, cy, -140.0f + 280.0f * (float)k / 8.0f, g.L(370), g.L(380), g.L(2.5f), pTickMinor);
     }
     chrome_ring(c, g, 318, 330);
-    text(c, &elc_icons_56, IC_MUSIC, g.X(400), g.Y(226), Align::Center, kAmber);
-    text(c, &elc_bc_34, "NOW PLAYING", g.X(400), g.Y(288), Align::Center, kInkDim);
+    text(c, &elc_icons_56, IC_MUSIC, g.X(400), g.Y(226), Align::Center, s_night ? kInk : kAmber);
+    text(c, &elc_bc_34, "NOW PLAYING", g.X(400), g.Y(288), Align::Center, pInkDim);
   }
 
   void build(lv_obj_t *root, const Geo &g) override {
     g_ = g;
     art_.build(root, g.X(400), g.Y(300), g.L(270), g.L(20), hex(0xd9dde2), g.L(3));
-    title_ = label(root, &elc_bc_58, kInk, g.X(400), g.Y(368), g.L(540), Align::Center);
-    artist_ = label(root, &elc_b_28, kInkDim, g.X(400), g.Y(430), g.L(500), Align::Center);
-    time_ = label(root, &elc_b_22, kInkDim, g.X(400), g.Y(520), g.L(300), Align::Center);
+    title_ = label(root, &elc_bc_58, lInk, g.X(400), g.Y(368), g.L(540), Align::Center);
+    artist_ = label(root, &elc_b_28, lInkDim, g.X(400), g.Y(430), g.L(500), Align::Center);
+    time_ = label(root, &elc_b_22, lInkDim, g.X(400), g.Y(520), g.L(300), Align::Center);
     prog_ = add<ArcFill>(root);
     prog_->cx = g.cx();
     prog_->cy = g.cy();
@@ -364,8 +394,8 @@ class ClassicMedia : public Face {
     prog_->width = g.L(10);
     prog_->psi0 = -140;
     prog_->psi1 = 140;
-    prog_->c0 = mul(kAmber, 0.55f);
-    prog_->c1 = kAmber;
+    prog_->c0 = mul(lAmber, 0.55f);
+    prog_->c1 = lAmber;
     prog_->tip = true;
   }
 
@@ -400,7 +430,7 @@ class ClassicMedia : public Face {
 
 // ---------------------------------------------------------------- right display: four gauges
 
-class ClassicRightQuad : public Face {
+class ClassicRightQuad : public ClassicFace {
  public:
   static float psi_fuel(float p) { return -28.0f + 56.0f * clampf(p / 100.0f, 0, 1); }
   static float psi_oil(float psi) { return 70.0f + 40.0f * clampf(psi / 60.0f, 0, 1); }
@@ -462,10 +492,10 @@ class ClassicRightQuad : public Face {
     numeral(c, g, &elc_bc_46, "C", 346, psi_temp(40) + 3, kInk);
     numeral(c, g, &elc_bc_46, "D", 346, psi_amp(-100) - 3, kInk);
     numeral(c, g, &elc_bc_46, "C", 346, psi_amp(100) + 3, kInk);
-    numeral(c, g, &elc_bc_34, "FUEL", 244, 0, kInkDim);
-    numeral(c, g, &elc_bc_34, "OIL", 244, 90, kInkDim);
-    numeral(c, g, &elc_bc_34, "TEMP", 244, 180, kInkDim);
-    numeral(c, g, &elc_bc_34, "AMP", 244, -90, kInkDim);
+    numeral(c, g, &elc_bc_34, "FUEL", 244, 0, pInkDim);
+    numeral(c, g, &elc_bc_34, "OIL", 244, 90, pInkDim);
+    numeral(c, g, &elc_bc_34, "TEMP", 244, 180, pInkDim);
+    numeral(c, g, &elc_bc_34, "AMP", 244, -90, pInkDim);
     for (int k = 0; k < 4; k++) {
       chrome_spoke(c, g, 45.0f + 90.0f * (float)k);
     }
@@ -485,7 +515,7 @@ class ClassicRightQuad : public Face {
       p->len = g.L(334);
       p->w_base = g.L(10);
       p->w_tip = g.L(5);
-      p->color = kNeedle;
+      p->color = lNeedle;
     }
   }
 
@@ -504,7 +534,7 @@ class ClassicRightQuad : public Face {
 
 // ---------------------------------------------------------------- right display: fuel + warning lamps
 
-class ClassicRightFuel : public Face {
+class ClassicRightFuel : public ClassicFace {
  public:
   static float psi_fuel(float p) { return -35.0f + 70.0f * clampf(p / 100.0f, 0, 1); }
 
@@ -527,7 +557,7 @@ class ClassicRightFuel : public Face {
     for (int k = 0; k <= 8; k++) {
       const bool major = k % 2 == 0;
       tick(c, cx, cy, -35.0f + 70.0f * (float)k / 8.0f, g.L(major ? 248 : 264), g.L(292), g.L(major ? 5.5f : 3),
-           k == 0 ? kRed : (major ? kTick : kTickMinor));
+           k == 0 ? kRed : (major ? kTick : pTickMinor));
     }
     for (const Win &w : wins()) {
       arc_band(c, cx, cy, g.L(kR0 - 5), g.L(kR1 + 5), w.p0 - 2.2f, w.p1 + 2.2f, hex(0xc5ccc3), false);
@@ -558,7 +588,7 @@ class ClassicRightFuel : public Face {
     ptr_->len = g.L(292);
     ptr_->w_base = g.L(11);
     ptr_->w_tip = g.L(5);
-    ptr_->color = kNeedle;
+    ptr_->color = lNeedle;
   }
 
   void update(const GaugeData &d, float dt) override {
@@ -592,6 +622,7 @@ class ClassicRightFuel : public Face {
 }  // namespace
 
 Face *make_classic(GaugeFace f, uint8_t variant) {
+  light_up((variant & kGaugeNight) != 0);
   switch (f) {
     case GaugeFace::Speedo:
       return new ClassicSpeedo();
@@ -605,7 +636,7 @@ Face *make_classic(GaugeFace f, uint8_t variant) {
       return new ClassicMedia();
     case GaugeFace::Right:
     default:
-      return variant == 1 ? (Face *)new ClassicRightFuel() : (Face *)new ClassicRightQuad();
+      return (variant & 1) ? (Face *)new ClassicRightFuel() : (Face *)new ClassicRightQuad();
   }
 }
 

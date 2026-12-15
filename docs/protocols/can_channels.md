@@ -567,19 +567,30 @@ console can draw the equaliser as bars and find the preset, as it finds the radi
 For audio an accessory generates and the sink cannot have stored (a voice prompt made on the fly, an intercom).
 **Voice quality only, one stream at a time, granted by the sink.**
 
-1. Send STREAM_OPEN (AUDIO_CMD). The sink answers STREAM_GRANT naming the node it granted, or 0.
+**Implemented** in `firmware/elc_can` (`elc_audio_stream`, host-tested) and used by the audio card (sink) and the
+center's Doom build (source). `tools/audio_stream_test.py` plays a tone or a WAV through the card from a laptop.
+
+1. Send STREAM_OPEN (AUDIO_CMD). The sink answers every STREAM_OPEN with STREAM_GRANT, which names the node that holds
+   the stream afterwards: yours, another node's (it is taken), or 0 (refused, or nobody has it). Ask again after 1 s.
+   A higher priority takes the stream from a lower one; between equals the first keeps it.
 2. Send stream frames on `0x300 + node`: 8 bytes, **no tail byte**:
    - byte 0: sequence u8 (wraps)
    - normal frame: bytes 1–7 = 14 IMA-ADPCM samples, low nibble first
    - every 32nd frame (sequence % 32 == 0) is a **sync frame**: predictor s16, step index u8, then 8 samples in
      bytes 4–7. The sync state applies before its samples.
-3. Send STREAM_CLOSE when done.
+3. While it plays, send STREAM_OPEN again every few seconds (the sources here: 5 s). That renews it, may change its
+   level, and finds a sink that restarted.
+4. Send STREAM_CLOSE when done. The sink sends STREAM_GRANT with node 0 whenever the stream ends, for whatever reason.
 
 - Codec 1 = IMA-ADPCM, mono. Rate 0 = 8 kHz (about 580 frames/s, **~16 % of the bus**), 1 = 16 kHz (about 1,160
   frames/s, **~31 %**).
+- It plays at level % of the master volume, not equalised, over the music; priority 2 and up turns the music down.
+- The frames are sent with retry, not single-shot (`elc_can.h`): a lost one is a gap of up to 28 ms. One board sent
+  them single-shot on a bench bus and lost 4 %; with retry, none.
 - The sink buffers 60 ms. A missing sequence number plays as silence until the next sync frame. No frames for
-  200 ms closes the stream; so does 30 s without STREAM_CLOSE unless the sink allows longer.
-- While a 16 kHz stream is open, BULK and album art halve their pace so the bus stays under about 70 %.
+  200 ms closes the stream (1 s before the first one); so do 30 s without another STREAM_OPEN, and a call.
+- While a stream is open the audio card sends album art at half pace. BULK does not slow down: its IDs are lower in
+  priority, and its receivers set the pace.
 
 ## BULK (`0x320 + node` control, `0x340 + node` data)
 

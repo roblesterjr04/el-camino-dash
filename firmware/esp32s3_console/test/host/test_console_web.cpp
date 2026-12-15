@@ -195,6 +195,7 @@ struct Car {
       auto bit = [&](uint8_t m) { cl.flags = (uint8_t)(r.value ? cl.flags | m : cl.flags & ~m); };
       if (r.setting == ELC_CAN_SET_DIM_WITH_LIGHTS) bit(ELC_CAN_CLUSTER_DIM_WITH_LIGHTS);
       if (r.setting == ELC_CAN_SET_RIGHT_LAYOUT) bit(ELC_CAN_CLUSTER_RIGHT_LAYOUT2);
+      if (r.setting == ELC_CAN_SET_RIG_RED) cl.flags = elc_can_with_red_mode(cl.flags, r.value);
     }
     ElcChRx rx;
     ElcChTransfer t;
@@ -292,13 +293,22 @@ static void test_settings() {
   c.answer();
   CHECK(has(c.settings(), "\"id\":\"zone\",\"label\":\"Time zone\",\"value\":-1,\"text\":\"UTC-4\""));
   CHECK(c.web.set("zone", "0", T) == nullptr && c.answer() == ((ELC_CAN_SET_TIME_ZONE << 8) | 1));
-  CHECK(c.web.set("theme", "1", T) == nullptr && c.answer() == ((ELC_CAN_SET_THEME << 8) | 2));  // Modern is 2 on the wire
+  CHECK(c.web.set("theme", "3", T) == nullptr && c.answer() == ((ELC_CAN_SET_THEME << 8) | 2));  // Modern is 2 on the wire
+  CHECK(c.web.set("theme", "5", T) == nullptr && c.answer() == ((ELC_CAN_SET_THEME << 8) | 3));  // Hellfire
+  CHECK(has(c.settings(), "\"Hellfire\""));
+  CHECK(c.web.set("red", "1", T) != nullptr);  // Hunter only
+  CHECK(c.web.set("theme", "1", T) == nullptr && c.answer() == ((ELC_CAN_SET_THEME << 8) | 6));  // 70s
+  CHECK(c.web.set("theme", "2", T) == nullptr && c.answer() == ((ELC_CAN_SET_THEME << 8) | 4));  // 80s
+  CHECK(c.web.set("theme", "6", T) == nullptr && c.answer() == ((ELC_CAN_SET_THEME << 8) | 5));  // Hunter
+  CHECK(has(c.settings(), "\"id\":\"red\",\"label\":\"Rig for red (Hunter)\",\"value\":0,\"text\":\"Auto\",\"on\":true"));
+  CHECK(c.web.set("red", "2", T) == nullptr && c.answer() == ((ELC_CAN_SET_RIG_RED << 8) | 2));
+  CHECK(has(c.settings(), "\"value\":2,\"text\":\"Off\"") && c.web.set("red", "3", T) != nullptr);
   CHECK(c.web.set("layout", "1", T) != nullptr);  // Classic only
   CHECK(c.web.set("bright", "45", T) == nullptr && c.answer() == ((ELC_CAN_SET_BRIGHTNESS << 8) | 45));
   CHECK(has(c.settings(), "\"value\":45"));
   CHECK(c.web.set("follow", "0", T) == nullptr && c.web.set("bright", "45", T) == nullptr);  // no change: nothing sent
   for (const char *bad : {"", "x", "5", "101", "1e2", "-10", "99999999999"}) CHECK(c.web.set("bright", bad, T) != nullptr);
-  CHECK(c.web.set("theme", "3", T) != nullptr && c.web.set("theme", "-1", T) != nullptr);
+  CHECK(c.web.set("theme", "7", T) != nullptr && c.web.set("theme", "-1", T) != nullptr);
   CHECK(c.web.set("nope", "1", T) != nullptr);
 
   CHECK(has(c.settings(), "\"eq\":{\"preset\":4,\"presets\":[\"Flat\",\"Bass\""));
@@ -329,16 +339,37 @@ static void test_sensor_test() {
   ElcCanSensorDecoder real, test(ELC_CAN_SENSOR_TEST_OFFSET);
   for (auto &x : f) CHECK(!real.feed(x) && test.feed(x));
   CHECK(test.complete() && test.value().odometer_tenths_mile == 0xFFFFFFFFu);
-  // the console reads the values as the screens do, once the center passes them on
-  ElcCanFrame p[ELC_CAN_SENSOR_FRAMES];
+  // The console shows the test values, whatever the sensor card (a parked car, the real odometer) and the center (the
+  // test values again) send on 0x100..0x104 meanwhile.
+  ElcCanSensor parked;
+  parked.pot_adc = parked.therm_adc = parked.pressure_adc = parked.voltage_adc = 512;
+  parked.odometer_tenths_mile = 966486;
+  ElcCanFrame rf[ELC_CAN_SENSOR_FRAMES], p[ELC_CAN_SENSOR_FRAMES];
+  elc_can_encode_sensor(parked, rf);
   elc_can_encode_sensor(test.value(), p);
-  for (auto &x : p) c.ui.feed(x, T);
+  for (auto &x : rf) c.ui.feed(x, T);
+  CHECK(has(c.diag(), "0 mph, 0 rpm"));
+  for (int i = 0; i < 20; i++) {
+    for (auto &x : f) c.ui.feed(x, T);
+    const ConsoleAlert *a = c.ui.alert(T);
+    CHECK(a && !strcmp(a->id, "oil"));
+    for (auto &x : rf) {
+      c.ui.feed(x, T);
+      a = c.ui.alert(T);
+      CHECK(a && !strcmp(a->id, "oil"));
+    }
+    for (auto &x : p) c.ui.feed(x, T);
+    CHECK(has(c.diag(), "96648.6 mi"));
+    T += 100;
+  }
   const std::string d = c.diag();
   CHECK(has(d, "70 mph, 3000 rpm") && has(d, "\"Oil pressure\",\"4 psi\""));
   CHECK(has(d, "\"Coolant\",\"255 ") || has(d, "\"Coolant\",\"254 ") || has(d, "\"Coolant\",\"256 "));
   CHECK(c.web.set("t.on", "0", T) == nullptr && !t.on());
   CHECK(c.web.set("t.on", "1", T) != nullptr);  // 70 mph: moving, as far as the console knows
   T += 2000;
+  for (auto &x : rf) c.ui.feed(x, T);  // the test is over: the real readings are back
+  CHECK(has(c.diag(), "0 mph, 0 rpm"));
   CHECK(c.web.set("t.on", "1", T) == nullptr);
   CHECK(t.poll(T + SensorTest::kLeaseMs, f) && !t.poll(T + SensorTest::kLeaseMs + 200, f) && !t.on());  // the page is gone
   for (int s = 0; s < SensorTest::kSceneCount; s++) t.scene(s);

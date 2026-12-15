@@ -46,6 +46,10 @@ static const uint16_t ELC_CAN_ID_MENU_TEXT_MAIN = 0x218;   // [serial << 4 | chu
 static const uint16_t ELC_CAN_ID_MENU_TEXT_SUB = 0x219;    // [serial << 4 | chunk] + 7 bytes: its value or state
 
 // ---- wall time (center, from GPS) ----
+// A screen's own white balance (tools/screen_color.py): the request, and each screen's answer on its own ID (+ ELC_CAN_SCREEN_*).
+static const uint16_t ELC_CAN_ID_SCREEN_COLOR = 0x21A;        // screen u8 (0xFF all), flags u8, red u8, green u8, blue u8 (n/255)
+static const uint16_t ELC_CAN_ID_SCREEN_COLOR_STATE = 0x21B;  // ..0x21D: red, green, blue, flags, frames/s u8, copy time u16 (10 us)
+
 static const uint16_t ELC_CAN_ID_TIME = 0x220;        // UTC epoch s u32, local offset min s16, flags u8, reserved u8
 static const uint16_t ELC_CAN_ID_PLACE_TEXT = 0x221;  // reserved (was street name); nothing sends it
 

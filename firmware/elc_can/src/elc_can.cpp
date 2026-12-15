@@ -103,19 +103,22 @@ bool ElcCan::begin(int tx_pin, int rx_pin, uint8_t node, ElcCanNodeType type) {
   return true;
 }
 
-static bool twai_put(const ElcCanFrame &f, bool others_heard) {
+static bool twai_put(const ElcCanFrame &f, bool others_heard, uint32_t wait_ticks = 0) {
   twai_message_t m = {};
   m.identifier = f.id;
   m.data_length_code = f.len > 8 ? 8 : f.len;
-  // Single shot (elc_can.h), except BULK data and, while another node is heard, the channel protocol and the heartbeat
+  // Single shot (elc_can.h), except BULK data and, while another node is heard, the channel protocol, audio streams and the heartbeat
   // (the lowest priority on the bus, so the first to lose arbitration, and only one a second): the controller
   // retries those until they are acknowledged. A single-shot frame that loses arbitration is gone, and one lost frame
   // loses its whole transfer (a menu item, a firmware offer). Alone on the bus nobody acknowledges: no retries then.
-  // (elc_ch_base() is 0 for the raw channels, BULK data and audio streams.)
-  const bool retry = (f.id & ~0x1F) == ELC_CH_BULK_DATA || (others_heard && (elc_ch_base(f.id) || (f.id & ~0x1F) == ELC_CAN_ID_HEARTBEAT_BASE));
+  // (elc_ch_base() is 0 for the raw channels, so those two are named here.)
+  const bool retry = (f.id & ~0x1F) == ELC_CH_BULK_DATA ||
+                     (others_heard && (elc_ch_base(f.id) || (f.id & ~0x1F) == ELC_CH_AUDIO_STREAM ||
+                                       f.id == ELC_CAN_ID_GAME_INPUT ||  // clicks and knob steps, said once
+                                       (f.id & ~0x1F) == ELC_CAN_ID_HEARTBEAT_BASE));
   m.ss = retry ? 0 : 1;
   memcpy(m.data, f.data, m.data_length_code);
-  return twai_transmit(&m, 0) == ESP_OK;
+  return twai_transmit(&m, wait_ticks) == ESP_OK;
 }
 
 /** Moves queued frames into the driver's queue while it has room, oldest first. */
@@ -139,6 +142,13 @@ bool ElcCan::bus_send(const ElcCanFrame &f, bool may_wait) {
   _q[(_qh + _qn) % kSoftTxLen] = f;
   _qn++;
   return true;
+}
+
+bool ElcCan::sendStreamFrame(const ElcCanFrame &f, uint32_t wait_ms) {
+  if (!_stats.running || _recovering || _bus_gone) return false;
+  // Always retried: the sink granted the stream, so it is there. (othersHeard() goes stale while the loop task is busy for
+  // seconds, loading a Doom level.)
+  return twai_put(f, true, pdMS_TO_TICKS(wait_ms));
 }
 
 bool ElcCan::othersHeard() const { return _bus_heard && millis() - _bus_rx_ms < kBusHeardMs; }
@@ -228,6 +238,7 @@ bool ElcCan::begin(int, int, uint8_t node, ElcCanNodeType type) {
   return false;
 }
 bool ElcCan::bus_send(const ElcCanFrame &, bool) { return false; }
+bool ElcCan::sendStreamFrame(const ElcCanFrame &, uint32_t) { return false; }
 size_t ElcCan::txFree() const { return elc_usb_active() ? kTxQueueLen : 0; }
 void ElcCan::poll() {
 #if defined(ARDUINO)
@@ -286,7 +297,7 @@ void ElcCan::heartbeat(uint32_t now) {
   hb.node = _node;
   hb.type = _type;
   hb.fw_version = ELC_CAN_FW_VERSION;
-  hb.uptime_s = now / 1000u;
+  hb.uptime_s = _beat_s = now / 1000u;
   hb.flags = _chan ? 0x01 : 0x00;  // bit0: speaks the channel protocol
   ElcCanFrame f;
   elc_can_encode_heartbeat(hb, f);

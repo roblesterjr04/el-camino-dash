@@ -46,6 +46,8 @@ void request(uint8_t setting, uint8_t value) {
 // ---- UiMenuHost over CAN
 uint8_t h_theme() { return s_st.theme; }
 void h_set_theme(uint8_t t) { request(ELC_CAN_SET_THEME, t); }
+uint8_t h_red_mode() { return elc_can_red_mode(s_st.flags); }
+void h_set_red_mode(uint8_t m) { request(ELC_CAN_SET_RIG_RED, m); }
 uint8_t h_center_view() { return s_st.center_subview; }
 void h_set_center_view(uint8_t v) { request(ELC_CAN_SET_CENTER_VIEW, v); }
 uint8_t h_interface() { return s_st.interface_screen; }
@@ -152,6 +154,8 @@ UiMenuHost s_host;
 bool s_was_down = false;
 bool s_down_on_menu = false;  // the touch began with the menu open: it is the menu's
 uint32_t s_down_ms = 0;
+bool s_hidden_done = false;    // this touch's hidden hold has done its work
+uint32_t s_hidden_ms = 0;      // when it was last called
 
 bool is_media_screen() { return s_st.media_screen == C.self_screen; }
 
@@ -166,6 +170,8 @@ void cluster_peer_begin(const ClusterPeerConfig &cfg) {
   s_host.self_screen = C.self_screen;
   s_host.theme = h_theme;
   s_host.set_theme = h_set_theme;
+  s_host.red_mode = h_red_mode;
+  s_host.set_red_mode = h_set_red_mode;
   s_host.center_view = h_center_view;
   s_host.set_center_view = h_set_center_view;
   s_host.interface_screen = h_interface;
@@ -216,6 +222,8 @@ bool cluster_peer_show_media() { return is_media_screen() && (s_st.flags & ELC_C
 
 bool cluster_peer_center_heard() { return center_heard(); }
 
+uint8_t cluster_peer_center_flags() { return center_heard() ? s_status.flags : 0; }
+
 void cluster_peer_request(uint8_t setting, uint8_t value) { request(setting, value); }
 
 void cluster_peer_poll(uint32_t now_ms, int16_t x, int16_t y, bool down) {
@@ -236,6 +244,8 @@ void cluster_peer_poll(uint32_t now_ms, int16_t x, int16_t y, bool down) {
   if (down && !s_was_down) {
     s_down_ms = now_ms;
     s_down_on_menu = ui_menu_is_open();
+    s_hidden_done = false;
+    s_hidden_ms = 0;
   }
   const uint32_t held = down ? now_ms - s_down_ms : 0;
   if (!down && s_was_down && !s_down_on_menu && !ui_menu_is_open()) {
@@ -249,6 +259,11 @@ void cluster_peer_poll(uint32_t now_ms, int16_t x, int16_t y, bool down) {
     } else if (dur < 1000u && s_st.interface_screen == C.self_screen) {
       ui_menu_open(UiMenuPage::Home);
     }
+  }
+  if (down && C.on_hidden_hold && !s_hidden_done && held >= 3000u && !s_down_on_menu && !ui_menu_is_open() &&
+      !is_media_screen() && (!s_hidden_ms || now_ms - s_hidden_ms >= 500u)) {
+    s_hidden_ms = now_ms;
+    s_hidden_done = C.on_hidden_hold();
   }
   s_was_down = down;
 

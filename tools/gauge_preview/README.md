@@ -46,7 +46,7 @@ Each `SPEC` is comma-separated: `theme,face,variant[,nodata[,phone[,menu]]]`.
 
 | Field | Values |
 | --- | --- |
-| `theme` | `0` Classic, `1` Fallout, `2` Modern |
+| `theme` | `0` 60s (Classic), `1` Fallout, `2` Modern, `3` Hellfire, `4` 80s, `5` Hunter (variant 1: rigged for red), `6` 70s (60s and 70s: variant + 2 is lit for night) |
 | `face` | `0` Speedo (left), `1` Tach, `2` Clock, `3` Media, `4` Econ (center views), `5` Right (fuel / oil / temp / charge) |
 | `variant` | Right display, Classic only: `0` classic_1, `1` classic_2. Default `0` |
 | `nodata` | `1` renders the face as if sensor data stopped (needles at rest, **NO DATA**). Default `0` |
@@ -62,6 +62,11 @@ Two environment variables change the sample data (they pass through `preview.py`
 | --- | --- |
 | `RADIO=1` | The media face shows the radio (station, now playing, preset, signal) instead of a Bluetooth track |
 | `ART=1` | The media face gets a synthetic 200 × 200 album cover |
+| `TROUBLE=1` | Every warning at once: hot, no oil pressure, low fuel, not charging, over the redline, a speedometer message |
+| `LONG=1` | A long title and artist with accents and Cyrillic, and an hour-long track |
+| `BOOT=1` | No wall time (boot clock) and no phone |
+| `HEAD=<deg>` | The GPS heading (default 312) |
+| `NOHEAD=1` | No GPS heading |
 
 ### Examples
 

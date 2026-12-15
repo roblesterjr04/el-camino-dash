@@ -199,6 +199,35 @@ void elc_audio_encode(const ElcAudioNow &v, ElcChWriter &w) {
   w.u8((uint8_t)n1).bytes(v.line1, n1).u8((uint8_t)n2).bytes(v.line2, n2);
 }
 void elc_audio_encode(const ElcAudioSource &v, ElcChWriter &w) { w.u8(ELC_AUDIO_SOURCE).u8(v.dest).u8(v.source); }
+void elc_audio_encode(const ElcAudioStreamOpen &v, ElcChWriter &w) {
+  w.u8(ELC_AUDIO_STREAM_OPEN).u8(v.dest).u8(v.codec).u8(v.rate).u8(v.zones_prio).u8(v.level);
+}
+void elc_audio_encode(const ElcAudioStreamClose &v, ElcChWriter &w) { w.u8(ELC_AUDIO_STREAM_CLOSE).u8(v.dest); }
+void elc_audio_encode(const ElcAudioGrant &v, ElcChWriter &w) { w.u8(ELC_AUDIO_GRANT).u8(v.node).u8(v.codec).u8(v.rate); }
+bool elc_audio_decode(const ElcChTransfer &t, ElcAudioStreamOpen &v) {
+  ElcChReader r(nullptr, 0);
+  if (!open(t, ELC_CH_AUDIO_CMD, ELC_AUDIO_STREAM_OPEN, r)) return false;
+  v.dest = r.u8();
+  v.codec = r.u8();
+  v.rate = r.u8();
+  v.zones_prio = r.u8();
+  v.level = r.u8();
+  return r.ok();
+}
+bool elc_audio_decode(const ElcChTransfer &t, ElcAudioStreamClose &v) {
+  ElcChReader r(nullptr, 0);
+  if (!open(t, ELC_CH_AUDIO_CMD, ELC_AUDIO_STREAM_CLOSE, r)) return false;
+  v.dest = r.u8();
+  return r.ok();
+}
+bool elc_audio_decode(const ElcChTransfer &t, ElcAudioGrant &v) {
+  ElcChReader r(nullptr, 0);
+  if (!open(t, ELC_CH_AUDIO_CMD, ELC_AUDIO_GRANT, r)) return false;
+  v.node = r.u8();
+  v.codec = r.u8();
+  v.rate = r.u8();
+  return r.ok();
+}
 bool elc_audio_decode(const ElcChTransfer &t, ElcAudioStatus &v) {
   ElcChReader r(nullptr, 0);
   if (!open(t, ELC_CH_AUDIO_CMD, ELC_AUDIO_STATUS, r)) return false;

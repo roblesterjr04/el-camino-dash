@@ -2,17 +2,17 @@
 
 Firmware for the three round MIPI displays: the **sensor_pack** UART (`arduino/sketches/sensor_pack/sensor_pack.ino`) feeds all three ESP32-P4 boards. Wire formats are in [`docs/protocols/`](../docs/protocols/).
 
-## Themes and gestures (Classic, Modern, Fallout)
+## Themes and gestures (60s, 70s, 80s, Modern, Fallout, Hellfire, Hunter)
 
 | Gesture | Scope | Effect |
 |--------|--------|--------|
 | Short touch release | Interface screen | Opens the menu on whichever round screen is the **interface screen** (Menu → Screens; center by default). A tap elsewhere does nothing. |
-| Hold center **≥ 10 s** | Global | Next theme (**Classic → Modern → Fallout**) on all gauges; center **I2C-broadcasts** theme to speedo, TSPS, and optional ESP32-D; stored in **NVS** on each board. Release does not open the menu. |
+| Hold center **≥ 10 s** | Global | Next theme (**60s → 70s → 80s → Modern → Fallout → Hellfire → Hunter**) on all gauges; center **I2C-broadcasts** theme to speedo, TSPS, and optional ESP32-D; stored in **NVS** on each board. Release does not open the menu. |
 | Hold center **≥ 3 s** | Center | Next view: **Tach → Clock → Media → Efficiency** (Media only while the center is the media screen); NVS + CAN sync. |
 | Hold speedo / TSPS **≥ 3 s** on the **media screen** | That screen | Toggles its media view (the gauge stays the default). |
-| Hold TSPS **≥ 3 s** (Classic only, not the media screen) | TSPS | Toggles **classic_1 / classic_2**. The center owns this setting (CAN setting 11, NVS `rlayout` + `settings.json`, `0x210` flag bit2 = fuel + lamps), so the hold (and the GPIO bench toggle, and `variant`) asks the center and the right screen follows its answer; with no center heard it switches locally. The right screen keeps the last layout in its own NVS for boot. |
+| Hold TSPS **≥ 3 s** (60s theme only, not the media screen) | TSPS | Toggles **classic_1 / classic_2**. The center owns this setting (CAN setting 11, NVS `rlayout` + `settings.json`, `0x210` flag bit2 = fuel + lamps), so the hold (and the GPIO bench toggle, and `variant`) asks the center and the right screen follows its answer; with no center heard it switches locally. The right screen keeps the last layout in its own NVS for boot. |
 
-Every face exists in all three themes. **Speedo** follows the global theme only (no sub-views).
+Every face exists in all seven themes. **Speedo** follows the global theme only (no sub-views).
 
 ## Gauge faces (vector, LVGL)
 
@@ -26,6 +26,23 @@ the panel (720×720, 800×800, or the centred 600×600 of a 1024×600 panel).
   `assets/gauges/`).
 - `faces_modern.cpp`: flat dark glass with an orange progress arc (the cluster prototype's Modern theme).
 - `faces_fallout.cpp`: green phosphor terminal with segment bars and scanlines.
+- `faces_hellfire.cpp`: a 1990s shooter's status bar in steel, with lava-block rings, keycard warning lamps and a driver
+  who looks hurt while the oil pressure is low or the engine is hot. Pixel art drawn in code on a 160 × 160 cell canvas
+  (`pixel.h`), with its own capitals-only font: accents are dropped and other scripts show as `?`.
+- `faces_eighties.cpp`: an 80s digital dash: teal seven-segment figures with their unlit segments, and bar graphs.
+- `faces_seventies.cpp`: a 1970s German sports car: black dials, large white figures, orange needles, drum counters and a
+  car radio's tuning scale.
+- `night.cpp`: while the dash lights are on, 60s and 70s are lit by bulbs under the rim (green, and plain warm ones), and
+  their backlight goes to 60 % of the other themes' night level.
+- `faces_hunter.cpp` also draws Hunter **rigged for red**, everything in shades of red with flashing warnings, while the
+  dash lights are on (setting `0x212` 13: auto, on, off; Theme page of the menu, Display page of the console).
+- `faces_hunter.cpp`: a submarine's control room: drum counters inside a turning compass card, an engine order telegraph
+  (1000 rpm an order) with a gyrocompass, tank levels with hull-opening lights, a 24-hour clock with ship's bells, a sonar
+  waterfall and a periscope. The bezels carry USS Georgia (left), USS Nevada (center) and USS Jefferson City (right); the
+  right screen has silver dolphins.
+
+No theme shows a gear: the car has no gear sensor. Each shows the GPS heading instead (CAN `0x223`, `heading_can.cpp`): taken
+while moving at 2 m/s or more, held when stopped, and blank after 30 s without a fix.
 
 The faces render on a Mac too, with the same code, which is how layouts are iterated without flashing:
 
@@ -52,7 +69,7 @@ covers the reversing camera.
 
 | Register | Meaning |
 |----------|---------|
-| `0x01` | Theme: `0` = Classic, `1` = Fallout, `2` = Modern (unknown values fall back to Classic) |
+| `0x01` | Theme: `0` = Classic (shown as "60s"), `1` = Fallout, `2` = Modern, `3` = Hellfire, `4` = Eighties ("80s"), `5` = Hunter, `6` = Seventies ("70s") (unknown values fall back to Classic) |
 | `0x02` | Center sub-view: `0` Tach, `1` Clock, `2` Media, `3` Efficiency (ignored on speedo/TSPS) |
 | `0x03` | TSPS classic variant: `0` classic_1, `1` classic_2 (TSPS local; not broadcast from center) |
 
@@ -163,7 +180,7 @@ UTC from GPS, local offset from the `tz` setting, GPS fix flag), and sets `0x213
 
 Console on the flashing USB port (115200, `Serial` = UART0 on the 3.4C boards):
 
-- center: `help`, `perf`, `shot [legacy]`, `demo on|off`, `theme 0|1|2`, `view 0..3`, `tap <x> <y> [ms]`,
+- center: `help`, `perf`, `shot [legacy]`, `demo on|off`, `theme 0..6`, `view 0..3`, `tap <x> <y> [ms]`,
   `drag <x> <y1> <y2> <ms>`, `knob left|right|press|back`, `menu on left|center|right`, `media on left|center|right`,
   `cam [on|off|auto]` (rear camera view; `auto` follows the reverse input), `cam pins` / `cam timing` / `cam pclk` /
   `cam vsync` (capture wiring checks), `cam bits` (with the view on: per data line D0–D7, the share of ones and
@@ -171,7 +188,7 @@ Console on the flashing USB port (115200, `Serial` = UART0 on the 3.4C boards):
   `can`, `alerts` (every node's alerts; `alerts ack` acknowledges the top one, `alerts ack all` all of them),
   `tz [<posix>|<hours>]` (local zone: a POSIX string such as `CST6CDT,M3.2.0,M11.1.0` keeps DST without a
   network; a bare hour offset such as `-6` is fixed, no DST; `tz` alone shows it);
-- left / right: `help`, `perf`, `shot`, `demo on|off`, `theme 0|1|2`, `variant 0|1` (right), `can`;
+- left / right: `help`, `perf`, `shot`, `demo on|off`, `theme 0..6`, `variant 0|1` (right), `can`;
 - every screen: `role [left|center|right|auto]` (position; see above), `phone` (phone state from the audio bridge,
   with the paired list and the pairing window) and `phone demo idle|discover|incoming|active [muted] [onphone]|waiting|held|pair|off`
   (synthetic bridge frames fed locally, to see the call card and the Phone page without a phone; the page's commands

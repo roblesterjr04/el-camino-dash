@@ -89,6 +89,7 @@ struct ElcUsbStats {
   uint32_t frames_down = 0;  // frames from the relay
   uint32_t dropped = 0;      // frames from the relay lost to a full queue
   uint32_t bad = 0;          // records that failed their check
+  uint32_t unread = 0;       // frames not sent up: no program was reading the port
   uint32_t unstalls = 0;     // times a stalled native-USB sender was started again
 };
 

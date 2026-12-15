@@ -107,7 +107,7 @@ bool elc_input_decode(const ElcChTransfer &t, ElcInputEncoder &v);
 // ---- AUDIO_CMD (0x240 + node) ----
 static const uint8_t ELC_AUDIO_STATUS = 0x01, ELC_AUDIO_DONE = 0x02, ELC_AUDIO_GRANT = 0x03, ELC_AUDIO_NOW = 0x04,
                      ELC_AUDIO_PLAY = 0x81, ELC_AUDIO_STOP = 0x82, ELC_AUDIO_VOLUME = 0x83, ELC_AUDIO_MEDIA = 0x84,
-                     ELC_AUDIO_SOURCE = 0x87;
+                     ELC_AUDIO_STREAM_OPEN = 0x85, ELC_AUDIO_STREAM_CLOSE = 0x86, ELC_AUDIO_SOURCE = 0x87;
 static const uint8_t ELC_AUDIO_F_MUTED = 1, ELC_AUDIO_F_PLAYING = 2, ELC_AUDIO_F_DUCKED = 4,
                      ELC_AUDIO_F_AUX = 8;  // the sink has an aux input (source 3 can be chosen)
 static const uint8_t ELC_MEDIA_TOGGLE = 1, ELC_MEDIA_PLAY = 2, ELC_MEDIA_PAUSE = 3, ELC_MEDIA_NEXT = 4, ELC_MEDIA_PREV = 5,
@@ -131,6 +131,10 @@ struct ElcAudioPlay { uint8_t dest = 0; uint16_t sound = 0; uint8_t zones_prio =
 struct ElcAudioStop { uint8_t dest = 0; uint16_t sound = 0xFFFF; };
 struct ElcAudioVolume { uint8_t dest = 0, action = 0; int8_t value = 0; };
 struct ElcAudioMedia { uint8_t dest = 0, action = 0, value = 0; };
+// AUDIO_STREAM's agreement (elc_audio_stream.h). The grant names the stream's holder, 0 = nobody.
+struct ElcAudioStreamOpen { uint8_t dest = 0, codec = 1, rate = 0, zones_prio = 0, level = 100; };
+struct ElcAudioStreamClose { uint8_t dest = 0; };
+struct ElcAudioGrant { uint8_t node = 0, codec = 0, rate = 0; };
 void elc_audio_encode(const ElcAudioStatus &v, ElcChWriter &w);
 void elc_audio_encode(const ElcAudioPlay &v, ElcChWriter &w);
 void elc_audio_encode(const ElcAudioStop &v, ElcChWriter &w);
@@ -138,6 +142,12 @@ void elc_audio_encode(const ElcAudioVolume &v, ElcChWriter &w);
 void elc_audio_encode(const ElcAudioMedia &v, ElcChWriter &w);
 void elc_audio_encode(const ElcAudioNow &v, ElcChWriter &w);
 void elc_audio_encode(const ElcAudioSource &v, ElcChWriter &w);
+void elc_audio_encode(const ElcAudioStreamOpen &v, ElcChWriter &w);
+void elc_audio_encode(const ElcAudioStreamClose &v, ElcChWriter &w);
+void elc_audio_encode(const ElcAudioGrant &v, ElcChWriter &w);
+bool elc_audio_decode(const ElcChTransfer &t, ElcAudioStreamOpen &v);
+bool elc_audio_decode(const ElcChTransfer &t, ElcAudioStreamClose &v);
+bool elc_audio_decode(const ElcChTransfer &t, ElcAudioGrant &v);
 bool elc_audio_decode(const ElcChTransfer &t, ElcAudioNow &v);
 bool elc_audio_decode(const ElcChTransfer &t, ElcAudioSource &v);
 bool elc_audio_decode(const ElcChTransfer &t, ElcAudioStatus &v);

@@ -36,3 +36,9 @@ c++ -std=c++17 -Wall -Wextra -Werror -Wno-unused-const-variable -O1 -fsanitize=a
   "$lib/src/elc_can_codec.cpp" "$lib/src/elc_can.cpp" "$lib/src/elc_chan.cpp" "$here/test_elc_can_tx.cpp" \
   -o "$out/test_elc_can_tx"
 "$out/test_elc_can_tx"
+
+c++ -std=c++17 -Wall -Wextra -Werror -Wno-unused-const-variable -O1 -fsanitize=address,undefined \
+  -I "$lib/include" \
+  "$lib/src/elc_chan.cpp" "$lib/src/elc_chan_msg.cpp" "$lib/src/elc_can_codec.cpp" "$lib/src/elc_audio_stream.cpp" \
+  "$here/test_elc_audio_stream.cpp" -o "$out/test_elc_audio_stream"
+"$out/test_elc_audio_stream"

@@ -3,7 +3,10 @@
 
 #include "widgets.h"
 
+#include <stdio.h>
 #include <string.h>
+
+#include <initializer_list>
 
 namespace gauge {
 
@@ -115,7 +118,10 @@ void Hub::draw(LvSurface &s) {
     o = Rgb{0, 0, 0};
     return 0.5f * (1.0f - smooth(-2.0f, 5.0f, sd_circle(x, y, cx + 2, cy + 3, r)));
   });
-  disc_shaded(s, cx, cy, r, [&](float x, float y) { return chrome_sphere(x, y, cx, cy, r); });
+  disc_shaded(s, cx, cy, r, [&](float x, float y) {
+    const Rgb c = chrome_sphere(x, y, cx, cy, r);
+    return Rgb{c.r * light.r / 255.0f, c.g * light.g / 255.0f, c.b * light.b / 255.0f};
+  });
   if (screw_slot) {
     const float ux = cosf(rad(28)), uy = sinf(rad(28));
     bar(s, cx - ux * r * 0.8f, cy - uy * r * 0.8f, cx + ux * r * 0.8f, cy + uy * r * 0.8f, fmaxf(r * 0.22f, 1.5f),
@@ -197,6 +203,142 @@ void Lamp::draw(LvSurface &s) {
     }
     return mix(mix(on, hex(0xffffff), 0.35f * (1.0f - t) * (1.0f - t)), mul(on, 0.7f), t * t);
   });
+}
+
+// ---------------------------------------------------------------- Blocks
+
+Blocks::Item *Blocks::push() {
+  if (!items_) items_ = new Item[64];
+  return &items_[n_ < 63 ? n_++ : 63];
+}
+
+void Blocks::add_rect(float x, float y, float w, float h, Rgb c) {
+  *push() = Item{Box{x, y, x + w, y + h}, false, {x, y, w, h, 0, 0}, c};
+}
+
+void Blocks::add_arc(float cx, float cy, float r0, float r1, float psi0, float psi1, Rgb c) {
+  Item *i = push();
+  *i = Item{Box{0, 0, 0, 0}, true, {cx, cy, r0, r1, psi0, psi1}, c};
+  Box b{1e6f, 1e6f, -1e6f, -1e6f};  // the corners: these spans are a few degrees
+  for (float r : {r0, r1}) {
+    for (float a : {psi0, (psi0 + psi1) * 0.5f, psi1}) b = box_union(b, box_circle(polar_x(cx, r, a), polar_y(cy, r, a), 0));
+  }
+  i->box = box_grow(b, 1);
+}
+
+void Blocks::set(uint64_t lit, uint64_t alt) {
+  alt &= lit;
+  const uint64_t ch = (lit ^ lit_) | (alt ^ alt_);
+  lit_ = lit;
+  alt_ = alt;
+  for (int i = 0; ch && i < n_; i++) {
+    if (ch >> i & 1) invalidate(items_[i].box);
+  }
+}
+
+void Blocks::draw(LvSurface &s) {
+  for (int i = 0; i < n_; i++) {
+    const Item &it = items_[i];
+    if (!(lit_ >> i & 1) || it.box.x1 < (float)s.clip_x0 || it.box.y1 < (float)s.clip_y0 || it.box.x0 > (float)s.clip_x1 ||
+        it.box.y0 > (float)s.clip_y1) {
+      continue;
+    }
+    paint_one(s, it, alt_ >> i & 1 ? alarm : it.c);
+  }
+}
+
+// ---------------------------------------------------------------- CompassCard
+
+void CompassCard::set(float deg, bool valid) {
+  const float q = valid ? floorf(deg * 2.0f + 0.5f) * 0.5f : 0.0f;  // half-degree steps
+  if (q == deg_ && valid == valid_) return;
+  deg_ = q;
+  valid_ = valid;
+  if (!degrees) {
+    invalidate(box_circle(cx, cy, r_out));
+    return;
+  }
+  for (int i = 0; i < 12; i++) {  // the ring in pieces: what is inside it stays as it is
+    invalidate(box_arc_band(cx, cy, r_text - 26.0f * k, r_out, (float)i * 30.0f, (float)i * 30.0f + 30.0f));
+  }
+}
+
+void CompassCard::draw(LvSurface &s) {
+  const Rgb c = valid_ ? ink : dead, cn = valid_ ? north : dead;
+  const int step = degrees ? 5 : 15;
+  for (int d = 0; d < 360; d += step) {
+    const float a = (float)d - deg_;
+    const bool big = d % (degrees ? 30 : 45) == 0;
+    const float len = degrees ? (big ? 32.0f : d % 10 == 0 ? 22.0f : 12.0f) : (big ? 14.0f : 10.0f);
+    const float tw = degrees ? (big ? 6.0f : 3.0f) : (big ? 3.0f : 2.0f);
+    tick(s, cx, cy, a, r_out - len * k, r_out, tw * k, d == 0 ? cn : c);
+  }
+  static const char *const kPoints[4] = {"N", "E", "S", "W"};
+  for (int d = 0; d < 360; d += degrees ? 30 : 90) {
+    char b[12];
+    snprintf(b, sizeof(b), "%03d", d);
+    text(s, font, degrees ? b : kPoints[d / 90], polar_x(cx, r_text, (float)d - deg_), polar_y(cy, r_text, (float)d - deg_),
+         Align::Center, d == 0 ? cn : c);
+  }
+}
+
+// ---------------------------------------------------------------- Drums
+
+void Drums::place(const Geo &g, float cx_, float y_, float w_, float h_) {
+  k = g.s;
+  cx = g.X(cx_);
+  y = g.Y(y_);
+  w = g.L(w_);
+  h = g.L(h_);
+}
+
+void Drums::set(const char *s) {
+  if (strcmp(s, s_) == 0) return;
+  const size_t n = strlen(s), old = strlen(s_);
+  char was[kMax + 1];
+  strcpy(was, s_);
+  snprintf(s_, sizeof(s_), "%s", s);
+  if (n != old) {
+    invalidate(frame(old));
+    invalidate(frame(n));
+    return;
+  }
+  for (size_t i = 0; i < n; i++) {
+    if (was[i] != s_[i]) invalidate(cell((int)i, (int)n));
+  }
+}
+
+void Drums::draw(LvSurface &s) {
+  const int n = (int)strlen(s_);
+  if (!n) return;
+  const Box f = frame((size_t)n);
+  round_rect(s, f.x0, f.y0, f.x1 - f.x0, f.y1 - f.y0, 6 * k, frame_c);
+  for (int i = 0; i < n; i++) {
+    const Box b = cell(i, n);
+    const bool inv = last_white && i == n - 1;
+    const Rgb bg = inv ? ink : back, fg = inv ? last_ink : ink;
+    fill(s, b, [&](float, float, Rgb &o) {
+      o = bg;
+      return 1.0f;
+    });
+    const char one[2] = {s_[i], 0};
+    text(s, font, one, (b.x0 + b.x1) * 0.5f, on_base(font, y + h * 0.5f + cap_ * 0.5f), Align::Center, fg);
+    const float e = h * 0.14f;  // the wheel rolls away at the top and bottom
+    fill(s, b, [&](float, float py, Rgb &o) {
+      o = Rgb{0, 0, 0};
+      const float d = fminf(py - b.y0, b.y1 - py);
+      return d < e ? 0.6f * (1.0f - d / e) : 0.0f;
+    });
+  }
+}
+
+Box Drums::cell(int i, int n) const {
+  const float gp = gap * k, x0 = cx - ((float)n * w + (float)(n - 1) * gp) * 0.5f + (float)i * (w + gp);
+  return Box{roundf(x0), roundf(y), roundf(x0 + w), roundf(y + h)};
+}
+
+Box Drums::frame(size_t n) const {
+  return n ? box_union(box_grow(cell(0, (int)n), rim * k), box_grow(cell((int)n - 1, (int)n), rim * k)) : Box{cx, y, cx, y};
 }
 
 // ---------------------------------------------------------------- Scanlines

@@ -8,6 +8,8 @@
  *             drift trimmed out), the radio (the rail's RET, already at 48 kHz on the card's own clock) or nothing. Through the 10-band equaliser, then the master volume and mute.
  *   voice     a call's audio (HFP: 8 or 16 kHz, resampled), or a voice card talking on RET: over the music, which
  *             ducks under a voice card. Not equalised.
+ *   stream    another board's sounds over CAN (AUDIO_STREAM: 8 or 16 kHz mono, resampled), over the music at the
+ *             master volume, not equalised. Silent during a call.
  *   chimes    the alert chimes (chimes.h), at their own volume, ducking everything under an alert.
  *
  * then fader and balance, to the front DAC (I2S0, master) and the rear DAC (I2S1, a slave on the same BCK / WS, so
@@ -89,6 +91,20 @@ void call_audio_set_volume(uint8_t vol_0_15);
 bool call_audio_active();
 /** One line for the serial console: rate, frames each way, underruns. */
 void call_audio_status(char *out, size_t n);
+
+// ---- a stream over CAN (AUDIO_STREAM, elc_audio_stream.h) ----
+
+/** A stream begins: its rate, its level (% of the master volume) and whether it ducks the music. */
+void engine_stream_open(uint32_t rate, uint8_t level_pct, bool duck);
+/** The same stream at another level. */
+void engine_stream_level(uint8_t level_pct, bool duck);
+void engine_stream_close();
+/** Decoded samples, mono, from the loop. Dropped when the ring is full (the engine is behind). */
+void engine_stream_write(const int16_t *pcm, size_t n);
+/** Streams can play (the board has PSRAM for the buffer). */
+bool engine_has_stream();
+/** Times it ran dry since it was opened. */
+uint32_t engine_stream_underruns();
 
 // ---- chimes (AUDIO_CMD built-in sounds 2-4) ----
 

@@ -31,6 +31,10 @@ struct ClusterPeerConfig {
   void (*on_hold)() = nullptr;
   bool (*hold_enabled)() = nullptr;
   const char *hold_message = "Release: switch layout";
+  /** A hidden 3 s hold on the gauge: no ring, and it acts while the finger is still down. Called again every 500 ms of
+   *  the same hold until it returns true (done). Not while this is the media screen (its hold is the media view) or
+   *  with the menu open. nullptr = none. */
+  bool (*on_hidden_hold)() = nullptr;
 };
 
 void cluster_peer_begin(const ClusterPeerConfig &cfg);
@@ -50,5 +54,7 @@ bool cluster_peer_show_media();
 
 /** The center's status (0x213, 1 Hz) was heard within 3 s: a setting request will be answered. */
 bool cluster_peer_center_heard();
+/** The center's status flags (ELC_CAN_STATUS_*), 0 when it is not heard. */
+uint8_t cluster_peer_center_flags();
 /** Ask the center to change a setting (0x212, ElcCanSetting); it answers with a fresh 0x210. */
 void cluster_peer_request(uint8_t setting, uint8_t value);

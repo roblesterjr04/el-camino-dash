@@ -50,6 +50,7 @@
 // arduino-cli build (arduino/scripts) has no CAN and behaves as before.
 #if __has_include(<elc_can.h>)
 #include <elc_can.h>
+#include <elc_audio_stream.h>
 #include <elc_chan_msg.h>
 #include <elc_fw_esp32.h>
 #define AUDIO_BRIDGE_CAN 1
@@ -627,7 +628,12 @@ static void art_make_small() {
                 (unsigned)art_variants_work_bytes(), (unsigned)kArtHeapReserve);
 }
 
+static void can_on_stream_frame(const ElcCanFrame &f);
 static void can_on_frame(const ElcCanFrame &f, void *) {
+  if ((f.id & ~0x1F) == ELC_CH_AUDIO_STREAM) {  // over a thousand a second
+    can_on_stream_frame(f);
+    return;
+  }
   ElcCanPhoneCommandMsg pc;
   if (elc_can_decode_phone_command(f, pc)) {
     if (pc.slot == s_can_slot) {
@@ -675,6 +681,8 @@ class CardSinkIo : public SinkIo {
   bool node_alive(uint8_t node) override { return s_can.nodeAlive(node, 3000); }
   uint8_t chimes_active() override { return chime_count(); }
   bool chimes_ducking() override { return chime_ducking(); }
+  uint8_t stream_owner() override;
+  bool stream_ducking() override;
   void chime_preview(uint8_t volume) override {
     chime_set_volume(volume);
     chime_play(s_chan.node(), kChimeSoft, 1, 100, 1);
@@ -687,7 +695,37 @@ class CardSinkIo : public SinkIo {
   void log(const char *line) override { Serial.printf("sink: %s\n", line); }
 };
 static CardSinkIo s_sink_io;
+
+static bool fw_updating();
+/** AUDIO_STREAM: another board's sounds over CAN (Doom on the center screen) into the engine. */
+class CardStreamOut : public ElcStreamOut {
+ public:
+  bool allowed() override { return engine_has_stream() && !call_audio_active() && !fw_updating(); }
+  void start(uint32_t rate_hz, uint8_t level_pct, uint8_t priority, bool restart) override {
+    ducks = priority >= 2;
+    if (restart) engine_stream_open(rate_hz, level_pct, ducks);
+    else engine_stream_level(level_pct, ducks);
+  }
+  void write(const int16_t *pcm, size_t n) override { engine_stream_write(pcm, n); }
+  void stop(uint8_t node, const char *why, uint32_t frames, uint32_t missed) override {
+    engine_stream_close();
+    ducks = false;
+    ElcLogLine l;  // to the center's log, so a test over CAN sees how it went
+    snprintf(l.text, sizeof(l.text), "stream from 0x%02X ended (%s): %lu frames, %lu missed, ran dry %lu times", (unsigned)node,
+             why, (unsigned long)frames, (unsigned long)missed, (unsigned long)engine_stream_underruns());
+    Serial.println(l.text);
+    ElcChWriter w;
+    elc_log_encode(l, w);
+    s_chan.send(ELC_CH_LOG, w);
+  }
+  bool ducks = false;
+};
+static CardStreamOut s_stream_out;
+static ElcStreamSink s_stream;
+uint8_t CardSinkIo::stream_owner() { return s_stream.owner(); }
+bool CardSinkIo::stream_ducking() { return s_stream.owner() && s_stream_out.ducks; }
 static AudioSink s_sink;
+static void can_on_stream_frame(const ElcCanFrame &f) { s_stream.frame(f, millis()); }
 static bool s_eq_applied = false;
 static int8_t s_eq_now[ELC_EQ_BANDS];
 
@@ -727,6 +765,8 @@ static void can_on_transfer(const ElcChTransfer &t, void *) {
                   ok ? "playing" : "no such sound");
   } else if (t.base == ELC_CH_AUDIO_CMD && elc_audio_decode(t, stop)) {
     chime_stop(t.src, stop.sound);
+  } else if (s_stream.transfer(t, millis())) {
+    // AUDIO_STREAM's open / close
   } else {
     s_sink.transfer(t, millis());
   }
@@ -752,7 +792,7 @@ static void can_on_net_command(uint8_t op, const uint8_t *p, size_t n, uint8_t, 
 static void can_serve_art() {
   static uint32_t s_last_us = 0;
   const uint32_t now_us = micros();
-  s_srv_credit_us += now_us - s_last_us;
+  s_srv_credit_us += (now_us - s_last_us) / (s_stream.owner() ? 2 : 1);  // half pace beside an audio stream (a third of the bus)
   s_last_us = now_us;
   if (s_srv_credit_us > 8 * kArtFrameUs) {
     s_srv_credit_us = 8 * kArtFrameUs;  // no bursts after an idle spell
@@ -857,6 +897,7 @@ static void can_begin() {
   caps.rear = engine_has_rear();
   caps.slot = slot;
   s_sink.begin(&s_chan, &s_sink_io, caps, st, millis());
+  s_stream.begin(&s_chan, &s_stream_out);
 }
 
 /** AUDIO_CMD DONE for each chime that ended (played out, stopped or replaced), to the node that started it. */
@@ -1283,6 +1324,7 @@ void loop() {
     const ElcFwTarget *t = elc_fw_esp32_target();
     phone_hold(t && (t->active() || t->phase() == ElcFwTarget::Phase::Done));  // Done: it restarts in a moment
   }
+  s_stream.tick(millis());
   s_sink.tick(millis());
   can_publish_phone();
   can_send_chimes_done();

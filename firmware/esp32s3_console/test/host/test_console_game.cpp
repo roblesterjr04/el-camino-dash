@@ -1,4 +1,4 @@
-// Host tests for console_game: the start code and forwarding the knobs and remote in 0x4C0.
+// Host tests for console_game: forwarding the knobs and remote in 0x4C0.
 #include <cstdio>
 #include <initializer_list>
 
@@ -15,52 +15,19 @@ static int g_failures = 0;
 
 static ConsoleInputEvents press(RemoteKey k) {
   ConsoleInputEvents ev;
-  if (k == RemoteKey::Up || k == RemoteKey::Down) ev.remote.press = k;
-  else ev.remote.click = k;
+  ev.remote.press = k;
   return ev;
 }
 
-static void test_start_code() {
+// At rest nothing goes out, whatever is pressed: the game starts from the speedometer, not the remote.
+static void test_at_rest() {
   ConsoleGame g;
   ElcCanGameInput gi;
   uint32_t t = 1000;
-  const RemoteKey code[] = {RemoteKey::Up,   RemoteKey::Up,    RemoteKey::Down, RemoteKey::Down,  RemoteKey::Left,
-                            RemoteKey::Right, RemoteKey::Left, RemoteKey::Right, RemoteKey::Select};
-  // An extra Up first (up up up down ...) still counts.
-  CHECK(!g.poll(press(RemoteKey::Up), RemoteKey::None, false, t, &gi));
-  for (int i = 0; i < 9; i++) {
-    t += 300;
-    const bool sent = g.poll(press(code[i]), RemoteKey::None, false, t, &gi);
-    CHECK(sent == (i == 8));  // only the last key completes it
+  for (RemoteKey k : {RemoteKey::Up, RemoteKey::Up, RemoteKey::Down, RemoteKey::Down, RemoteKey::Left, RemoteKey::Right,
+                      RemoteKey::Left, RemoteKey::Right, RemoteKey::Select}) {
+    CHECK(!g.poll(press(k), k, false, t += 200, &gi));
   }
-  CHECK(gi.flags == ELC_GAME_START);
-  const uint8_t seq = gi.seq;
-  int repeats = 1;
-  while (g.poll(ConsoleInputEvents(), RemoteKey::None, false, t, &gi)) {
-    CHECK(gi.flags == ELC_GAME_START && gi.seq == seq);  // the same request again
-    repeats++;
-  }
-  CHECK(repeats == ConsoleGame::kStartRepeats);
-
-  // Too slow between keys: no start.
-  ConsoleGame slow;
-  t = 1000;
-  bool any = false;
-  for (RemoteKey k : code) {
-    t += ConsoleGame::kCodeGapMs + 1;
-    any |= slow.poll(press(k), RemoteKey::None, false, t, &gi);
-  }
-  CHECK(!any);
-
-  // A wrong key in the middle starts over.
-  ConsoleGame wrong;
-  t = 1000;
-  any = false;
-  for (int i = 0; i < 9; i++) {
-    t += 100;
-    any |= wrong.poll(press(i == 5 ? RemoteKey::Menu : code[i]), RemoteKey::None, false, t, &gi);
-  }
-  CHECK(!any);
 }
 
 static void test_forwarding() {
@@ -75,6 +42,10 @@ static void test_forwarding() {
   CHECK(!g.poll(ConsoleInputEvents(), RemoteKey::Up, true, t + 10, &gi));
   CHECK(g.poll(ConsoleInputEvents(), RemoteKey::Up, true, t + 50, &gi));
   CHECK(gi.seq == (uint8_t)(s0 + 1));
+  // The Sirius remote's SEL fires and its MUTE opens doors.
+  ConsoleGame sirius;
+  CHECK(sirius.poll(ConsoleInputEvents(), RemoteKey::Sel, true, t, &gi) && gi.remote == (uint8_t)RemoteKey::Select);
+  CHECK(sirius.poll(ConsoleInputEvents(), RemoteKey::Mute, true, t + 50, &gi) && gi.remote == (uint8_t)RemoteKey::Play);
   // A knob step and a click go at once, counted in that frame only.
   ConsoleInputEvents ev;
   ev.right_steps = -2;
@@ -86,19 +57,10 @@ static void test_forwarding() {
   CHECK(gi.events == (ELC_GAME_EV_RIGHT_CLICK | ELC_GAME_EV_KEY_R | ELC_GAME_EV_RING_L));
   CHECK(g.poll(ConsoleInputEvents(), RemoteKey::None, true, t + 110, &gi));
   CHECK(gi.right_steps == 0 && gi.events == 0);
-  // The start code is not watched while forwarding.
-  ConsoleGame h;
-  bool start = false;
-  for (RemoteKey k : {RemoteKey::Up, RemoteKey::Up, RemoteKey::Down, RemoteKey::Down, RemoteKey::Left, RemoteKey::Right,
-                      RemoteKey::Left, RemoteKey::Right, RemoteKey::Select}) {
-    t += 200;
-    if (h.poll(press(k), k, true, t, &gi) && (gi.flags & ELC_GAME_START)) start = true;
-  }
-  CHECK(!start);
 }
 
 int main() {
-  test_start_code();
+  test_at_rest();
   test_forwarding();
   if (g_failures) {
     std::printf("%d FAILED\n", g_failures);

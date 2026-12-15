@@ -19,9 +19,9 @@ for f in "${dg}"/*.c; do
   esac
   srcs+=("$f")
 done
-flags=(-O2 -w -DCMAP256=1 -DDOOMGENERIC_RESX=320 -DDOOMGENERIC_RESY=200 -I"${dg}" -I"${fw}/src")
+flags=(-O2 -w -DFEATURE_SOUND=1 -DCMAP256=1 -DDOOMGENERIC_RESX=320 -DDOOMGENERIC_RESY=200 -I"${dg}" -I"${fw}/src")
 objs=()
-for f in "${srcs[@]}" "${fw}/src/doom_scale.c" "${here}/host.c"; do
+for f in "${srcs[@]}" "${fw}/src/doom_scale.c" "${fw}/src/doom_sound.c" "${here}/host.c"; do
   o="${out}/obj/$(basename "${f%.c}").o"
   if [[ ! -f "$o" || "$f" -nt "$o" ]]; then
     "${CC}" "${flags[@]}" -c "$f" -o "$o"

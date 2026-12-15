@@ -49,7 +49,8 @@ inline float glyph_bilinear(const Glyph &g, float u, float v) {
  * Draw one glyph whose box top-left sits at local (lx, ly) in a frame anchored at (ax, ay) and rotated
  * by angle (cos ca, sin sa).
  */
-void draw_glyph(Canvas888 &s, const Glyph &g, float lx, float ly, float ax, float ay, float ca, float sa, Rgb c,
+template <class S>
+void draw_glyph(S &s, const Glyph &g, float lx, float ly, float ax, float ay, float ca, float sa, Rgb c,
                 float opa) {
   if (!g.bmp) {
     return;
@@ -58,6 +59,9 @@ void draw_glyph(Canvas888 &s, const Glyph &g, float lx, float ly, float ax, floa
   if (sa == 0.0f && ca == 1.0f) {
     // Upright: snap to whole pixels so small text stays crisp.
     const int x0 = (int)lroundf(ax + lx), y0 = (int)lroundf(ay + ly);
+    if (x0 >= s.clip_x1 || y0 >= s.clip_y1 || x0 + g.dsc.box_w <= s.clip_x0 || y0 + g.dsc.box_h <= s.clip_y0) {
+      return;
+    }
     for (int r = 0; r < g.dsc.box_h; r++) {
       const int y = y0 + r;
       if (y < s.clip_y0 || y >= s.clip_y1) {
@@ -108,8 +112,9 @@ float text_width(const lv_font_t *font, const char *s) {
   return w;
 }
 
-void text(Canvas888 &s, const lv_font_t *font, const char *str, float x, float y, Align align, Rgb c, float angle,
-          float opa) {
+namespace {
+template <class S>
+void text_on(S &s, const lv_font_t *font, const char *str, float x, float y, Align align, Rgb c, float angle, float opa) {
   const float w = text_width(font, str);
   float pen = align == Align::Left ? 0.0f : (align == Align::Center ? -w * 0.5f : -w);
   // Local frame: origin at the anchor; baseline below the middle of the line box.
@@ -130,6 +135,20 @@ void text(Canvas888 &s, const lv_font_t *font, const char *str, float x, float y
     draw_glyph(s, g, lx, ly, x, y, ca, sa, c, opa);
     pen += (float)g.dsc.adv_w;
   }
+}
+}  // namespace
+
+void text(Canvas888 &s, const lv_font_t *font, const char *str, float x, float y, Align align, Rgb c, float angle,
+          float opa) {
+  text_on(s, font, str, x, y, align, c, angle, opa);
+}
+
+void text(LvSurface &s, const lv_font_t *font, const char *str, float x, float y, Align align, Rgb c) {
+  // LVGL draws in strips: skip the ones the line does not touch before looking up any glyph.
+  if (y - font->line_height * 0.5f > (float)s.clip_y1 || y + font->line_height * 0.5f < (float)s.clip_y0) {
+    return;
+  }
+  text_on(s, font, str, x, y, align, c, 0.0f, 1.0f);
 }
 
 void text_arc(Canvas888 &s, const lv_font_t *font, const char *str, float cx, float cy, float r, float psi,

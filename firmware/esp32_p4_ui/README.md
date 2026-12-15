@@ -38,6 +38,14 @@ config), GFX Library for Arduino (`^1.6.0`; the app pins 1.6.5), [`elc_can`](../
 | `src/gauges/faces_classic.cpp` | Classic: Speedo, Tach, Clock, Econ, Media, Right (two layouts: `ClassicRightQuad` = variant 0, `ClassicRightFuel` = variant 1) |
 | `src/gauges/faces_modern.cpp` | Modern: the same six faces, flat dark glass with an orange arc |
 | `src/gauges/faces_fallout.cpp` | Fallout: the same six faces, green phosphor with segment bars and scanlines |
+| `src/gauges/faces_hellfire.cpp` | Hellfire: the same six faces as pixel art |
+| `src/gauges/faces_eighties.cpp` | 80s: the same six faces as a digital dash (seven-segment figures, bar graphs) |
+| `src/gauges/faces_hunter.cpp` | Hunter: the same six faces as submarine instruments; variant 1 is rigged for red |
+| `include/color_gain.h`, `src/panel_color.cpp` | Each panel's own white balance (saved in NVS, set by `tools/screen_color.py`); host test: `sh test/host/run_tests.sh` |
+| `src/gauges/night.{h,cpp}` | Night lighting from under the rim for 60s and 70s (variant `kGaugeNight`) |
+| `src/gauges/faces_seventies.cpp` | 70s: the same six faces as a 1970s German sports car's instruments |
+| `include/heading_can.h`, `src/heading_can.cpp` | The direction of travel from the GPS card's `0x223` |
+| `src/gauges/pixel.h`, `pixel.cpp` | Hellfire's 160 × 160 cell canvas, pixel fonts, and the layer that repaints only changed cells |
 | `src/gauges/paint.{h,cpp}` | Anti-aliased software painter (signed distance shapes) for `Canvas888` (the static dial, dithered to RGB565) and `LvSurface` (live parts inside an LVGL draw event) |
 | `src/gauges/widgets.{h,cpp}` | `Geo` (800-unit design square to pixels), `Smooth`, and the live shapes: `Needle`, `Hub`, `ArcFill`, `Lamp`, `Scanlines`, `ArtDisc` (album art) |
 | `include/elc_fonts.h`, `src/fonts/*.c` | The generated LVGL fonts; sources, sizes and licences in [`src/fonts/README.md`](src/fonts/README.md) |
@@ -71,7 +79,7 @@ Layers, bottom to top: the legacy GFX canvas (`p4_screen_begin(panel, true)`, ce
 ## The faces
 
 - Six faces (`GaugeFace`): `Speedo` (left), `Tach`, `Clock`, `Media`, `Econ` (center views), `Right` (fuel, oil,
-  temperature, charge). Every face exists in every theme (`GaugeTheme`: 0 Classic, 1 Fallout, 2 Modern, the same
+  temperature, charge). Every face exists in every theme (`GaugeTheme`: 0 Classic (named "60s" on the screens), 1 Fallout, 2 Modern, 3 Hellfire, 4 Eighties ("80s"), 5 Hunter, 6 Seventies ("70s"), the same
   numbers as the cluster I2C register and CAN `0x210`).
 - A face is designed on an 800-unit square (`Geo`) and scales to the panel: 720×720, 800×800, or the centred 600×600 of
   a 1024×600 panel (`gauges_begin(parent, x, y, size)`).
@@ -97,7 +105,7 @@ framebuffer count comes from `ELC_DSI_NUM_FBS` (the app sets 2) through the GFX 
 Console commands the modules answer (wired in by the app): `phone`, `phone demo idle|discover|incoming|active [muted]
 [onphone]|waiting|held|pair|off` (`phone_can_command()`); `menu`, `menu rotate <n>|press|back|open <page>`
 (`menu_can_command()`); `chan`, `chan query` (`chan_screen_command()`); and on the side screens `shot`, `perf`,
-`demo on|off`, `theme 0|1|2`, `variant 0|1`, `can`, `help` (`GaugeConsole`).
+`demo on|off`, `theme 0..5`, `variant 0|1`, `can`, `help` (`GaugeConsole`).
 
 ## How it talks to the rest of the system
 
@@ -118,7 +126,7 @@ Console commands the modules answer (wired in by the app): `phone`, `phone demo 
    `build(lv_obj_t *, const Geo &)` to `add<Needle>()`, `add<ArcFill>()`, labels and so on (at most 32 shapes),
    `update(const GaugeData &, float dt)` to move them. Override `uses_sensors()` to return false for a face that
    needs no sensor data (the clock, media).
-2. Return it from that theme's factory (`make_classic`, `make_modern`, `make_fallout`). A face must exist in all three
+2. Return it from that theme's factory (`make_classic`, `make_modern`, `make_fallout`, `make_hellfire`, `make_eighties`, `make_hunter`, `make_seventies`). A face must exist in all seven
    themes.
 3. A new face kind also needs a `GaugeFace` value (append it; the preview tool numbers faces by position) and whatever
    the app does to select it.

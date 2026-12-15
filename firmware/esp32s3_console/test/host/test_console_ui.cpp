@@ -255,7 +255,7 @@ static void test_drive_pages_and_menu() {
   ui.right_turn(1, T);  // live: the setting goes out as it turns
   ElcCanFrame f;
   ElcCanSettingRequest req;
-  CHECK(pop(ui, f) && elc_can_decode_setting_request(f, req) && req.setting == ELC_CAN_SET_THEME && req.value == 2);
+  CHECK(pop(ui, f) && elc_can_decode_setting_request(f, req) && req.setting == ELC_CAN_SET_THEME && req.value == 6);  // 70s follows 60s
   CHECK(press(ui, "Undo"));  // puts it back
   CHECK(pop(ui, f) && elc_can_decode_setting_request(f, req) && req.value == 0 && ui.mode() == ConsoleMode::Menu);
   CHECK(pick(ui, "Theme"));

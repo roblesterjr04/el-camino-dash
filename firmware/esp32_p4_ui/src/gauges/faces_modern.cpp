@@ -116,14 +116,14 @@ class ModernTach : public Face {
     track(c, g, 312.5f, 17.5f, -130, 130);
     arc_band(c, g.cx(), g.cy(), g.L(303.75f), g.L(321.25f), -130 + 260 * 5.0f / 6.0f, 130, mix(kTrack, kRed, 0.35f), true);
     text(c, &elc_sm_28, "RPM", g.X(400), g.Y(474), Align::Center, kDim);
-    round_rect_ring(c, g.X(355), g.Y(212), g.L(90), g.L(70), g.L(17.5f), g.L(2.5f), kTrack);
+    round_rect_ring(c, g.X(345), g.Y(212), g.L(110), g.L(70), g.L(17.5f), g.L(2.5f), kTrack);
     text(c, &elc_sm_16, "COOLANT", g.X(312), g.Y(606), Align::Center, kFaint);
     text(c, &elc_sm_16, "CHARGE", g.X(488), g.Y(606), Align::Center, kFaint);
   }
   void build(lv_obj_t *root, const Geo &g) override {
     arc_ = progress(this, add<ArcFill>(root), g, 312.5f, 17.5f, -130, 130);
     rpm_ = label(root, &elc_sa_136d, kText, g.X(400), g.Y(390), g.L(460), Align::Center);
-    gear_ = label(root, &elc_sa_46, kAccent, g.X(400), g.Y(248), g.L(86), Align::Center);
+    head_ = label(root, &elc_sa_46, kAccent, g.X(400), g.Y(248), g.L(106), Align::Center);
     temp_ = label(root, &elc_sa_38, kText, g.X(312), g.Y(572), g.L(170), Align::Center);
     chg_ = label(root, &elc_sa_38, kText, g.X(488), g.Y(572), g.L(170), Align::Center);
   }
@@ -139,12 +139,7 @@ class ModernTach : public Face {
       snprintf(b, sizeof(b), "%d", r);
     }
     set_text(rpm_, b);
-    if (d.fresh && d.gear > 0) {
-      snprintf(b, sizeof(b), "D%d", d.gear);
-    } else {
-      snprintf(b, sizeof(b), "P");
-    }
-    set_text(gear_, b);
+    set_text(head_, d.heading_valid ? cardinal(d.heading_deg) : "\xE2\x80\x94");
     if (d.fresh) {
       snprintf(b, sizeof(b), "%d\xC2\xB0", (int)d.coolant_f);
     } else {
@@ -158,7 +153,7 @@ class ModernTach : public Face {
 
  private:
   ArcFill *arc_ = nullptr;
-  lv_obj_t *rpm_ = nullptr, *gear_ = nullptr, *temp_ = nullptr, *chg_ = nullptr;
+  lv_obj_t *rpm_ = nullptr, *head_ = nullptr, *temp_ = nullptr, *chg_ = nullptr;
   Smooth rpm_s_;
 };
 

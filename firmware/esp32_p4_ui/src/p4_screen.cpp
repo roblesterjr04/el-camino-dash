@@ -62,6 +62,8 @@ lv_area_t s_dirty[kMaxDirty];
 int s_ndirty = 0;
 bool s_dirty_overflow = false;
 uint32_t s_flips = 0;
+uint64_t s_copy_us = 0;   // strips into the framebuffer
+ColorGain s_color;        // this panel's white balance
 uint64_t s_wait_us = 0;   // waiting for the panel to release the old buffer
 uint64_t s_sync_us = 0;   // copying redrawn areas into the other buffer
 uint32_t s_areas = 0;
@@ -162,6 +164,13 @@ bool IRAM_ATTR on_fb_complete(esp_lcd_panel_handle_t, esp_lcd_dpi_panel_event_da
 }
 #endif
 
+// With a white balance, redraw whole pixel pairs: both buffers are then 4-byte aligned, which ColorGain::row() is fast on.
+void rounder_cb(lv_disp_drv_t *, lv_area_t *area) {
+  if (s_color.neutral()) return;
+  area->x1 &= ~1;
+  area->x2 |= 1;
+}
+
 void flush_cb(lv_disp_drv_t *drv, const lv_area_t *area, lv_color_t *color_p) {
   uint16_t *buf = (uint16_t *)color_p;  // direct mode: the framebuffer; strip mode: an SRAM strip
   const int32_t y1 = area->y1 < 0 ? 0 : area->y1;
@@ -173,9 +182,18 @@ void flush_cb(lv_disp_drv_t *drv, const lv_area_t *area, lv_color_t *color_p) {
     const int32_t x2 = area->x2 >= s_w ? s_w - 1 : area->x2;
     const int32_t aw = area->x2 - area->x1 + 1;
     const size_t row_bytes = (size_t)(x2 - x1 + 1) * sizeof(uint16_t);
+    const int64_t tc = esp_timer_get_time();
+    const bool plain = s_color.neutral();
     for (int32_t y = y1; y <= y2; y++) {
-      memcpy(target + (size_t)y * (size_t)s_w + (size_t)x1, buf + (size_t)(y - area->y1) * (size_t)aw + (size_t)(x1 - area->x1), row_bytes);
+      uint16_t *to = target + (size_t)y * (size_t)s_w + (size_t)x1;
+      const uint16_t *from = buf + (size_t)(y - area->y1) * (size_t)aw + (size_t)(x1 - area->x1);
+      if (plain) {
+        memcpy(to, from, row_bytes);
+      } else {
+        s_color.row(to, from, (int)(x2 - x1 + 1), (int)x1, (int)y);
+      }
     }
+    s_copy_us += (uint64_t)(esp_timer_get_time() - tc);
     writeback_rows(target, y1, y2);
   } else if (y2 >= y1) {
     writeback_rows(buf, y1, y2);
@@ -334,6 +352,7 @@ Arduino_GFX *p4_screen_begin(Arduino_GFX *panel, bool legacy_layer) {
   s_disp_drv.hor_res = s_w;
   s_disp_drv.ver_res = s_h;
   s_disp_drv.flush_cb = flush_cb;
+  if (s_double && !(s_w & 1)) s_disp_drv.rounder_cb = rounder_cb;
   s_disp_drv.draw_buf = &s_draw_buf;
   s_disp_drv.direct_mode = s_double ? 0 : 1;  // double: SRAM strips; single: draw straight into the panel
   s_disp = lv_disp_drv_register(&s_disp_drv);
@@ -565,6 +584,8 @@ void p4_screen_frame() {
     s_app_us = 0;
     s_stats.bands_changed = s_frames ? (float)s_bands_changed / (float)s_frames : 0.0f;
     s_bands_changed = 0;
+    s_stats.copy_ms = s_frames ? (float)s_copy_us / 1000.0f / (float)s_frames : 0.0f;
+    s_copy_us = 0;
     s_stats.flushed_rows = s_rows;
     s_stats.double_buffered = s_double;
     s_stats.flips = s_flips;
@@ -602,6 +623,15 @@ void p4_screen_set_legacy_visible(bool visible) {
     lv_obj_add_flag(s_legacy_img, LV_OBJ_FLAG_HIDDEN);
   }
 }
+
+bool p4_screen_set_color(uint8_t r, uint8_t g, uint8_t b) {
+  if (r == s_color.r() && g == s_color.g() && b == s_color.b()) return true;
+  if (!s_color.set(r, g, b)) return false;
+  if (s_disp) lv_obj_invalidate(lv_scr_act());  // what is on the screen was drawn with the old one
+  return true;
+}
+
+const ColorGain &p4_screen_color() { return s_color; }
 
 P4ScreenStats p4_screen_stats() { return s_stats; }
 
