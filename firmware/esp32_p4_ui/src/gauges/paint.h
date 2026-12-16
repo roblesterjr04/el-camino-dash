@@ -558,7 +558,7 @@ void round_rect_ring(S &s, float x, float y, float w, float h, float r, float t,
 
 /** Filled convex polygon (corners clockwise on screen), n ≤ 8. */
 template <class S>
-void poly(S &s, const float (*p)[2], int n, Rgb c) {
+void poly(S &s, const float (*p)[2], int n, Rgb c, float opa = 1.0f) {
   float nx[8], ny[8];
   Box b{p[0][0], p[0][1], p[0][0], p[0][1]};
   for (int i = 0; i < n; i++) {
@@ -574,8 +574,37 @@ void poly(S &s, const float (*p)[2], int n, Rgb c) {
       d = fmaxf(d, (x - p[i][0]) * nx[i] + (y - p[i][1]) * ny[i]);
     }
     o = c;
-    return cover(d);
+    return cover(d) * opa;
   });
+}
+
+constexpr float kSegSlant = 0.12f;
+/** Lit segments of a seven-segment figure, bit 0 = a (top) clockwise to f, bit 6 = g (middle). */
+inline uint8_t seven_seg_bits(char ch) {
+  constexpr uint8_t kDigits[10] = {0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F};
+  if (ch >= '0' && ch <= '9') return kDigits[ch - '0'];
+  return ch == '-' ? 0x40 : 0;
+}
+/** One slanted seven-segment figure; its foot starts at x0. w x h, stroke t, all in pixels. */
+template <class S>
+void seven_seg(S &s, float x0, float y, float w, float h, float t, uint8_t bits, Rgb c) {
+  const float g = t * 0.12f, half = (h - t) * 0.5f;
+  for (int k = 0; k < 7; k++) {
+    if (!(bits >> k & 1)) continue;
+    const bool flat = k == 0 || k == 3 || k == 6;
+    // Middle of the segment in the upright cell, and half its length to the pointed ends.
+    const float mx = flat ? x0 + w * 0.5f : ((k == 1 || k == 2) ? x0 + w - t * 0.5f : x0 + t * 0.5f);
+    const float my = y + t * 0.5f + (k == 0 ? 0 : k == 6 ? half : k == 3 ? 2 * half : (k == 1 || k == 5) ? half * 0.5f : half * 1.5f);
+    const float hl = (flat ? w * 0.5f : half * 0.5f) - g, hw = t * 0.5f;
+    const float bx = flat ? hl : hw, by = flat ? hw : hl;
+    const float lean0 = (y + h - (my + by)) * kSegSlant, lean1 = (y + h - (my - by)) * kSegSlant;
+    fill(s, Box{mx - bx + lean0 - 1, my - by - 1, mx + bx + lean1 + 1, my + by + 1}, [&](float px, float py, Rgb &o) {
+      const float dx = fabsf(px - (y + h - py) * kSegSlant - mx), dy = fabsf(py - my);
+      const float along = flat ? dx : dy, across = flat ? dy : dx;
+      o = c;
+      return cover(fmaxf(across - hw, (along + across - hl) * 0.7071f));
+    });
+  }
 }
 
 // ---------------------------------------------------------------- text

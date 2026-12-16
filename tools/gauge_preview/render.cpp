@@ -1,6 +1,8 @@
 // Host renderer: draws gauge faces with the firmware's LVGL code and writes PPM images.
 //   render <out.ppm> <theme 0..6> <face 0..5> <variant> [W H] [nodata] [steps]
 //   PHONE="<mode>" adds the call card (`phone demo <mode>`, e.g. "active muted"), 4 min 32 s into the call.
+//     CALL_MS=<ms> plays the call for that long instead (ringing sweep, flash); HANGUP_MS=<ms> then ends it and plays on (melt).
+//   ACC=1 puts four accessories with a settings page on the bus.  ART=<file.ppm> is the album cover (200x200, P6).
 //   MENU="<page>[:<keys>]" opens the menu on that page (0 home, 2 … 6 phone; 1 is reserved) over the face, then feeds knob keys
 //   (comma separated: r<n> rotate, p press, b back); with PHONE the phone demo runs underneath.
 #include <test_badge.h>
@@ -11,6 +13,8 @@
 #include <elc_gauges.h>
 #include <phone_can.h>
 #include <ui_menu.h>
+#include <accessory_can.h>
+#include <elc_chan_msg.h>
 
 void host_set_ms(uint32_t ms);
 static uint16_t *g_fb;
@@ -102,6 +106,20 @@ static GaugeData sample(int step) {
     }
   }
   if (getenv("ART")) {
+    // ART=<file.ppm>: that picture instead, 200x200, P6
+    if (const char *f = getenv("ART")) {
+      int w = 0, h = 0;
+      if (FILE *in = fopen(f, "rb")) {
+        if (fscanf(in, "P6 %d %d 255", &w, &h) == 2 && w == 200 && h == 200 && fgetc(in) != EOF) {
+          for (int k = 0; k < 200 * 200; k++) {
+            uint8_t c[3] = {0, 0, 0};
+            if (fread(c, 1, 3, in) != 3) break;
+            art[k / 200 * 208 + k % 200] = (uint16_t)((c[0] >> 3) << 11 | (c[1] >> 2) << 5 | c[2] >> 3);
+          }
+        }
+        fclose(in);
+      }
+    }
     d.art_px = art;
     d.art_w = 200;
     d.art_h = 200;
@@ -109,6 +127,61 @@ static GaugeData sample(int step) {
     d.art_id = 1;
   }
   return d;
+}
+
+// Four accessories with a page each, as their cards describe them on the bus.
+static void demo_accessories() {
+  static const struct { uint8_t node, type; const char *name; } kN[4] = {
+      {0x10, ELC_TYPE_AUDIO_SINK, "Audio card"}, {0x11, ELC_TYPE_RADIO, "Radio"}, {0x12, ELC_TYPE_SENSOR, "GPS"}, {0x13, ELC_TYPE_VOICE, "Assistant"}};
+  static ElcChannels ch;
+  ElcNetAnnounce me;
+  ch.begin(1, me, [](const ElcCanFrame &, void *) { return true; }, nullptr);
+  accessory_can_begin(&ch);
+  for (const auto &a : kN) {
+    auto send = [&](const uint8_t *b, size_t n) {
+      ElcChTransfer t;
+      t.base = ELC_CH_UI;
+      t.src = a.node;
+      t.data = b;
+      t.len = n;
+      accessory_can_transfer(t, 900);
+    };
+    ElcNetAnnounce an;
+    an.type = a.type;
+    an.uid = a.node;
+    an.produces = elc_ch_bit(ELC_CH_UI);
+    snprintf(an.name, sizeof(an.name), "%s", a.name);
+    static ElcChannels other[4];  // announces itself over a pretend bus, as the card would
+    ElcChannels &o = other[&a - kN];
+    o.begin(a.node, an, [](const ElcCanFrame &f, void *) { ch.feed(f, 900); return true; }, nullptr);
+    for (uint32_t t = 100; t < 4000; t += 100) o.poll(t);
+    auto item = [&](uint8_t n, uint8_t kind, const char *label, int32_t value, const char *unit, uint8_t flags = 0) {
+      ElcUiItem it;
+      it.item = n;
+      it.kind = kind;
+      it.flags = flags;
+      it.max = 100;
+      it.step = 5;
+      snprintf(it.label, sizeof(it.label), "%s", label);
+      snprintf(it.unit, sizeof(it.unit), "%s", unit);
+      if (kind == ELC_UI_CHOICE) snprintf(it.options, sizeof(it.options), "Off\nRock\nJazz\nVoice");
+      ElcChWriter w;
+      elc_ui_encode(it, w);
+      send(w.data(), w.size());
+      ElcUiValue v;
+      v.item = n;
+      v.value = value;
+      ElcChWriter x;
+      elc_ui_encode(v, x);
+      send(x.data(), x.size());
+    };
+    item(1, ELC_UI_NUMBER, "Chime volume", 40, "%");
+    item(2, ELC_UI_TOGGLE, "Loudness", 1, "");
+    item(3, ELC_UI_CHOICE, "Equalizer", 2, "");
+    item(4, ELC_UI_GROUP, "Aux input", 0, "");
+    item(5, ELC_UI_ACTION, "Restart", 0, "", ELC_UI_F_CONFIRM);
+    item(6, ELC_UI_READOUT, "Supply", 12, "V", ELC_UI_F_RO);
+  }
 }
 
 int main(int argc, char **argv) {
@@ -167,6 +240,17 @@ int main(int argc, char **argv) {
       s_tm.zone = z;
       s_tm.offset_min = z == 1 ? -240 : -300;
     };
+    host.brightness = []() { return (uint8_t)80; };
+    host.dim_with_lights = []() { return true; };
+    host.set_brightness = [](uint8_t, bool, bool) {};
+    host.service_row = [](int row, char *v, size_t n, int *level) {
+      static const char *const kV[8] = {"42 frames/s", "96671.7 mi", "Fuel open", "Fix", "Dec 15, 6:53 PM", "Dec 15, 6:53 PM",
+                                        "No response", "Dec 15, 6:53 PM"};
+      snprintf(v, n, "%s", kV[row]);
+      *level = row == 2 ? 1 : (row == 6 ? 2 : 0);
+    };
+    host.demo = []() { return false; };
+    if (getenv("ACC")) demo_accessories();
     ui_menu_begin(&host);
     if (const char *ph = getenv("PHONE")) {
       char cmd[64], reply[1024];
@@ -201,9 +285,23 @@ int main(int argc, char **argv) {
     char cmd[64], reply[1024];
     snprintf(cmd, sizeof(cmd), "phone demo %s", ph);
     phone_can_command(cmd, reply, sizeof(reply));
-    ms += 272000;
+    // CALL_MS=<ms>: that long into the call, in steps (else 4:32 at once); then HANGUP_MS=<ms>: that long after it ended unanswered
+    auto run = [&](int n) {
+      for (int k = 0; k < n; k += 16) {
+        ms += 16;
+        host_set_ms(ms);
+        phone_can_poll(true, ms);
+        lv_timer_handler();
+      }
+    };
+    if (const char *t = getenv("CALL_MS")) run(atoi(t));
+    else ms += 272000;
     host_set_ms(ms);
     phone_can_poll(true, ms);
+    if (const char *t = getenv("HANGUP_MS")) {
+      phone_can_send(ELC_CAN_PHONE_CMD_END, 0);
+      run(atoi(t));
+    }
     g_flushed = 0;
     lv_refr_now(nullptr);
     phone_can_describe(reply, sizeof(reply));

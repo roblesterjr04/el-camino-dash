@@ -284,4 +284,5 @@ void gauges_set_hidden(bool hidden) {
 GaugeTheme gauges_theme() { return s_theme; }
 GaugeFace gauges_face() { return s_face_id; }
 bool gauges_red() { return s_have && s_theme == GaugeTheme::Hunter && s_variant == 1; }
+bool gauges_night() { return s_have && gauges_bulb_lit(s_theme) && (s_variant & kGaugeNight) != 0; }
 uint32_t gauges_last_paint_ms() { return s_paint_ms; }

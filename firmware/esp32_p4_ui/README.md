@@ -38,7 +38,7 @@ config), GFX Library for Arduino (`^1.6.0`; the app pins 1.6.5), [`elc_can`](../
 | `src/gauges/faces_classic.cpp` | Classic: Speedo, Tach, Clock, Econ, Media, Right (two layouts: `ClassicRightQuad` = variant 0, `ClassicRightFuel` = variant 1) |
 | `src/gauges/faces_modern.cpp` | Modern: the same six faces, flat dark glass with an orange arc |
 | `src/gauges/faces_fallout.cpp` | Fallout: the same six faces, green phosphor with segment bars and scanlines |
-| `src/gauges/faces_hellfire.cpp` | Hellfire: the same six faces as pixel art |
+| `src/gauges/faces_hellfire.cpp` | Hellfire: the same six faces as pixel art; album covers are cut to 44 × 44 cells in one fixed 256-colour palette, as on VGA |
 | `src/gauges/faces_eighties.cpp` | 80s: the same six faces as a digital dash (seven-segment figures, bar graphs) |
 | `src/gauges/faces_hunter.cpp` | Hunter: the same six faces as submarine instruments; variant 1 is rigged for red |
 | `include/color_gain.h`, `src/panel_color.cpp` | Each panel's own white balance (saved in NVS, set by `tools/screen_color.py`); host test: `sh test/host/run_tests.sh` |
@@ -46,6 +46,7 @@ config), GFX Library for Arduino (`^1.6.0`; the app pins 1.6.5), [`elc_can`](../
 | `src/gauges/faces_seventies.cpp` | 70s: the same six faces as a 1970s German sports car's instruments |
 | `include/heading_can.h`, `src/heading_can.cpp` | The direction of travel from the GPS card's `0x223` |
 | `src/gauges/pixel.h`, `pixel.cpp` | Hellfire's 160 × 160 cell canvas, pixel fonts, and the layer that repaints only changed cells |
+| `src/gauges/skin.{h,cpp}` | What the menu and the call card are made of in each theme: backdrops, plates (buttons, rows, cards), knobs, lamps, switches, figures. Painted once per look into PSRAM images; `skin::live()` parts draw themselves |
 | `src/gauges/paint.{h,cpp}` | Anti-aliased software painter (signed distance shapes) for `Canvas888` (the static dial, dithered to RGB565) and `LvSurface` (live parts inside an LVGL draw event) |
 | `src/gauges/widgets.{h,cpp}` | `Geo` (800-unit design square to pixels), `Smooth`, and the live shapes: `Needle`, `Hub`, `ArcFill`, `Lamp`, `Scanlines`, `ArtDisc` (album art) |
 | `include/elc_fonts.h`, `src/fonts/*.c` | The generated LVGL fonts; sources, sizes and licences in [`src/fonts/README.md`](src/fonts/README.md) |
@@ -58,7 +59,7 @@ config), GFX Library for Arduino (`^1.6.0`; the app pins 1.6.5), [`elc_can`](../
 | `include/gauge_console.h`, `src/gauge_console.cpp` | The side screens' serial console (`shot`, `perf`, `demo`, `theme`, `variant`, `can`, `help`, plus the app's `on_line` hook) |
 | `include/cluster_peer.h`, `src/cluster_peer.cpp` | A side screen's view of the center: follows `0x210` / `0x213`, asks for changes with `0x212`, opens the menu on a tap when it is the interface screen, the 3 s hold (media view, or the right screen's Classic layout), brightness, album-art fetch while it shows media |
 | `include/media_can.h`, `src/media_can.cpp` | Now playing and album art from the audio bridge (its range, `0x211` requests); the small copy first, then the original; decoded by the P4's hardware JPEG decoder when the IDF has it; the radio's NOW PLAYING for the media face |
-| `include/phone_can.h`, `src/phone_can.cpp` | Phone state from the bridge, the call card overlay on the media screen, phone commands `0x215`, and `phone demo …` (synthetic bridge frames for the bench) |
+| `include/phone_can.h`, `src/phone_can.cpp` | Phone state from the bridge, the call card overlay on the media screen (Hunter's sonar sweep, Hellfire's red flash while it rings and the melt after a missed or declined call), phone commands `0x215`, and `phone demo …` (synthetic bridge frames for the bench) |
 | `include/menu_can.h`, `src/menu_can.cpp` | `0x216` menu input applied on the interface screen; `0x217`–`0x219` state and texts sent from it; a pairing request opens the Phone page; `menu …` console commands |
 | `include/chan_screen.h`, `src/chan_screen.cpp` | A screen's node on the channel protocol: ANNOUNCE (display, product `0x0001`), the accessory pages (`accessory_can`), SYSTEM state, the audio card's source and the radio's NOW PLAYING, LOG lines printed on the center; `chan` / `chan query` |
 

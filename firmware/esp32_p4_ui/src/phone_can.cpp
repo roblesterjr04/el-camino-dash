@@ -11,15 +11,14 @@
 #include <ui_menu.h>
 #include <ui_theme.h>
 
+#include "gauges/skin.h"
+
 #if defined(ARDUINO)
 #include <Arduino.h>
 #else
 extern "C" uint32_t millis(void);
 #endif
 
-// Material Icons code points as UTF-8 (both are in elc_icons_56)
-#define IC_PHONE "\xEE\x8C\xAC"
-#define IC_BLUETOOTH "\xEE\x86\xA7"
 
 namespace {
 
@@ -185,54 +184,50 @@ void demo_feed(uint32_t now) {
 }
 
 // ---------------------------------------------------------------- card
-// Laid out on an 800-unit circle, scaled to the panel's circle (720, 800, or the centred 600 of a 1024x600 panel).
-// Fonts keep their size; positions and widths scale.
-enum Tone : int8_t { kToneNone = -1, kToneNeutral = 0, kToneOk = 1, kToneBad = 2, kToneAccent = 3 };
+// Laid out on an 800-unit circle, scaled to the panel's circle (720, 800, or the centred 600 of a 1024x600 panel), and
+// painted in the cluster theme (gauges/skin.h). Fonts keep their size; positions and widths scale.
+using gauge::Align;
+using gauge::Box;
+using gauge::Rgb;
+using skin::LivePen;
+using skin::Plate;
+using skin::Role;
+using skin::Tone;
+
+enum RingTone : int8_t { kToneNone = -1, kToneNeutral = 0, kToneOk = 1, kToneAccent = 3 };
 
 struct Key {
-  lv_obj_t *pill, *lbl, *chev;
-  int8_t tone;
+  lv_obj_t *btn, *lbl;
+  Tone tone;
 };
 
 struct Card {
-  lv_obj_t *root, *ring, *icon, *title, *caller, *code, *sub, *muted, *note;
+  lv_obj_t *root, *page;  // the whole panel; the circle's square on it
+  lv_obj_t *back, *sweep, *hurt, *rim, *title, *timer, *caller, *code, *sub, *muted, *note;
   Key key[2];
-  int8_t ring_tone;
-  int theme;
+  uint32_t epoch;  // the look it was built in
+  int16_t backdrop;  // what `back` shows
 } C = {};
+
+constexpr int kKeyY = 571, kKeyW = 220, kKeyH = 66, kKeyX[2] = {167, 413};
 
 UiTheme T;
 float s_k = 1.0f;
 bool s_showing = false;
+bool s_ringing = false;      // the card shows a new call, or one that waits behind another
+bool s_incoming = false;     // the first of those
+char s_time[12] = "";        // the call time as drawn in the theme's figures
+uint32_t s_secs = 0;         // seconds of it, for the rim
+uint32_t s_ring_ms = 0;      // when this call started to ring
 
-// Chevrons drawn as lines: the fonts have no arrow glyphs.
-const lv_point_t kChevLeft[3] = {{13, 0}, {0, 13}, {13, 26}};
-const lv_point_t kChevRight[3] = {{0, 0}, {13, 13}, {0, 26}};
-
-int S(int v) { return (int)lroundf((float)v * s_k); }
+int S(float v) { return (int)lroundf(v * s_k); }
 
 lv_color_t tone_color(int8_t tone) {
   switch (tone) {
     case kToneOk: return T.ok;
-    case kToneBad: return T.bad;
     case kToneAccent: return T.accent;
     default: return T.line;
   }
-}
-
-lv_obj_t *label(lv_obj_t *parent, const lv_font_t *font, lv_color_t color, int w, int dy) {
-  lv_obj_t *l = lv_label_create(parent);
-  lv_obj_remove_style_all(l);
-  lv_obj_set_style_text_font(l, font, 0);
-  lv_obj_set_style_text_color(l, color, 0);
-  lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
-  if (w > 0) {
-    lv_obj_set_width(l, w);
-    lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
-  }
-  lv_label_set_text(l, "");
-  lv_obj_align(l, LV_ALIGN_CENTER, 0, dy);
-  return l;
 }
 
 void set_text(lv_obj_t *l, const char *text) {
@@ -240,7 +235,7 @@ void set_text(lv_obj_t *l, const char *text) {
 }
 
 void set_hidden(lv_obj_t *o, bool hidden) {
-  if (lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN) != hidden) {
+  if (o && lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN) != hidden) {
     if (hidden) {
       lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
     } else {
@@ -249,14 +244,243 @@ void set_hidden(lv_obj_t *o, bool hidden) {
   }
 }
 
-const lv_font_t *code_font(int theme) {
-  return (theme == 1 || theme == 3) ? &elc_vt_120d : (theme == 2 || theme == 4 ? &elc_sa_136d : (theme & 0x7F) == 5 ? &elc_np_128d : theme == 6 ? &elc_bs_76d : &elc_bc_64d);
+const lv_font_t *code_font() {
+  switch (skin::theme()) {
+    case skin::kFallout:
+    case skin::kHellfire: return &elc_vt_120d;
+    case skin::kModern:
+    case skin::k80s: return &elc_sa_136d;
+    case skin::kHunter: return &elc_np_128d;
+    case skin::k70s: return &elc_bs_76d;
+    default: return &elc_bc_64d;
+  }
+}
+
+/** These themes have figures of their own for the call time. */
+bool own_figures() {
+  const uint8_t t = skin::theme();
+  return t == skin::k80s || t == skin::kHellfire || t == skin::kHunter;
 }
 
 void card_destroy() {
   if (C.root) lv_obj_del(C.root);
   C = {};
   s_showing = false;
+}
+
+// ---------------------------------------------------------------- what moves on the card
+
+constexpr float kSweepR = 353;       // Hunter: the sonar sweep reaches the bezel
+constexpr uint32_t kSweepMs = 4000;  // once round
+constexpr float kContactAt = 47, kContactR = 268;
+float s_sweep_at = 0;
+
+/** Box around the 90 degrees the sweep has just passed, with its leading edge at `at`. */
+Box sweep_box(float at) {
+  Box b{396, 396, 404, 404};
+  for (int i = 0; i <= 6; i++) {
+    const float a = at - 15.0f * (float)i, x = gauge::polar_x(400, kSweepR, a), y = gauge::polar_y(400, kSweepR, a);
+    b = gauge::box_union(b, Box{x, y, x, y});
+  }
+  return gauge::box_grow(b, 14);  // the arc bulges up to 13 units past 15-degree chords' ends
+}
+
+void draw_sweep(LivePen &p) {
+  static float fade[65];
+  if (fade[0] == 0) {
+    for (int i = 0; i <= 64; i++) fade[i] = 0.2f * powf(1.0f - (float)i / 64.0f, 1.6f);
+  }
+  const Rgb green = skin::rgb(T.ok), beam = skin::red() ? gauge::hex(0xff5a44) : green;
+  const float cx = p.X(400), cy = p.Y(400), r = kSweepR * p.k, r2 = r * r;
+  Box b = sweep_box(s_sweep_at);
+  b = Box{p.X(b.x0), p.Y(b.y0), p.X(b.x1), p.Y(b.y1)};
+  gauge::fill(p.s, b, [&](float x, float y, Rgb &o) {
+    const float dx = x - cx, dy = y - cy;
+    if (dx * dx + dy * dy > r2) return 0.0f;
+    float behind = s_sweep_at - gauge::fast_atan2(dx, -dy) * (180.0f / gauge::kPi);
+    while (behind < 0) behind += 360;
+    while (behind >= 360) behind -= 360;
+    if (behind >= 90) return 0.0f;
+    o = beam;
+    return fade[(int)(behind * (64.0f / 90.0f))];
+  });
+  p.line(400, 400, gauge::polar_x(400, kSweepR, s_sweep_at), gauge::polar_y(400, kSweepR, s_sweep_at), 3, beam, 0.55f);
+  // the contact lights up as the sweep passes it, then fades
+  float since = (s_sweep_at - kContactAt) / 360.0f;
+  if (since < 0) since += 1;
+  const float lit = since < 0.65f ? 1.0f - 1.2f * since : 0.22f;
+  const float x = gauge::polar_x(400, kContactR, kContactAt), y = gauge::polar_y(400, kContactR, kContactAt);
+  p.disc(x, y, 9, green, lit);
+  p.ring(x, y, 19, 3, green, lit);
+  p.ring(x, y, 30, 2, green, lit * 0.5f);
+}
+
+/** Seconds of the call at the rim: the 70s pointer, or the 80s blocks. */
+void draw_rim(LivePen &p) {
+  if (skin::theme() == skin::k70s) {
+    p.needle(400, 400, (float)(s_secs % 60) * 6, 386, 15, skin::rgb(T.accent), 0, 359);
+    return;
+  }
+  for (uint32_t i = 0; i < s_secs % 60; i++) p.tick(400, 400, (float)i * 6 + 3, 360, 388, 26, skin::rgb(T.accent));
+}
+
+/** The piece of the rim that shows second `sec`. */
+Box rim_box(uint32_t sec) {
+  const float a = (float)(sec % 60) * 6, x = gauge::polar_x(400, 374, a), y = gauge::polar_y(400, 374, a);
+  return Box{x - 26, y - 26, x + 26, y + 26};
+}
+
+void draw_timer(LivePen &p) { skin::figures(p, 400, 258, s_time, false); }
+
+/** Hellfire: the screen flashes red with every ring, as when you are hit, and fades in eight steps. */
+constexpr uint32_t kHurtEveryMs = 2000, kHurtAtMs = 300, kHurtMs = 900;
+lv_opa_t hurt_opa(uint32_t since) {
+  const uint32_t t = since % kHurtEveryMs;
+  if (t < kHurtAtMs || t >= kHurtAtMs + kHurtMs) return LV_OPA_TRANSP;
+  const uint32_t step = (t - kHurtAtMs) * 8 / kHurtMs;
+  return (lv_opa_t)(255.0f * 0.62f * (1.0f - (float)step / 8.0f));
+}
+
+void card_motion(uint32_t now) {
+  static uint32_t s_sweep_ms = 0;
+  const uint32_t since = now - s_ring_ms;
+  if (C.sweep && !lv_obj_has_flag(C.sweep, LV_OBJ_FLAG_HIDDEN) && now - s_sweep_ms >= 33) {
+    s_sweep_ms = now;
+    const float at = (float)(since % kSweepMs) * (360.0f / (float)kSweepMs);
+    skin::touch(C.sweep, gauge::box_union(sweep_box(s_sweep_at), sweep_box(at)));
+    s_sweep_at = at;
+    const float x = gauge::polar_x(400, kContactR, kContactAt), y = gauge::polar_y(400, kContactR, kContactAt);
+    skin::touch(C.sweep, Box{x - 32, y - 32, x + 32, y + 32});
+  }
+  if (C.hurt) {
+    const lv_opa_t o = s_incoming ? hurt_opa(since) : (lv_opa_t)LV_OPA_TRANSP;
+    if (lv_obj_get_style_bg_opa(C.hurt, 0) != o) {
+      lv_obj_set_style_bg_opa(C.hurt, o, 0);
+      set_hidden(C.hurt, o == LV_OPA_TRANSP);
+    }
+  }
+}
+
+// ---------------------------------------------------------------- Hellfire: a missed or declined call melts away
+// The card as it was runs down in columns behind strips of blood, and what it covered (gauge or menu) shows above them.
+
+struct Melt {
+  static constexpr int kCols = 80;
+  static constexpr float kColW = 10, kEndS = 0.56f + 1.75f;
+  lv_obj_t *obj;
+  lv_img_dsc_t *shot;
+  uint32_t start_ms, now_ms;
+  float delay[kCols];  // seconds
+  int16_t strip[kCols];  // length of the blood above the column, units
+} M = {};
+
+void melt_end() {
+  if (M.obj) lv_obj_del(M.obj);
+  if (M.shot) lv_snapshot_free(M.shot);
+  M.obj = nullptr;
+  M.shot = nullptr;
+}
+
+/** How far a column has fallen after t seconds, units: it hangs, gives way slowly, then falls at a steady speed. */
+float melt_fall(float t) {
+  if (t <= 0) return 0;
+  return t < 0.25f ? 240 * t : 60 + (t - 0.25f) * (1070.0f / 1.5f);
+}
+
+uint16_t red_wash(uint16_t c, uint32_t opa32) {  // towards e00800
+  const uint32_t fg = 0xE040, a = opa32;
+  uint32_t x = (c | ((uint32_t)c << 16)) & 0x07E0F81Fu;
+  const uint32_t y = (fg | (fg << 16)) & 0x07E0F81Fu;
+  x = (x + (((y - x) * a) >> 5)) & 0x07E0F81Fu;
+  return (uint16_t)(x | (x >> 16));
+}
+
+void melt_draw(lv_event_t *e) {
+  if (!M.shot) return;
+  lv_draw_ctx_t *dc = lv_event_get_draw_ctx(e);
+  const lv_area_t &c = *dc->clip_area, &b = *dc->buf_area;
+  lv_area_t o;
+  lv_obj_get_coords(lv_event_get_target(e), &o);
+  const int stride = lv_area_get_width(&b), sw = (int)M.shot->header.w, sh = (int)M.shot->header.h;
+  const float t = (float)(M.now_ms - M.start_ms) / 1000.0f;
+  const int wash = (int)(t / 0.2f);
+  const uint32_t opa = wash < 8 ? (uint32_t)(32.0f * 0.7f * (1.0f - (float)wash / 8.0f)) : 0;
+  const uint16_t *shot = (const uint16_t *)M.shot->data;
+  static const uint16_t kBlood[5] = {lv_color_hex(0x4a0504).full, lv_color_hex(0x7a0a08).full, lv_color_hex(0xa3120c).full,
+                                     lv_color_hex(0xc81f14).full, lv_color_hex(0xff5a3c).full};
+  const int x_off = (sw - S(800)) / 2;  // the columns are cut from the circle's square
+  int top[Melt::kCols], head[Melt::kCols], len[Melt::kCols];
+  for (int i = 0; i < Melt::kCols; i++) {
+    top[i] = S(melt_fall(t - M.delay[i]));
+    len[i] = top[i] > 0 ? S(M.strip[i]) : 0;
+    head[i] = top[i] - len[i];
+  }
+  const int q15 = S(15), q45 = S(45), q10 = S(10);
+  for (int y = c.y1; y <= c.y2; y++) {
+    uint16_t *row = (uint16_t *)dc->buf + (size_t)(y - b.y1) * (size_t)stride;
+    const int oy = y - o.y1;
+    for (int i = 0; i < Melt::kCols; i++) {
+      int x0 = i == 0 ? 0 : x_off + S((float)i * Melt::kColW), x1 = i + 1 == Melt::kCols ? sw : x_off + S((float)(i + 1) * Melt::kColW);
+      x0 = LV_MAX(x0 + o.x1, (int)c.x1);
+      x1 = LV_MIN(x1 + o.x1, (int)c.x2 + 1);
+      if (x0 >= x1 || oy < head[i]) continue;
+      uint16_t *d = row + (x0 - b.x1);
+      if (oy >= top[i]) {
+        if (oy - top[i] < sh) memcpy(d, shot + (size_t)(oy - top[i]) * (size_t)sw + (x0 - o.x1), (size_t)(x1 - x0) * 2);
+      } else {
+        const int k = oy - head[i];
+        const uint16_t v = kBlood[k < q15 ? 0 : (k < q45 ? 1 : (k >= len[i] - q10 ? 4 : (k < len[i] * 3 / 4 ? 2 : 3)))];
+        for (int x = x0; x < x1; x++) *d++ = v;
+      }
+    }
+    if (opa) {
+      uint16_t *d = row + (c.x1 - b.x1);
+      for (int n = c.x2 - c.x1 + 1; n > 0; n--, d++) *d = red_wash(*d, opa);
+    }
+  }
+}
+
+/** Starts from the card as it shows now; the caller hides it after. */
+void melt_begin(uint32_t now) {
+  melt_end();
+  set_hidden(C.hurt, true);
+  M.shot = lv_snapshot_take(C.root, LV_IMG_CF_TRUE_COLOR);
+  if (!M.shot) return;  // no memory: the card just goes
+  uint32_t r = now * 2654435761u + 11;
+  auto next = [&r](uint32_t n) {
+    r = r * 1664525u + 1013904223u;
+    return (int)((r >> 16) % n);
+  };
+  float d = 0.3f * (float)next(100) / 100;
+  int left = 0, len = 0;
+  static const int16_t kLen[5] = {90, 130, 170, 230, 310};
+  for (int i = 0; i < Melt::kCols; i++) {  // neighbours hang together; drips are two to four columns wide
+    if (i) d = gauge::clampf(d + 0.075f * (float)(next(3) - 1), 0, 0.55f);
+    M.delay[i] = d;
+    if (left-- <= 0) {
+      left = 1 + next(3);
+      len = kLen[next(5)];
+    }
+    M.strip[i] = (int16_t)(len + 10 * (next(3) - 1));
+  }
+  M.start_ms = M.now_ms = now;
+  M.obj = lv_obj_create(p4_screen_ui_parent());
+  lv_obj_remove_style_all(M.obj);
+  lv_obj_set_size(M.obj, (lv_coord_t)M.shot->header.w, (lv_coord_t)M.shot->header.h);
+  lv_obj_clear_flag(M.obj, (lv_obj_flag_t)(LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE));
+  lv_obj_add_event_cb(M.obj, melt_draw, LV_EVENT_DRAW_MAIN, nullptr);
+}
+
+void melt_poll(uint32_t now) {
+  if (!M.obj) return;
+  if (now - M.start_ms > (uint32_t)(Melt::kEndS * 1000)) {
+    melt_end();
+    return;
+  }
+  if (now - M.now_ms >= 16) {
+    M.now_ms = now;
+    lv_obj_invalidate(M.obj);
+  }
 }
 
 /** A tap on a key does what the console's soft key does now (console_ui.cpp back() / view()). */
@@ -285,94 +509,69 @@ void key_clicked(lv_event_t *e) {
   }
 }
 
-void card_build(int theme) {
-  T = ui_theme((uint8_t)(theme & 0x7F), theme & 0x80);  // 0x80: rigged for red
+/** A full-size, see-through layer of the card. */
+lv_obj_t *layer(lv_obj_t *parent) {
+  lv_obj_t *o = lv_obj_create(parent);
+  lv_obj_remove_style_all(o);
+  lv_obj_set_size(o, LV_PCT(100), LV_PCT(100));
+  lv_obj_clear_flag(o, (lv_obj_flag_t)(LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE));
+  return o;
+}
+
+void card_build() {
   lv_obj_t *parent = p4_screen_ui_parent();
   const int w = lv_disp_get_hor_res(nullptr), h = lv_disp_get_ver_res(nullptr);
   const int d = w < h ? w : h;
   s_k = (float)d / 800.0f;
-
-  C.theme = theme;
+  skin::use(skin::look_now(), s_k);
+  T = skin::colours();
+  C.epoch = skin::epoch();
+  C.backdrop = -1;
   // Opaque backdrop over the whole panel, like the menu's: LVGL then skips the face underneath entirely.
   // Clickable with no handler, so touches stop here and never reach a menu that may be open below (the two keys
   // are the card's only buttons).
-  C.root = lv_obj_create(parent);
-  lv_obj_remove_style_all(C.root);
+  C.root = layer(parent);
   lv_obj_set_size(C.root, w, h);
   lv_obj_set_pos(C.root, 0, 0);
   lv_obj_set_style_bg_color(C.root, T.bg, 0);
   lv_obj_set_style_bg_opa(C.root, LV_OPA_COVER, 0);
-  lv_obj_clear_flag(C.root, LV_OBJ_FLAG_SCROLLABLE);
   lv_obj_add_flag(C.root, LV_OBJ_FLAG_CLICKABLE);
+  C.page = layer(C.root);
+  lv_obj_set_size(C.page, d, d);
+  lv_obj_set_pos(C.page, (w - d) / 2, (h - d) / 2);
 
-  C.ring = lv_obj_create(C.root);
-  lv_obj_remove_style_all(C.ring);
-  lv_obj_set_size(C.ring, d - S(28), d - S(28));
-  lv_obj_center(C.ring);
-  lv_obj_set_style_radius(C.ring, LV_RADIUS_CIRCLE, 0);
-  lv_obj_set_style_border_width(C.ring, 3, 0);
-  lv_obj_set_style_border_opa(C.ring, LV_OPA_COVER, 0);
-  lv_obj_clear_flag(C.ring, LV_OBJ_FLAG_CLICKABLE);
-  C.ring_tone = kToneNone;
-
-  C.icon = label(C.root, &elc_icons_56, T.accent, 0, S(-212));
-  C.title = label(C.root, T.body, T.dim, S(520), S(-142));
-  C.caller = label(C.root, T.label, T.text, S(600), S(-56));
-  C.code = label(C.root, code_font(theme), T.text, S(600), S(-22));
-  C.sub = label(C.root, T.sub, T.dim, S(540), S(28));
-  C.note = label(C.root, T.sub, T.dim, S(480), S(152));
-
-  C.muted = lv_obj_create(C.root);
-  lv_obj_remove_style_all(C.muted);
-  lv_obj_set_size(C.muted, S(170), S(52));
-  lv_obj_align(C.muted, LV_ALIGN_CENTER, 0, S(98));
-  lv_obj_set_style_radius(C.muted, S(26), 0);
-  lv_obj_set_style_border_color(C.muted, T.bad, 0);
-  lv_obj_set_style_border_width(C.muted, 2, 0);
-  lv_obj_set_style_border_opa(C.muted, LV_OPA_COVER, 0);
-  lv_obj_clear_flag(C.muted, LV_OBJ_FLAG_CLICKABLE);
-  lv_obj_t *ml = lv_label_create(C.muted);
-  lv_obj_remove_style_all(ml);
-  lv_obj_set_style_text_font(ml, T.body, 0);
-  lv_obj_set_style_text_color(ml, T.bad, 0);
-  lv_label_set_text(ml, "Muted");
-  lv_obj_center(ml);
-
-  for (int i = 0; i < 2; i++) {
-    Key &k = C.key[i];
-    const int pw = S(236), ph = S(72);
-    k.pill = lv_obj_create(C.root);
-    lv_obj_remove_style_all(k.pill);
-    lv_obj_set_size(k.pill, pw, ph);
-    lv_obj_align(k.pill, LV_ALIGN_CENTER, i == 0 ? -S(130) : S(130), S(226));
-    lv_obj_set_style_radius(k.pill, ph / 2, 0);
-    lv_obj_set_style_bg_color(k.pill, T.surface, 0);
-    lv_obj_set_style_bg_opa(k.pill, LV_OPA_COVER, 0);
-    lv_obj_set_style_border_width(k.pill, 2, 0);
-    lv_obj_set_style_border_opa(k.pill, LV_OPA_COVER, 0);
-    lv_obj_add_flag(k.pill, LV_OBJ_FLAG_CLICKABLE);  // the same as the console's key below it
-    lv_obj_clear_flag(k.pill, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_set_style_bg_color(k.pill, T.dim, LV_STATE_PRESSED);
-    lv_obj_add_event_cb(k.pill, key_clicked, LV_EVENT_CLICKED, (void *)(intptr_t)i);
-    k.lbl = lv_label_create(k.pill);
-    lv_obj_remove_style_all(k.lbl);
-    lv_obj_set_style_text_font(k.lbl, T.body, 0);
-    lv_obj_set_style_text_color(k.lbl, T.text, 0);
-    lv_label_set_text(k.lbl, "");
-    lv_obj_align(k.lbl, LV_ALIGN_CENTER, i == 0 ? S(12) : -S(12), 0);
-    k.chev = lv_line_create(k.pill);
-    lv_line_set_points(k.chev, i == 0 ? kChevLeft : kChevRight, 3);
-    lv_obj_set_style_line_width(k.chev, 4, 0);
-    lv_obj_set_style_line_rounded(k.chev, true, 0);
-    lv_obj_align(k.chev, i == 0 ? LV_ALIGN_LEFT_MID : LV_ALIGN_RIGHT_MID, i == 0 ? S(22) : -S(22), 0);
-    k.tone = kToneNone;
+  const uint8_t th = skin::theme();
+  C.back = lv_img_create(C.page);
+  if (th == skin::kHunter) C.sweep = skin::live(C.page, 0, 0, 800, 800, draw_sweep);
+  if (th == skin::kHellfire) {
+    C.hurt = layer(C.page);
+    lv_obj_set_style_bg_color(C.hurt, lv_color_hex(0xe00800), 0);
+    lv_obj_set_style_bg_opa(C.hurt, LV_OPA_TRANSP, 0);
+    lv_obj_add_flag(C.hurt, LV_OBJ_FLAG_HIDDEN);
   }
+  if (th == skin::k70s || th == skin::k80s) C.rim = skin::live(C.page, 0, 0, 800, 800, draw_rim);
+
+  C.title = skin::words(C.page, "", T.body, 400, 258, Align::Center, Role::Dim, 520);
+  if (th == skin::k80s || th == skin::kHunter) lv_obj_set_style_text_letter_space(C.title, 2, 0);
+  C.timer = own_figures() ? skin::live(C.page, 200, 222, 400, 72, draw_timer)
+                          : skin::words(C.page, "", T.title, 400, 258, Align::Center, Role::Accent, 400);
+  C.caller = skin::words(C.page, "", T.label, 400, 344, Align::Center, Role::Main, 600);
+  C.code = skin::words(C.page, "", code_font(), 400, 376, Align::Center, Role::Accent, 620);
+  C.sub = skin::words(C.page, "", T.sub, 400, 428, Align::Center, Role::Dim, 540);
+  Plate mp;
+  mp.w = 170;
+  mp.h = 52;
+  mp.tone = Tone::Bad;
+  C.muted = skin::button(C.page, 315, 466, mp);
+  char up[16];
+  skin::words(C.muted, skin::lettered(up, sizeof(up), "Muted"), T.sub, 85, 26, Align::Center, Role::Main);
+  C.note = skin::words(C.page, "", T.sub, 400, 544, Align::Center, Role::Dim, 480);
+  skin::scanlines(C.page);
 }
 
 // What the card shows; built each poll, applied to the labels only where it differs.
 struct View {
   bool pair;
-  const char *icon;
   char title[64];
   char caller[ELC_CAN_PHONE_TEXT_MAX + 1];
   char code[12];
@@ -380,7 +579,7 @@ struct View {
   bool muted;
   const char *note;
   const char *key[2];  // nullptr = that key does nothing now
-  int8_t tone[2];
+  Tone tone[2];
   int8_t ring;
 };
 
@@ -401,13 +600,11 @@ uint32_t call_seconds(uint32_t now) {
 
 void make_view(View &v, uint32_t now) {
   memset(&v, 0, sizeof(v));
-  v.tone[0] = v.tone[1] = kToneNeutral;
   v.ring = kToneAccent;
   const char *name = phone_can_phone_name();
   // Same priority as the console's soft keys (docs/protocols/can_bus.md, "Console"): a code to confirm first.
   if (s_st.flags & ELC_CAN_PHONE_CONFIRM) {
     v.pair = true;
-    v.icon = IC_BLUETOOTH;
     const char *pn = phone_can_pairing_name();
     if (pn[0]) {
       snprintf(v.title, sizeof(v.title), "Pair with %s?", pn);
@@ -423,23 +620,22 @@ void make_view(View &v, uint32_t now) {
     snprintf(v.sub, sizeof(v.sub), "Check that the phone shows the same code");
     v.key[0] = "Reject";
     v.key[1] = "Pair";
-    v.tone[0] = kToneBad;
-    v.tone[1] = kToneOk;
+    v.tone[0] = Tone::Bad;
+    v.tone[1] = Tone::Ok;
     return;
   }
-  v.icon = IC_PHONE;
   const char *caller = phone_can_caller();
   const bool have_caller = s_caller.valid() && s_caller.serial() == s_st.caller_serial;
   snprintf(v.caller, sizeof(v.caller), "%s", caller[0] ? caller : (have_caller ? "Unknown number" : ""));
   v.key[0] = "End";
-  v.tone[0] = kToneBad;
+  v.tone[0] = Tone::Bad;
   switch (s_st.call) {
     case ELC_CAN_CALL_INCOMING:
       snprintf(v.title, sizeof(v.title), "Incoming call");
       if (name[0]) snprintf(v.sub, sizeof(v.sub), "on %s", name);
       v.key[0] = "Decline";
       v.key[1] = "Answer";
-      v.tone[1] = kToneOk;
+      v.tone[1] = Tone::Ok;
       v.ring = kToneOk;
       break;
     case ELC_CAN_CALL_DIALING:
@@ -452,8 +648,8 @@ void make_view(View &v, uint32_t now) {
       snprintf(v.sub, sizeof(v.sub), "Answer puts the current call on hold");
       v.key[0] = "Ignore";
       v.key[1] = "Answer";
-      v.tone[0] = kToneNeutral;
-      v.tone[1] = kToneOk;
+      v.tone[0] = Tone::None;
+      v.tone[1] = Tone::Ok;
       v.ring = kToneOk;
       break;
     case ELC_CAN_CALL_HELD:
@@ -477,31 +673,77 @@ void make_view(View &v, uint32_t now) {
   }
 }
 
-void apply_key(Key &k, const char *text, int8_t tone) {
-  set_hidden(k.pill, text == nullptr);
-  if (!text) return;
-  set_text(k.lbl, text);
-  if (k.tone != tone) {
-    k.tone = tone;
-    const lv_color_t c = tone_color(tone);
-    lv_obj_set_style_border_color(k.pill, c, 0);
-    lv_obj_set_style_line_color(k.chev, tone == kToneNeutral ? T.dim : c, 0);
+/** One of the two soft keys. Its plate belongs to its tone, so a change of tone makes it anew. */
+void apply_key(int i, const char *text, Tone tone) {
+  Key &k = C.key[i];
+  if (k.btn && k.tone != tone) {
+    // not from inside its own click: that only sends the command, the card changes on a later poll
+    lv_obj_del(k.btn);
+    k.btn = nullptr;
   }
+  if (!k.btn) {
+    if (!text) return;
+    Plate p;
+    p.w = kKeyW;
+    p.h = kKeyH;
+    p.key = i == 0 ? -1 : 1;
+    p.tone = k.tone = tone;
+    k.btn = skin::button(C.page, (float)kKeyX[i], kKeyY, p, key_clicked, (void *)(intptr_t)i);
+    k.lbl = skin::words(k.btn, "", T.body, (float)kKeyW / 2 + (i == 0 ? 14 : -14),
+                        (float)kKeyH / 2 - (skin::theme() == skin::k70s ? 3 : 0), Align::Center, Role::Main);
+    if (skin::theme() == skin::kFallout) lv_obj_move_to_index(k.btn, 1);  // under the scanlines
+  }
+  set_hidden(k.btn, text == nullptr);
+  if (!text) return;
+  char b[24];
+  set_text(k.lbl, skin::lettered(b, sizeof(b), text));
 }
 
-void card_apply(const View &v) {
-  if (C.ring_tone != v.ring) {  // restyling the ring repaints the whole circle: only on a state change
-    C.ring_tone = v.ring;
-    lv_obj_set_style_border_color(C.ring, tone_color(v.ring), 0);
+void card_apply(const View &v, uint32_t now) {
+  const bool ringing = !v.pair && (s_st.call == ELC_CAN_CALL_INCOMING || s_st.call == ELC_CAN_CALL_WAITING);
+  const bool timer = !v.pair && s_st.call == ELC_CAN_CALL_ACTIVE;
+  const skin::Back kind = ringing ? skin::Back::Ring : (v.ring == kToneNeutral ? skin::Back::Quiet : skin::Back::Call);
+  const int16_t backdrop = (int16_t)((int)kind << 8 | (v.pair ? 1 : 0) << 4 | v.ring);
+  if (C.backdrop != backdrop) {
+    C.backdrop = backdrop;
+    const lv_img_dsc_t *img = skin::backdrop(kind, v.pair ? skin::Mark::Bluetooth : skin::Mark::Phone, tone_color(v.ring));
+    if (img) lv_img_set_src(C.back, img);
   }
-  set_text(C.icon, v.icon);
-  // The call time is the heading of an active call: in the accent colour, the state words are dimmer.
-  const bool timer = !v.pair && (s_st.call == ELC_CAN_CALL_ACTIVE);
-  const lv_color_t tc = timer ? T.accent : (v.pair ? T.text : T.dim);
-  if (lv_obj_get_style_text_color(C.title, 0).full != tc.full) lv_obj_set_style_text_color(C.title, tc, 0);
-  const lv_font_t *tf = timer ? T.title : T.body;
-  if (lv_obj_get_style_text_font(C.title, 0) != tf) lv_obj_set_style_text_font(C.title, tf, 0);
-  set_text(C.title, v.title);
+  if (ringing && !s_ringing) s_ring_ms = now;
+  s_ringing = ringing;
+  s_incoming = ringing && s_st.call == ELC_CAN_CALL_INCOMING;
+  set_hidden(C.sweep, !ringing);
+  set_hidden(C.rim, !timer);
+
+  // The call time is the heading of an active call, in the theme's own figures; other states are words.
+  set_hidden(C.title, timer);
+  set_hidden(C.timer, !timer);
+  if (timer) {
+    if (strcmp(s_time, v.title) != 0) {
+      snprintf(s_time, sizeof(s_time), "%s", v.title);
+      if (own_figures()) lv_obj_invalidate(C.timer);
+    }
+    if (!own_figures()) set_text(C.timer, v.title);
+    const uint32_t secs = call_seconds(now);
+    if (C.rim && secs != s_secs) {
+      const bool jump = secs != s_secs + 1 || secs % 60 == 0;
+      const uint32_t was = s_secs;
+      s_secs = secs;
+      if (jump) {
+        lv_obj_invalidate(C.rim);
+      } else {
+        skin::touch(C.rim, gauge::box_union(rim_box(was), rim_box(secs)));
+      }
+    }
+  } else {
+    char b[72];
+    // a caller's phone name stays as written; the card's own words go in the theme's lettering
+    if (v.pair) snprintf(b, sizeof(b), "%s", v.title);
+    else skin::lettered(b, sizeof(b), v.title);
+    if (skin::theme() == skin::kFallout && ringing) strncat(b, "_", sizeof(b) - strlen(b) - 1);
+    set_text(C.title, b);
+    skin::set_role(C.title, v.pair ? Role::Main : Role::Dim);
+  }
   set_hidden(C.caller, v.pair);
   set_hidden(C.code, !v.pair);
   if (v.pair) {
@@ -510,13 +752,32 @@ void card_apply(const View &v) {
     set_text(C.caller, v.caller);
   }
   // The pairing hint sits under the big code; call hints sit under the caller.
-  const lv_coord_t sub_y = v.pair ? S(92) : S(28);
-  if (lv_obj_get_y_aligned(C.sub) != sub_y) lv_obj_align(C.sub, LV_ALIGN_CENTER, 0, sub_y);
+  const lv_coord_t sub_y = (lv_coord_t)(S(v.pair ? 488 : 428) - lv_font_get_line_height(T.sub) / 2);
+  if (lv_obj_get_style_y(C.sub, 0) != sub_y) lv_obj_set_y(C.sub, sub_y);
   set_text(C.sub, v.sub);
   set_hidden(C.muted, !v.muted);
   set_hidden(C.note, v.note == nullptr);
   if (v.note) set_text(C.note, v.note);
-  for (int i = 0; i < 2; i++) apply_key(C.key[i], v.key[i], v.tone[i]);
+  for (int i = 0; i < 2; i++) apply_key(i, v.key[i], v.tone[i]);
+  card_motion(now);
+}
+
+/** With nothing showing, get the two biggest pictures of the look ready, so a call or the menu appears at once. */
+void prepare_look(uint32_t now) {
+  static uint8_t s_look = 0xFF;
+  static uint32_t s_since = 0;
+  static bool s_done = false;
+  const uint8_t look = skin::look_now();
+  if (look != s_look) {
+    s_look = look;
+    s_since = now;
+    s_done = false;
+  }
+  if (s_done || now - s_since < 1500u || ui_menu_is_open()) return;
+  s_since = now - 1000u;  // the next one half a second later
+  const int w = lv_disp_get_hor_res(nullptr), h = lv_disp_get_ver_res(nullptr);
+  skin::use(look, (float)(w < h ? w : h) / 800.0f);
+  s_done = !skin::prepare();
 }
 
 }  // namespace
@@ -545,21 +806,28 @@ void phone_can_poll(bool show_here, uint32_t now_ms) {
   const bool pair_on_page = ui_menu_is_open() && ui_menu_page() == UiMenuPage::Phone;
   const bool want = show_here && heard(now_ms) &&
                     (s_st.call != ELC_CAN_CALL_IDLE || ((s_st.flags & ELC_CAN_PHONE_CONFIRM) && !pair_on_page));
-  const int theme = (int)(uint8_t)gauges_theme() | (gauges_red() ? 0x80 : 0);
-  if (C.root && C.theme != theme) {
-    card_destroy();  // rebuilt below in the new theme's colours and fonts if still needed
+  if (C.root && (skin::epoch() != C.epoch || skin::look_now() != skin::look())) {
+    card_destroy();  // rebuilt below in the new theme's look if still needed
+    melt_end();
   }
   if (!want) {
     if (C.root && s_showing) {
+      const bool unanswered = s_incoming && show_here && heard(now_ms) && s_st.call == ELC_CAN_CALL_IDLE;
+      if (unanswered && skin::theme() == skin::kHellfire) melt_begin(now_ms);
       lv_obj_add_flag(C.root, LV_OBJ_FLAG_HIDDEN);
       s_showing = false;
     }
+    s_ringing = s_incoming = false;
+    if (!show_here) melt_end();
+    melt_poll(now_ms);
+    if (!M.obj) prepare_look(now_ms);
     return;
   }
-  if (!C.root) card_build(theme);
+  melt_end();
+  if (!C.root) card_build();
   View v;
   make_view(v, now_ms);
-  card_apply(v);
+  card_apply(v, now_ms);
   if (!s_showing) {
     lv_obj_clear_flag(C.root, LV_OBJ_FLAG_HIDDEN);
     s_showing = true;

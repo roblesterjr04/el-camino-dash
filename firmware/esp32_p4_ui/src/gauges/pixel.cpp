@@ -290,6 +290,35 @@ void PixelCanvas::number(float cx, int y, const char *s, int k, const PixelRamp 
   }
 }
 
+// ---------------------------------------------------------------- metalwork
+
+void steel(PixelCanvas &c, uint32_t seed) {
+  static const uint32_t kFleck[4] = {0x4b443a, 0x443d34, 0x524a3f, 0x3b352d};
+  uint32_t r = seed * 2654435761u + 1;
+  for (int y = 0; y < kCells; y++) {
+    for (int x = 0; x < kCells; x++) {
+      r = r * 1664525u + 1013904223u;
+      const uint32_t v = r >> 16;
+      const float dx = (float)x - 79.5f, dy = (float)y - 79.5f;
+      const bool rim = dx * dx + dy * dy > 77.5f * 77.5f;
+      c.set(x, y, px565(rim ? 0x231f1a : ((v & 0xFF) < 56 ? kFleck[(v >> 8) & 3] : kFleck[0])));
+    }
+  }
+}
+
+void recess(PixelCanvas &c, int x, int y, int w, int h, uint32_t fill) {
+  c.rect(x - 1, y - 1, w + 2, h + 2, 0x1d1915);
+  c.rect(x - 1, y + h, w + 2, 1, 0x7a7060);
+  c.rect(x + w, y - 1, 1, h + 2, 0x7a7060);
+  c.rect(x, y, w, h, fill);
+}
+
+void rivet(PixelCanvas &c, int x, int y) {
+  c.rect(x - 1, y - 1, 3, 3, 0x2a251f);
+  c.rect(x - 1, y - 1, 2, 2, 0x8d8270);
+  c.rect(x - 1, y - 1, 1, 1, 0xb8ac94);
+}
+
 // ---------------------------------------------------------------- PixelLayer
 
 PixelLayer::~PixelLayer() {

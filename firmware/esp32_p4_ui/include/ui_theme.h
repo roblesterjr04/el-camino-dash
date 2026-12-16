@@ -13,8 +13,12 @@ struct UiTheme {
   const lv_font_t *label, *title, *body, *sub;  // large, heading, body, caption
 };
 
-/** red: Hunter rigged for red (gauges_red()). */
-UiTheme ui_theme(uint8_t theme, bool red = false);
+/** red: Hunter rigged for red (gauges_red()). night: 60s or 70s with the dash lights on (gauges_night()). */
+UiTheme ui_theme(uint8_t theme, bool red = false, bool night = false);
+
+/** A theme and the light it is seen in, in one byte: what an overlay is drawn for. */
+constexpr uint8_t kLookRed = 0x80, kLookNight = 0x40;
+inline UiTheme ui_look(uint8_t look) { return ui_theme(look & 0x3F, (look & kLookRed) != 0, (look & kLookNight) != 0); }
 
 /** The name people see: "60s" (Classic in the code), "Fallout", "Modern", "Hellfire", "80s", "Hunter", "70s"; unknown numbers are
  *  60s, as on the cluster bus. */

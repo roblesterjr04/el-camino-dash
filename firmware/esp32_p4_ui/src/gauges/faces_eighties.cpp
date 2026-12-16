@@ -38,18 +38,11 @@ lv_obj_t *lbl(lv_obj_t *root, const Geo &g, const lv_font_t *f, Rgb col, float x
 
 // ---------------------------------------------------------------- seven-segment numerals
 
-/** Lit segments, bit 0 = a (top) clockwise to f, bit 6 = g (middle). */
-uint8_t segments(char ch) {
-  static const uint8_t kDigits[10] = {0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F};
-  if (ch >= '0' && ch <= '9') return kDigits[ch - '0'];
-  return ch == '-' ? 0x40 : 0;
-}
-
 /** A row of right-aligned numerals. All sizes in pixels; the ghosts are painted on the dial by ghosts(). */
 class Digits : public Shape {
  public:
   static constexpr int kMax = 8;
-  static constexpr float kSlant = 0.12f;
+  static constexpr float kSlant = kSegSlant;
   float x = 0, y = 0, w = 10, h = 20, t = 3, gap = 4;  // first cell's left edge, cell size, stroke, space between cells
   int n = 1;
   Rgb color = kOn;
@@ -91,7 +84,7 @@ class Digits : public Shape {
     for (int i = 0; i < n; i++) {
       const Box b = cell_box(i);
       if (b.x1 < (float)s.clip_x0 || b.y1 < (float)s.clip_y0 || b.x0 > (float)s.clip_x1 || b.y0 > (float)s.clip_y1) continue;
-      paint(s, i, segments(cell_[i]), color);
+      paint(s, i, seven_seg_bits(cell_[i]), color);
       if (i == point_) {
         const float q = t, px = x + (float)(i + 1) * (w + gap) - gap * 0.5f - q * 0.5f + q * 0.5f * kSlant;
         round_rect(s, px, y + h - q, q, q, 0.0f, color);
@@ -106,23 +99,7 @@ class Digits : public Shape {
   }
   template <class S>
   void paint(S &s, int i, uint8_t bits, Rgb c) const {
-    const float x0 = x + (float)i * (w + gap), g = t * 0.12f, half = (h - t) * 0.5f;
-    for (int k = 0; k < 7; k++) {
-      if (!(bits >> k & 1)) continue;
-      const bool flat = k == 0 || k == 3 || k == 6;
-      // Middle of the segment in the upright cell, and half its length to the pointed ends.
-      const float mx = flat ? x0 + w * 0.5f : ((k == 1 || k == 2) ? x0 + w - t * 0.5f : x0 + t * 0.5f);
-      const float my = y + t * 0.5f + (k == 0 ? 0 : k == 6 ? half : k == 3 ? 2 * half : (k == 1 || k == 5) ? half * 0.5f : half * 1.5f);
-      const float hl = (flat ? w * 0.5f : half * 0.5f) - g, hw = t * 0.5f;
-      const float bx = flat ? hl : hw, by = flat ? hw : hl;
-      const float lean0 = (y + h - (my + by)) * kSlant, lean1 = (y + h - (my - by)) * kSlant;
-      fill(s, Box{mx - bx + lean0 - 1, my - by - 1, mx + bx + lean1 + 1, my + by + 1}, [&](float px, float py, Rgb &o) {
-        const float dx = fabsf(px - (y + h - py) * kSlant - mx), dy = fabsf(py - my);
-        const float along = flat ? dx : dy, across = flat ? dy : dx;
-        o = c;
-        return cover(fmaxf(across - hw, (along + across - hl) * 0.7071f));
-      });
-    }
+    seven_seg(s, x + (float)i * (w + gap), y, w, h, t, bits, c);
   }
   char cell_[kMax] = {' ', ' ', ' ', ' ', ' ', ' ', ' ', ' '};
   int point_ = -1;

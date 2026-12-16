@@ -105,6 +105,8 @@ GaugeTheme gauges_theme();
 GaugeFace gauges_face();
 /** The face showing is Hunter rigged for red: the menu and the call card follow. */
 bool gauges_red();
+/** The face showing is lit by the bulbs under its rim (60s, 70s with the dash lights on): the same. */
+bool gauges_night();
 
 /** Milliseconds the last dial paint took (shown by the `perf` console commands). */
 uint32_t gauges_last_paint_ms();

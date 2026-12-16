@@ -103,4 +103,6 @@ build/render OUT.ppm THEME FACE VARIANT [W H] [NODATA] [STEPS]
 panel's centred 600 × 600 face.
 `STEPS` is the number of update steps after the first frame (`preview.py` passes `2`). The `PHONE` and `MENU`
 environment variables take the same values as the `phone` and `menu` fields above, except that `MENU` separates the
-keys with `,` instead of `;`.
+keys with `,` instead of `;`. `CALL_MS=2350` plays that much of the call (the ringing sweep and flash), `HANGUP_MS=700`
+then ends it unanswered and plays on (the melt), `ACC=1` puts four accessories on the bus, and `ART=cover.ppm` (200 × 200,
+P6) is the album cover.

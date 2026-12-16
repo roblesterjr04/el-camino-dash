@@ -27,21 +27,6 @@ constexpr PixelRamp kToxic = {0xd6ff8a, 0x7fce33, 0x57a322, 0x2c5c10};
 
 // ---------------------------------------------------------------- fixed parts
 
-/** Speckled steel plate with a dark rim. */
-void steel(PixelCanvas &c, uint32_t seed) {
-  static const uint32_t kFleck[4] = {0x4b443a, 0x443d34, 0x524a3f, 0x3b352d};
-  uint32_t r = seed * 2654435761u + 1;
-  for (int y = 0; y < kCells; y++) {
-    for (int x = 0; x < kCells; x++) {
-      r = r * 1664525u + 1013904223u;
-      const uint32_t v = r >> 16;
-      const float dx = (float)x - kMid, dy = (float)y - kMid;
-      const bool rim = dx * dx + dy * dy > 77.5f * 77.5f;
-      c.set(x, y, px565(rim ? kRim : ((v & 0xFF) < 56 ? kFleck[(v >> 8) & 3] : kFleck[0])));
-    }
-  }
-}
-
 /** The round pit inside the ring of blocks, with its bevelled edge. */
 void pit(PixelCanvas &c) {
   for (int y = 0; y < kCells; y++) {
@@ -51,20 +36,6 @@ void pit(PixelCanvas &c) {
       else if (r < 62.3f) c.set(x, y, px565(dy < dx ? kLow : kEdge));
     }
   }
-}
-
-/** Sunken panel: w×h inside, a shadowed lip above and left, a lit one below and right. */
-void recess(PixelCanvas &c, int x, int y, int w, int h, uint32_t fill = kPit) {
-  c.rect(x - 1, y - 1, w + 2, h + 2, kLow);
-  c.rect(x - 1, y + h, w + 2, 1, kEdge);
-  c.rect(x + w, y - 1, 1, h + 2, kEdge);
-  c.rect(x, y, w, h, fill);
-}
-
-void rivet(PixelCanvas &c, int x, int y) {
-  c.rect(x - 1, y - 1, 3, 3, 0x2a251f);
-  c.rect(x - 1, y - 1, 2, 2, 0x8d8270);
-  c.rect(x - 1, y - 1, 1, 1, 0xb8ac94);
 }
 
 /**
@@ -416,6 +387,59 @@ class HellfireClock : public HellfireFace {
 
 // ---------------------------------------------------------------- media
 
+/**
+ * Album covers take the colours a shooter of 1993 had: 256-colour VGA, one palette for the whole game, so nothing
+ * exists outside these ramps. Mostly reds, browns, greys and greens; cyan and violet have to settle for a neighbour.
+ */
+class VgaPalette {
+ public:
+  VgaPalette() {
+    struct Ramp {
+      uint8_t n;
+      uint32_t from, to;
+    };
+    static constexpr Ramp kRamps[] = {
+        {32, 0xf4f4f4, 0x000000},                           // greys
+        {16, 0xffbcb4, 0xff1e1e}, {28, 0xf41a1a, 0x2c0000},  // reds
+        {24, 0xffe8d8, 0xb87848}, {24, 0xb07040, 0x1c0c04},  // skin and tan, down to brown
+        {20, 0xc0a488, 0x2c2014},                            // brown stone
+        {16, 0xa09878, 0x24200f},                            // olive drab
+        {20, 0x78ff70, 0x0c1c08},                            // slime green
+        {14, 0xffd8a8, 0xff7a18}, {16, 0xf07010, 0x5a1c00},  // orange
+        {14, 0xffffc8, 0xffe030}, {10, 0xe8b820, 0x6a4808},  // yellow and gold
+        {12, 0xdcdcff, 0x3838ff}, {8, 0x2c2ce8, 0x00003c},   // blue
+        {2, 0xff00ff, 0x780078},                             // a lone magenta pair
+    };
+    for (const Ramp &k : kRamps) {
+      for (int i = 0; i < k.n; i++) {
+        const int d = k.n - 1;
+        for (int c = 0; c < 3; c++) {
+          const int a = (int)((k.from >> (16 - 8 * c)) & 255), b = (int)((k.to >> (16 - 8 * c)) & 255);
+          rgb_[n_][c] = (uint8_t)(a + (b - a) * i / d);
+        }
+        n_++;
+      }
+    }
+  }
+  /** Nearest palette colour, 0..255 a channel, as RGB565. */
+  uint16_t nearest(int r, int g, int b) const {
+    int best = 1 << 30, at = 0;
+    for (int i = 0; i < n_; i++) {  // weighted as the eye sees differences: green most, blue least
+      const int dr = r - rgb_[i][0], dg = g - rgb_[i][1], db = b - rgb_[i][2];
+      const int d = 3 * dr * dr + 4 * dg * dg + 2 * db * db;
+      if (d < best) {
+        best = d;
+        at = i;
+      }
+    }
+    return px565((uint32_t)rgb_[at][0] << 16 | (uint32_t)rgb_[at][1] << 8 | rgb_[at][2]);
+  }
+
+ private:
+  uint8_t rgb_[256][3];
+  int n_ = 0;
+};
+
 class HellfireMedia : public HellfireFace {
  public:
   bool uses_sensors() const override { return false; }
@@ -551,8 +575,9 @@ class HellfireMedia : public HellfireFace {
     }
   }
 
-  /** The album cover averaged down to one colour per cell. */
+  /** The album cover averaged down to one palette colour per cell. */
   void shrink(const GaugeData &d) {
+    static const VgaPalette palette;
     const int side = d.art_w < d.art_h ? d.art_w : d.art_h, ox = (d.art_w - side) / 2, oy = (d.art_h - side) / 2;
     for (int y = 0; y < kArt; y++) {
       const int y0 = oy + y * side / kArt, y1 = LV_MAX(y0 + 1, oy + (y + 1) * side / kArt);
@@ -567,7 +592,7 @@ class HellfireMedia : public HellfireFace {
             b += p & 31;
           }
         }
-        cover_[y * kArt + x] = n ? (uint16_t)(((r / n) << 11) | ((g / n) << 5) | (b / n)) : 0;
+        cover_[y * kArt + x] = n ? palette.nearest((int)(r * 255 / (31 * n)), (int)(g * 255 / (63 * n)), (int)(b * 255 / (31 * n))) : 0;
       }
     }
     have_art_ = true;

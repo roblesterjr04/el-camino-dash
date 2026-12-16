@@ -54,6 +54,12 @@ class PixelCanvas {
   void number(float cx, int y, const char *s, int k, const PixelRamp &r);
 };
 
+/** Speckled steel plate with a dark rim. */
+void steel(PixelCanvas &c, uint32_t seed);
+/** Sunken panel: w×h inside, a shadowed lip above and left, a lit one below and right. */
+void recess(PixelCanvas &c, int x, int y, int w, int h, uint32_t fill = 0x120e0b);
+void rivet(PixelCanvas &c, int x, int y);
+
 /** The live picture over the dial image: paints the cells that differ from the base. */
 class PixelLayer : public Shape {
  public:

@@ -15,6 +15,8 @@
 #include <phone_can.h>
 #include <ui_theme.h>
 
+#include "gauges/skin.h"
+
 #if defined(ARDUINO)
 #include <Arduino.h>
 #else
@@ -43,6 +45,9 @@ namespace {
 // a 1024x600 panel) with S(), like the phone card. Fonts keep their size; positions, sizes and radii scale.
 constexpr int kW = 800;
 constexpr int kH = 800;
+constexpr int kTitleY = 124, kTitleHighY = 112;  // page titles; the pages with lists start higher
+constexpr int kBackY = 684;     // the round button at the foot of a page
+constexpr int kStepX = 150;     // - and + sit this far in from the sides
 constexpr int kItemGap = 130;   // wheel spacing
 constexpr float kCurveR = 490;  // wheel curvature (units)
 
@@ -61,13 +66,14 @@ void update_scale() {
 
 const UiMenuHost *H = nullptr;
 
-using Theme = UiTheme;
-Theme theme_for(uint8_t t) { return ui_theme(t); }
+using gauge::Align;
+using gauge::Rgb;
+using skin::LivePen;
+using skin::Plate;
+using skin::Role;
+using skin::Tone;
 
 uint8_t host_theme() { return H && H->theme ? H->theme() : 0; }
-/** What the menu is drawn for: the theme, +0x80 while Hunter is rigged for red. */
-uint8_t host_look() { return (uint8_t)(host_theme() | (host_theme() == 5 && gauges_red() ? 0x80 : 0)); }
-Theme look_for(uint8_t look) { return ui_theme(look & 0x7F, (look & 0x80) != 0); }
 
 enum class Act : uint8_t { View, Page };
 struct Item {
@@ -92,23 +98,26 @@ const Item kItems[] = {
 constexpr int kNumItems = sizeof(kItems) / sizeof(kItems[0]);
 
 struct WheelItem {
-  lv_obj_t *box, *ring, *icon, *label, *sub;
-  int8_t big;   // -1 unknown, 0 neighbour style, 1 centred style
-  int8_t tone;  // -1 unknown, else cached colour state (setting a style repaints the object)
+  lv_obj_t *box, *knob, *label, *sub;
+  int8_t big;      // -1 unknown, 0 neighbour style, 1 centred style
+  int8_t showing;  // -1 unknown: the caption's colour
   bool hidden;
   lv_coord_t x, y;
 };
 
-Theme T;
-uint8_t s_theme_built = 0xFF;
+UiTheme T;
+uint8_t s_look_built = 0xFF;
+uint32_t s_epoch = 0;  // the look the menu is drawn in (skin::epoch())
 lv_obj_t *s_root = nullptr;  // full-screen menu backdrop
 lv_obj_t *s_page = nullptr;  // current page content
+lv_obj_t *s_scan = nullptr;  // Fallout: scanlines over everything
 UiMenuPage s_page_id = UiMenuPage::Home;
 lv_timer_t *s_timer = nullptr;
 
 // wheel
 WheelItem s_wheel[kNumItems];
 lv_obj_t *s_dots[kNumItems];
+lv_obj_t *s_rim = nullptr;  // 70s: the pointer at the rim; 80s: the lit blocks there
 float s_pos = 0.0f;  // animated position (item index)
 int s_target = 0;
 bool s_dragging = false;
@@ -118,15 +127,17 @@ bool s_dots_valid = false;
 int s_dots_for = -1;
 
 // pages
-lv_obj_t *s_bright_arc = nullptr, *s_bright_val = nullptr, *s_follow_sw = nullptr;
+lv_obj_t *s_bright_dial = nullptr, *s_bright_val = nullptr, *s_follow_sw = nullptr;
 uint8_t s_level = 100;
 bool s_follow = true;
 lv_obj_t *s_svc_val[kUiServiceRows];
 lv_obj_t *s_svc_dot[kUiServiceRows];
+int8_t s_svc_level[kUiServiceRows];
 lv_obj_t *s_demo_btn_lbl = nullptr;
 lv_obj_t *s_red_lbl = nullptr;  // Theme page, Hunter only
 uint8_t s_red_shown = 0;
-lv_obj_t *s_tz_name = nullptr, *s_tz_clock = nullptr, *s_tz_cap = nullptr;
+lv_obj_t *s_tz_name = nullptr, *s_tz_clock = nullptr, *s_tz_dial = nullptr, *s_tz_wait = nullptr, *s_tz_cap = nullptr;
+int s_tz_min = -1;  // minutes after midnight on the zone clock, -1 without a time
 lv_obj_t *s_screen_btn[2][3];  // [menu / media][left, center, right]
 int s_screens_sig = -1;
 
@@ -155,62 +166,51 @@ lv_obj_t *box(lv_obj_t *parent, int x, int y, int w, int h) {
   return box_px(parent, S(x), S(y), pw < 1 ? 1 : pw, ph < 1 ? 1 : ph);
 }
 
-lv_obj_t *label(lv_obj_t *parent, const char *text, const lv_font_t *font, lv_color_t color) {
-  lv_obj_t *l = lv_label_create(parent);
-  lv_obj_remove_style_all(l);
-  lv_obj_set_style_text_font(l, font, 0);
-  lv_obj_set_style_text_color(l, color, 0);
-  lv_label_set_text(l, text);
-  return l;
-}
-
-void fill(lv_obj_t *o, lv_color_t c, lv_opa_t opa = LV_OPA_COVER) {
+void fill(lv_obj_t *o, lv_color_t c) {
   lv_obj_set_style_bg_color(o, c, 0);
-  lv_obj_set_style_bg_opa(o, opa, 0);
+  lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
 }
 
-void outline(lv_obj_t *o, lv_color_t c, int w) {
-  lv_obj_set_style_border_color(o, c, 0);
-  lv_obj_set_style_border_width(o, w, 0);
-  lv_obj_set_style_border_opa(o, LV_OPA_COVER, 0);
+/** As this theme letters its buttons and titles. The result is good until the next call. */
+const char *caps(const char *text) {
+  static char buf[64];
+  return skin::lettered(buf, sizeof(buf), text);
 }
 
-/** Round icon button; pressed state darkens and shrinks slightly. */
-lv_obj_t *round_btn(lv_obj_t *parent, const char *icon, int cx, int cy, int d, lv_event_cb_t cb, void *ud = nullptr) {
-  lv_obj_t *b = box(parent, cx - d / 2, cy - d / 2, d, d);
-  lv_obj_set_style_radius(b, LV_RADIUS_CIRCLE, 0);
-  fill(b, T.surface);
-  outline(b, T.line, 2);
-  lv_obj_set_style_bg_color(b, T.line, LV_STATE_PRESSED);
-  lv_obj_set_style_transform_zoom(b, 236, LV_STATE_PRESSED);
-  lv_obj_add_flag(b, LV_OBJ_FLAG_CLICKABLE);
-  lv_obj_set_ext_click_area(b, S(12));
-  lv_obj_t *l = label(b, icon, &elc_icons_34, T.text);
-  lv_obj_center(l);
-  lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, ud);
+lv_obj_t *page_title(lv_obj_t *parent, const char *text, int y = kTitleY) {
+  return skin::words(parent, caps(text), T.title, kW / 2, (float)y, Align::Center, Role::Main);
+}
+
+/** A caption in the middle of the page. */
+lv_obj_t *caption(lv_obj_t *parent, const char *text, int y) {
+  return skin::words(parent, text, T.sub, kW / 2, (float)y, Align::Center, Role::Dim);
+}
+
+/** A button with centred text (its first child). */
+lv_obj_t *text_button(lv_obj_t *parent, int x, int y, int w, int h, const char *text, lv_event_cb_t cb, void *ud = nullptr,
+                      Tone tone = Tone::None) {
+  Plate p;
+  p.w = (int16_t)w;
+  p.h = (int16_t)h;
+  p.tone = tone;
+  lv_obj_t *b = skin::button(parent, (float)x, (float)y, p, cb, ud);
+  skin::words(b, caps(text), T.sub, (float)w / 2, (float)h / 2, Align::Center, Role::Main);
   return b;
 }
 
-/** Pill-shaped row button with text. */
-lv_obj_t *pill(lv_obj_t *parent, int x, int y, int w, int h, const char *text, lv_event_cb_t cb, void *ud = nullptr) {
-  lv_obj_t *b = box(parent, x, y, w, h);
-  lv_obj_set_style_radius(b, S(h) / 2, 0);
-  fill(b, T.surface);
-  outline(b, T.line, 2);
-  lv_obj_set_style_bg_color(b, T.line, LV_STATE_PRESSED);
-  lv_obj_add_flag(b, LV_OBJ_FLAG_CLICKABLE);
-  lv_obj_t *l = label(b, text, T.sub, T.text);
-  lv_obj_center(l);
-  if (cb) {
-    lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, ud);
-  }
-  return b;
+/** The card at the top of a list page: two lines. */
+void status_card(lv_obj_t *page, int y, lv_obj_t **l1, lv_obj_t **l2) {
+  Plate p;
+  p.w = 456;
+  p.h = 86;
+  p.row = true;
+  lv_obj_t *card = skin::button(page, 172, (float)y, p);
+  *l1 = skin::words(card, "", T.body, 24, 28, Align::Left, Role::Main, 408);
+  *l2 = skin::words(card, "", T.sub, 24, 62, Align::Left, Role::Dim, 408);
 }
 
-lv_obj_t *page_title(lv_obj_t *parent, const char *text) {
-  lv_obj_t *l = label(parent, text, T.title, T.text);
-  lv_obj_align(l, LV_ALIGN_TOP_MID, 0, S(104));
-  return l;
+void set_text(lv_obj_t *l, const char *text) {
+  if (l && strcmp(lv_label_get_text(l), text) != 0) lv_label_set_text(l, text);
 }
 
 void fade_in(lv_obj_t *o, uint32_t ms) {
@@ -227,7 +227,7 @@ void fade_in(lv_obj_t *o, uint32_t ms) {
 
 void back_home(lv_event_t *) { ui_menu_back(); }
 
-void add_back(lv_obj_t *page) { round_btn(page, IC_BACK, kW / 2, 716, 76, back_home); }
+void add_back(lv_obj_t *page) { skin::round_button(page, IC_BACK, kW / 2, kBackY, 64, back_home); }
 
 // ---------------------------------------------------------------- home wheel
 uint8_t media_screen() { return H->media_screen ? H->media_screen() : kUiScreenCenter; }
@@ -316,6 +316,48 @@ void activate(int i) {
   }
 }
 
+constexpr float kDotSpan = 48.0f;  // degrees of the rim the position marks take
+float mark_angle(float i) { return 90.0f - kDotSpan * 0.5f + kDotSpan * i / (float)(kNumItems - 1); }
+
+/** The 70s and 80s have no dots: an orange pointer at the rim, or its blocks lit. */
+void draw_rim(LivePen &p) {
+  const float at = mark_angle(s_pos);
+  if (skin::theme() == skin::k70s) {
+    p.needle(400, 400, at, 386, 15, skin::rgb(T.accent), 0, 356);
+    return;
+  }
+  for (int i = 11; i < 19; i++) {
+    const float a = (float)i * 6 + 3;
+    p.tick(400, 400, a, 360, 388, 26, fabsf(a - at) <= 3 ? skin::rgb(T.accent) : gauge::hex(0x1c4a45));
+  }
+}
+
+/** Centred item: the lettering of its name is the theme's own way of saying "this one". */
+void style_label(WheelItem &w, bool big) {
+  const uint8_t t = skin::theme();
+  const bool plate = big && (t == skin::kHunter || t == skin::kFallout);
+  // a long name on the 720-pixel panels would reach the marks at the rim: there it takes the next smaller letters
+  const lv_font_t *f = big ? T.label : T.body;
+  if (plate && gauge::text_width(f, lv_label_get_text(w.label)) > (float)S(380)) f = T.title;
+  lv_obj_set_style_text_font(w.label, f, 0);
+  lv_obj_set_style_text_color(w.label, big ? (t == skin::kFallout ? lv_color_hex(0x021206) : T.text) : T.dim, 0);
+  lv_obj_set_style_bg_opa(w.label, plate ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
+  lv_obj_set_style_pad_hor(w.label, plate ? S(12) : 0, 0);
+  if (t == skin::kHunter) {  // an engraved label plate
+    auto c = [](uint32_t v) {
+      const Rgb r = skin::art(v);
+      return lv_color_make((uint8_t)r.r, (uint8_t)r.g, (uint8_t)r.b);
+    };
+    lv_obj_set_style_bg_color(w.label, c(0x10120f), 0);
+    lv_obj_set_style_border_color(w.label, c(0x5f7569), 0);
+    lv_obj_set_style_border_width(w.label, big ? S(4) : 0, 0);
+    lv_obj_set_style_radius(w.label, S(4), 0);
+  } else if (t == skin::kFallout) {
+    lv_obj_set_style_bg_color(w.label, T.text, 0);
+  }
+  lv_obj_set_pos(w.label, S(big ? (plate ? 114 : 126) : 108), S(big ? 40 : 60));
+}
+
 void layout_wheel() {
   for (int i = 0; i < kNumItems; i++) {
     WheelItem &w = s_wheel[i];
@@ -341,46 +383,36 @@ void layout_wheel() {
       lv_obj_set_pos(w.box, S(nx), S(ny));
     }
     // No transforms or group opacity here: those force per-item layer renders in software and made
-    // dragging choppy. The centred item uses the big font and ring; neighbours are smaller and dimmer.
+    // dragging choppy. The centred item has the big button and lettering; neighbours are smaller and dimmer.
     const bool big = ao < 0.5f;
-    const bool sel = (i == s_target);
     if (w.big != big) {
       w.big = big;
-      lv_obj_set_style_text_font(w.label, big ? T.label : T.body, 0);
-      lv_obj_set_size(w.ring, S(big ? 100 : 72), S(big ? 100 : 72));
-      lv_obj_set_pos(w.ring, S(big ? 0 : 14), S(big ? 10 : 24));
-      lv_obj_set_style_text_font(w.icon, big ? &elc_icons_56 : &elc_icons_34, 0);
-      lv_obj_align(w.label, LV_ALIGN_LEFT_MID, S(big ? 124 : 104), S(big ? -16 : 0));
+      const lv_img_dsc_t *img = skin::knob(big ? 100 : 72, kItems[i].icon, big ? skin::Ink::Accent : skin::Ink::Dim, big, !big);
+      const int d = S((big ? 100 : 72) + 2 * skin::kPad);
+      if (img) lv_obj_set_style_bg_img_src(w.knob, img, 0);
+      lv_obj_set_size(w.knob, d, d);
+      lv_obj_set_pos(w.knob, S(50) - d / 2, S(60) - d / 2);
+      style_label(w, big);
       if (big) lv_obj_clear_flag(w.sub, LV_OBJ_FLAG_HIDDEN);
       else lv_obj_add_flag(w.sub, LV_OBJ_FLAG_HIDDEN);
     }
     const bool showing = item_showing(kItems[i]);
-    const int8_t tone = (int8_t)((sel ? 1 : 0) | (ao < 1.5f ? 2 : 0) | (showing ? 4 : 0));
-    if (tone == w.tone) {
-      continue;
+    if (showing != w.showing) {
+      w.showing = showing;
+      skin::set_role(w.sub, showing ? Role::Accent : Role::Dim);
     }
-    w.tone = tone;
-    const lv_color_t fade = ao < 1.5f ? T.dim : T.faint;
-    lv_obj_set_style_border_color(w.ring, sel ? T.accent : T.line, 0);
-    lv_obj_set_style_border_width(w.ring, sel ? 3 : 2, 0);
-    lv_obj_set_style_bg_opa(w.ring, sel ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
-    lv_obj_set_style_text_color(w.icon, sel ? T.accent : fade, 0);
-    lv_obj_set_style_text_color(w.label, sel ? T.text : fade, 0);
-    lv_obj_set_style_text_color(w.sub, sel && showing ? T.accent : T.faint, 0);
   }
+  if (s_rim) lv_obj_invalidate(s_rim);
   if (s_dots_valid && s_dots_for == s_target) {
     return;
   }
+  for (int i = 0; i < kNumItems; i++) {
+    const bool on = i == s_target;
+    if (!s_dots[i] || (s_dots_valid && !on && i != s_dots_for)) continue;
+    lv_obj_set_style_bg_img_src(s_dots[i], skin::dot(on), 0);
+  }
   s_dots_valid = true;
   s_dots_for = s_target;
-  for (int i = 0; i < kNumItems; i++) {
-    const bool on = (i == s_target);
-    const int d = S(on ? 14 : 8);
-    const float a = (-24.0f + 48.0f * (float)i / (float)(kNumItems - 1)) * (float)M_PI / 180.0f;
-    lv_obj_set_size(s_dots[i], d, d);
-    lv_obj_set_pos(s_dots[i], (lv_coord_t)(S(kW / 2 + cosf(a) * 360) - d / 2), (lv_coord_t)(S(kH / 2 + sinf(a) * 360) - d / 2));
-    fill(s_dots[i], on ? T.accent : T.line);
-  }
 }
 
 void wheel_event(lv_event_t *e) {
@@ -430,102 +462,167 @@ void build_home(lv_obj_t *page) {
   lv_obj_add_flag(catcher, LV_OBJ_FLAG_CLICKABLE);
   lv_obj_add_event_cb(catcher, wheel_event, LV_EVENT_ALL, nullptr);
 
-  lv_obj_t *t = label(page, "MENU", T.sub, T.faint);
+  lv_obj_t *t = skin::words(page, "MENU", T.sub, kW / 2, 92, Align::Center, Role::Dim);
   lv_obj_set_style_text_letter_space(t, S(4), 0);
-  lv_obj_align(t, LV_ALIGN_TOP_MID, 0, S(74));
 
+  const uint8_t th = skin::theme();
+  if (th == skin::k70s || th == skin::k80s) {
+    s_rim = skin::live(page, 712, 228, 78, 344, draw_rim);
+  } else {
+    const float r = th == skin::kModern ? 360 : (th == skin::kHellfire ? 326 : 338);
+    for (int i = 0; i < kNumItems; i++) {
+      const float a = mark_angle((float)i);
+      s_dots[i] = skin::picture(page, nullptr, gauge::polar_x(400, r, a), gauge::polar_y(400, r, a), skin::kMarkSize, skin::kMarkSize);
+    }
+  }
+  if (th == skin::kHellfire) skin::picture(page, skin::flame(), 147, 400, skin::kFlameW, skin::kFlameH);
+  if (th == skin::k70s) {
+    lv_obj_t *u = box(page, 296, 410, 180, 5);
+    fill(u, T.accent);
+  }
   for (int i = 0; i < kNumItems; i++) {
     WheelItem &w = s_wheel[i];
-    w.box = box(page, 0, 0, 470, 120);
-    w.big = -1;
-    w.tone = -1;
+    w.box = box(page, 0, 0, 500, 120);
+    w.big = w.showing = -1;
     w.hidden = false;
     w.x = w.y = -32000;
-    w.ring = box(w.box, 0, 10, 100, 100);
-    lv_obj_set_style_radius(w.ring, LV_RADIUS_CIRCLE, 0);
-    fill(w.ring, T.surface, LV_OPA_TRANSP);
-    outline(w.ring, T.line, 2);
-    w.icon = label(w.ring, kItems[i].icon, &elc_icons_56, T.dim);
-    lv_obj_center(w.icon);
-    w.label = label(w.box, kItems[i].label, T.label, T.dim);
-    lv_obj_align(w.label, LV_ALIGN_LEFT_MID, S(124), S(-16));
-    w.sub = label(w.box, item_sub(i), T.sub, T.faint);
-    lv_label_set_long_mode(w.sub, LV_LABEL_LONG_DOT);
-    lv_obj_set_width(w.sub, S(340));
-    lv_obj_align(w.sub, LV_ALIGN_LEFT_MID, S(126), S(30));
+    w.knob = box(w.box, 0, 0, 112, 112);
+    lv_obj_add_flag(w.box, LV_OBJ_FLAG_OVERFLOW_VISIBLE);  // the big button is a little wider than its place
+    w.label = skin::words(w.box, caps(kItems[i].label), T.label, 126, 40, Align::Left, Role::Main);
+    lv_obj_set_style_translate_y(w.label, LV_PCT(-50), 0);
+    w.sub = skin::words(w.box, item_sub(i), T.sub, 126, 98, Align::Left, Role::Dim, 372);
   }
-  for (int i = 0; i < kNumItems; i++) {
-    s_dots[i] = box(page, 0, 0, 8, 8);
-    lv_obj_set_style_radius(s_dots[i], LV_RADIUS_CIRCLE, 0);
-  }
-  round_btn(page, IC_CLOSE, kW / 2, 716, 72, [](lv_event_t *) { ui_menu_close(); });
+  skin::round_button(page, IC_CLOSE, kW / 2, kBackY, 64, [](lv_event_t *) { ui_menu_close(); });
   s_dots_valid = false;
   layout_wheel();
 }
 
 // ---------------------------------------------------------------- Brightness
+// A gauge in the theme's own style: drag round it (Fallout: along its bar), - and +, or the knob.
+constexpr float kBrX = 400, kBrY = 372;
+float bright_angle(float t) { return -135.0f + 270.0f * t; }
+
+void draw_bright(LivePen &p) {
+  const float v = (float)s_level / 100.0f, at = bright_angle(v);
+  const Rgb accent = skin::rgb(T.accent);
+  switch (skin::theme()) {
+    case skin::k60s:
+      p.needle(kBrX, kBrY, at, 128, 12, accent, 24);
+      p.disc(kBrX, kBrY, 20, gauge::hex(skin::night() ? 0x4b6b58 : 0xaab0b6));
+      p.disc(kBrX, kBrY, 14, gauge::hex(skin::night() ? 0x0f1a13 : 0x1d1a15));
+      break;
+    case skin::k70s:
+      p.needle(kBrX, kBrY, at, 146, 15, accent);
+      p.disc(kBrX, kBrY, 34, gauge::hex(0x242626));
+      break;
+    case skin::k80s:
+      for (int i = 0; i < 27; i++) {
+        if ((float)i / 27 < v) p.tick(kBrX, kBrY, bright_angle(((float)i + 0.5f) / 27), 134, 168, 22, accent);
+      }
+      break;
+    case skin::kModern:
+      p.arc(kBrX, kBrY, 155, 22, -135, at, accent);
+      p.disc(gauge::polar_x(kBrX, 155, at), gauge::polar_y(kBrY, 155, at), 17, Rgb{255, 255, 255});
+      break;
+    case skin::kFallout:
+      for (int i = 0; i < (s_level + 5) / 10; i++) p.rect(232 + 34.2f * (float)i, 362, 28, 56, skin::rgb(T.text));
+      break;
+    case skin::kHellfire:
+      for (int y = -35; y < 35; y++) {
+        for (int x = -36; x < 36; x++) {
+          const float dx = (float)x + 0.5f, dy = (float)y + 0.5f, r = gauge::vlen(dx, dy);
+          if (r < 27 || r >= 33) continue;
+          const float an = gauge::angle_of(dx, dy, 0, 0), u = (an + 135) / 13.5f, in = u - floorf(u);
+          if (in <= 0.12f || in >= 0.88f || u < 0 || u >= 20 * v) continue;
+          const float t = floorf(u) / 20;
+          const Rgb c = gauge::hex(t < 0.2f ? 0xb3170f : (t < 0.4f ? 0xd9330f : (t < 0.62f ? 0xf06a12 : 0xf9a51c)));
+          p.rect(kBrX + 5 * (float)x, kBrY + 5 * (float)y, 5, 5,
+                 r > 31.6f ? gauge::mix(c, Rgb{255, 255, 255}, 0.28f) : (r < 28.2f ? gauge::mix(c, Rgb{0, 0, 0}, 0.3f) : c));
+        }
+      }
+      break;
+    default: p.needle(kBrX, kBrY, at, 136, 26, skin::art(0xd3a24a), 0, 88);
+  }
+}
+
+void bright_show() {
+  if (s_bright_val) {
+    char b[8];
+    snprintf(b, sizeof(b), "%u%%", (unsigned)s_level);
+    set_text(s_bright_val, b);
+  }
+  if (s_bright_dial) lv_obj_invalidate(s_bright_dial);
+}
+
 void bright_apply(bool save) {
   if (H->set_brightness) H->set_brightness(s_level, s_follow, save);
-  if (s_bright_val) {
-    lv_label_set_text_fmt(s_bright_val, "%u%%", (unsigned)s_level);
-  }
-  if (s_bright_arc) {
-    lv_arc_set_value(s_bright_arc, s_level);
+  bright_show();
+}
+
+void bright_drag(lv_event_t *e) {
+  const lv_event_code_t code = lv_event_get_code(e);
+  if (code != LV_EVENT_PRESSING && code != LV_EVENT_RELEASED && code != LV_EVENT_PRESS_LOST) return;
+  static bool moved = false;
+  lv_indev_t *in = lv_indev_get_act();
+  if (code == LV_EVENT_PRESSING && in) {
+    lv_point_t pt;
+    lv_indev_get_point(in, &pt);
+    const float x = (float)(pt.x - s_ox) / s_k - kBrX, y = (float)(pt.y - s_oy) / s_k - kBrY;
+    float v;
+    if (skin::theme() == skin::kFallout) {
+      v = (x + 171) / 342;
+    } else {
+      const float a = gauge::angle_of(x, y, 0, 0);
+      if (fabsf(a) > 160 || gauge::vlen(x, y) < 40) return;  // the gap at the foot, or too near the middle to tell
+      v = (a + 135) / 270;
+    }
+    const int pct = (int)lroundf(v * 100);
+    const uint8_t level = (uint8_t)(pct < 10 ? 10 : (pct > 100 ? 100 : pct));
+    if (level == s_level) return;
+    s_level = level;
+    moved = true;
+    bright_apply(false);
+  } else if (moved) {
+    moved = false;
+    bright_apply(true);
   }
 }
 
 void build_brightness(lv_obj_t *page) {
   page_title(page, "Brightness");
-  s_bright_arc = lv_arc_create(page);
-  lv_obj_set_size(s_bright_arc, S(360), S(360));
-  lv_obj_align(s_bright_arc, LV_ALIGN_CENTER, 0, S(10));
-  lv_arc_set_rotation(s_bright_arc, 135);
-  lv_arc_set_bg_angles(s_bright_arc, 0, 270);
-  lv_arc_set_range(s_bright_arc, 10, 100);
-  lv_arc_set_value(s_bright_arc, s_level);
-  lv_obj_set_style_arc_width(s_bright_arc, S(26), LV_PART_MAIN);
-  lv_obj_set_style_arc_color(s_bright_arc, T.line, LV_PART_MAIN);
-  lv_obj_set_style_arc_width(s_bright_arc, S(26), LV_PART_INDICATOR);
-  lv_obj_set_style_arc_color(s_bright_arc, T.accent, LV_PART_INDICATOR);
-  lv_obj_set_style_bg_color(s_bright_arc, T.text, LV_PART_KNOB);
-  lv_obj_set_style_pad_all(s_bright_arc, S(4), LV_PART_KNOB);
-  lv_obj_add_event_cb(s_bright_arc, [](lv_event_t *e) {
-    const lv_event_code_t code = lv_event_get_code(e);
-    if (code != LV_EVENT_VALUE_CHANGED && code != LV_EVENT_RELEASED) return;
-    s_level = (uint8_t)lv_arc_get_value(lv_event_get_target(e));
-    bright_apply(code == LV_EVENT_RELEASED);
-  }, LV_EVENT_ALL, nullptr);
-  s_bright_val = label(page, "", T.label, T.text);
-  lv_obj_align(s_bright_val, LV_ALIGN_CENTER, 0, 0);
-  lv_obj_t *cap = label(page, "all three displays", T.sub, T.faint);
-  lv_obj_align(cap, LV_ALIGN_CENTER, 0, S(52));
-  round_btn(page, IC_MINUS, 132, 410, 76, [](lv_event_t *) {
+  const uint8_t th = skin::theme();
+  skin::picture(page, skin::bright_dial(), kBrX, kBrY, skin::kDialSize, skin::kDialSize);
+  s_bright_dial = skin::live(page, kBrX - 180, kBrY - 180, 360, 360, draw_bright);
+  lv_obj_add_flag(s_bright_dial, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_add_event_cb(s_bright_dial, bright_drag, LV_EVENT_ALL, nullptr);
+  const bool ring = th == skin::kModern || th == skin::k80s || th == skin::kHellfire;  // nothing in its middle
+  const float vy = th == skin::kFallout ? 310 : (ring || th == skin::kHunter ? kBrY : kBrY + 74);
+  s_bright_val = skin::words(page, "", th == skin::kHunter ? T.title : T.label, kBrX, vy, Align::Center,
+                             th == skin::kFallout ? Role::Accent : Role::Main);
+  if (ring) caption(page, "all three displays", (int)kBrY + 46);
+  else if (th == skin::kFallout) caption(page, "all three displays", 470);
+  skin::round_button(page, IC_MINUS, kStepX, kBrY + 20, 72, [](lv_event_t *) {
     s_level = (uint8_t)((s_level > 20) ? s_level - 10 : 10);
     bright_apply(true);
   });
-  round_btn(page, IC_PLUS, kW - 132, 410, 76, [](lv_event_t *) {
+  skin::round_button(page, IC_PLUS, kW - kStepX, kBrY + 20, 72, [](lv_event_t *) {
     s_level = (uint8_t)((s_level < 90) ? s_level + 10 : 100);
     bright_apply(true);
   });
-  lv_obj_t *row = pill(page, 230, 612, 340, 58, "", [](lv_event_t *) {
+  Plate p;
+  p.w = 372;
+  p.h = 60;
+  p.row = true;
+  lv_obj_t *row = skin::button(page, (float)(kW - p.w) / 2, 566, p, [](lv_event_t *) {
     s_follow = !s_follow;
-    if (s_follow) lv_obj_add_state(s_follow_sw, LV_STATE_CHECKED);
-    else lv_obj_clear_state(s_follow_sw, LV_STATE_CHECKED);
+    lv_obj_set_style_bg_img_src(s_follow_sw, skin::toggle(s_follow), 0);
     bright_apply(true);
   });
-  lv_obj_t *rl = lv_obj_get_child(row, 0);
-  lv_label_set_text(rl, "Dim with headlights");
-  lv_obj_align(rl, LV_ALIGN_LEFT_MID, S(24), 0);
-  s_follow_sw = lv_switch_create(row);
-  lv_obj_set_size(s_follow_sw, S(64), S(34));
-  lv_obj_align(s_follow_sw, LV_ALIGN_RIGHT_MID, S(-14), 0);
-  lv_obj_clear_flag(s_follow_sw, LV_OBJ_FLAG_CLICKABLE);
-  lv_obj_set_style_bg_color(s_follow_sw, T.line, LV_PART_MAIN);
-  lv_obj_set_style_bg_color(s_follow_sw, T.accent, (lv_style_selector_t)LV_PART_INDICATOR | LV_STATE_CHECKED);
-  lv_obj_set_style_bg_color(s_follow_sw, T.text, LV_PART_KNOB);
-  if (s_follow) lv_obj_add_state(s_follow_sw, LV_STATE_CHECKED);
+  skin::words(row, caps("Dim with headlights"), T.sub, 22, 30, Align::Left, Role::Main);
+  s_follow_sw = skin::picture(row, skin::toggle(s_follow), (float)p.w - (th == skin::kHunter ? 40 : 46) + skin::kPad,
+                              30 + skin::kPad, skin::kToggleW, skin::kToggleH);
   add_back(page);
-  if (s_bright_val) lv_label_set_text_fmt(s_bright_val, "%u%%", (unsigned)s_level);
+  bright_show();
 }
 
 // ---------------------------------------------------------------- Theme
@@ -542,7 +639,9 @@ void red_text() {
   static const char *const kModes[3] = {"Auto", "On", "Off"};
   if (s_red_lbl && H->red_mode) {
     s_red_shown = H->red_mode();
-    lv_label_set_text_fmt(s_red_lbl, "Rig for red: %s", kModes[s_red_shown % 3]);
+    char b[32];
+    snprintf(b, sizeof(b), "Rig for red: %s", kModes[s_red_shown % 3]);
+    lv_label_set_text(s_red_lbl, caps(b));
   }
 }
 void red_tap(lv_event_t *) {
@@ -550,42 +649,28 @@ void red_tap(lv_event_t *) {
 }
 
 void build_theme(lv_obj_t *page) {
-  page_title(page, "Theme");
+  page_title(page, "Theme", kTitleHighY);
   const uint8_t opts[] = {0, 6, 4, 2, 1, 3, 5};  // the order of the 10 s hold and the console
   const int n = sizeof(opts) / sizeof(opts[0]);
   for (int i = 0; i < n; i++) {
     // four above three, so both rows fit the circle
-    const int cx = i < 4 ? kW / 2 + (int)((i - 1.5f) * 156) : kW / 2 + (i - 5) * 156, y = i < 4 ? 180 : 376;
-    const Theme pt = opts[i] == 5 ? look_for(host_look() == 0x85 ? 0x85 : 5) : theme_for(opts[i]);
+    const float cx = i < 4 ? 400 + ((float)i - 1.5f) * 142 : 400 + ((float)i - 5) * 142, cy = i < 4 ? 230 : 414;
     const bool on = host_theme() == opts[i];
-    lv_obj_t *ring = box(page, cx - 66, y, 132, 132);
-    lv_obj_set_style_radius(ring, LV_RADIUS_CIRCLE, 0);
-    outline(ring, on ? T.accent : T.line, on ? 5 : 2);
-    lv_obj_add_flag(ring, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_style_transform_zoom(ring, 240, LV_STATE_PRESSED);
-    lv_obj_add_event_cb(ring, theme_pick, LV_EVENT_CLICKED, (void *)(intptr_t)opts[i]);
-    lv_obj_t *face = box(ring, on ? 4 : 7, on ? 4 : 7, 114, 114);
-    lv_obj_set_style_radius(face, LV_RADIUS_CIRCLE, 0);
-    fill(face, pt.bg);
-    outline(face, pt.line, 2);
-    lv_obj_clear_flag(face, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_t *big = label(face, "Aa", pt.label, pt.text);
-    lv_obj_align(big, LV_ALIGN_CENTER, 0, S(-12));
-    lv_obj_t *bar = box(face, 29, 82, 56, 6);
-    lv_obj_set_style_radius(bar, S(4), 0);
-    fill(bar, pt.accent);
-    lv_obj_t *nm = label(page, ui_theme_name(opts[i]), T.body, on ? T.text : T.dim);
-    lv_obj_align(nm, LV_ALIGN_TOP_MID, S(cx - kW / 2), S(y + 138));
+    lv_obj_t *dial = skin::picture(page, skin::mini(opts[i], on), cx, cy, skin::kMiniSize, skin::kMiniSize);
+    lv_obj_add_flag(dial, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_style_bg_img_recolor(dial, T.text, LV_STATE_PRESSED);
+    lv_obj_set_style_bg_img_recolor_opa(dial, LV_OPA_30, LV_STATE_PRESSED);
+    lv_obj_add_event_cb(dial, theme_pick, LV_EVENT_CLICKED, (void *)(intptr_t)opts[i]);
+    skin::words(page, caps(ui_theme_name(opts[i])), T.sub, cx, cy + 88, Align::Center, on ? Role::Main : Role::Dim);
   }
-  const bool red = host_theme() == 5 && H->red_mode && H->set_red_mode;
-  if (red) {
-    lv_obj_t *b = pill(page, kW / 2 - 165, 568, 330, 62, "", red_tap);
-    s_red_lbl = lv_obj_get_child(b, 0);
+  if (host_theme() == 5 && H->red_mode && H->set_red_mode) {
+    s_red_lbl = lv_obj_get_child(text_button(page, 235, 540, 330, 60, "", red_tap), 0);
     red_text();
+    caption(page, "Auto: red with the headlights on", 625);
+  } else {
+    caption(page, "Applies to all three displays.", 560);
+    caption(page, "Or hold the center screen 10 s.", 590);
   }
-  lv_obj_t *cap = label(page, red ? "Auto: red with the headlights on" : "Applies to all three displays.\nOr hold the center screen 10 s.", T.sub, T.faint);
-  lv_obj_set_style_text_align(cap, LV_TEXT_ALIGN_CENTER, 0);
-  lv_obj_align(cap, LV_ALIGN_TOP_MID, 0, S(red ? 640 : 590));
   add_back(page);
 }
 
@@ -600,10 +685,7 @@ void screens_restyle() {
     for (int s = 0; s < 3; s++) {
       lv_obj_t *b = s_screen_btn[r][s];
       if (!b) continue;
-      const bool on = cur[r] == s;
-      fill(b, on ? T.accent : T.surface);
-      outline(b, on ? T.accent : T.line, 2);
-      lv_obj_set_style_text_color(lv_obj_get_child(b, 0), on ? T.ink : T.text, 0);
+      skin::restyle(b, false, cur[r] == s);
     }
   }
   s_screens_sig = screens_sig();
@@ -622,36 +704,93 @@ void build_screens(lv_obj_t *page) {
   static const char *const kNames[3] = {"Left", "Center", "Right"};
   for (int r = 0; r < 2; r++) {
     const int y = 196 + r * 150;
-    lv_obj_t *t = label(page, kRows[r], T.sub, T.faint);
+    lv_obj_t *t = caption(page, kRows[r], y);
     lv_obj_set_style_text_letter_space(t, S(4), 0);
-    lv_obj_align(t, LV_ALIGN_TOP_MID, 0, S(y));
     for (int s = 0; s < 3; s++) {
-      s_screen_btn[r][s] = pill(page, 158 + s * 166, y + 40, 150, 62, kNames[s], screen_pick, (void *)(intptr_t)((r << 4) | s));
+      s_screen_btn[r][s] = text_button(page, 158 + s * 166, y + 26, 152, 62, kNames[s], screen_pick, (void *)(intptr_t)((r << 4) | s));
     }
   }
-  lv_obj_t *cap = label(page,
-                        "The menu moves to the chosen screen; the\n"
-                        "knob drives it there. Media is an extra view\n"
-                        "on its screen: hold 3 s to switch to it.",
-                        T.sub, T.faint);
-  lv_obj_set_style_text_align(cap, LV_TEXT_ALIGN_CENTER, 0);
-  lv_obj_align(cap, LV_ALIGN_TOP_MID, 0, S(510));
+  static const char *const kAbout[3] = {"The menu moves to the chosen screen; the", "knob drives it there. Media is an extra view",
+                                        "on its screen: hold 3 s to switch to it."};
+  for (int i = 0; i < 3; i++) caption(page, kAbout[i], 510 + i * 30);
   add_back(page);
   screens_restyle();
 }
 
 // ---------------------------------------------------------------- Time zone
+/** "4:16" and whether it is the afternoon. */
+bool tz_figures(char *out, size_t n) {
+  const int h = s_tz_min / 60;
+  snprintf(out, n, "%d:%02d", h % 12 ? h % 12 : 12, s_tz_min % 60);
+  return h >= 12;
+}
+
+constexpr float kTzY = 290;
+/** The zone's time on the theme's own clock. */
+void draw_tz(LivePen &p) {
+  if (s_tz_min < 0) return;
+  char t[8];
+  const char *half = tz_figures(t, sizeof(t)) ? "PM" : "AM";
+  const Rgb text = skin::rgb(T.text), dim = skin::rgb(T.dim), accent = skin::rgb(T.accent);
+  const float hour = (float)(s_tz_min % 720) * 0.5f, minute = (float)(s_tz_min % 60) * 6;
+  switch (skin::theme()) {
+    case skin::k60s:
+      p.needle(400, kTzY, hour, 58, 12, text, 12);
+      p.needle(400, kTzY, minute, 88, 8, text, 14);
+      p.disc(400, kTzY, 9, accent);
+      break;
+    case skin::k70s:
+      p.needle(400, kTzY, hour, 58, 17, text);
+      p.needle(400, kTzY, minute, 90, 13, accent);
+      p.disc(400, kTzY, 15, gauge::hex(0x242626));
+      break;
+    case skin::kModern:
+      p.text(&elc_sa_136d, t, 362, kTzY, Align::Center, text);
+      p.text(T.title, half, 362 + (float)gauge::text_width(&elc_sa_136d, t) * 0.5f / p.k + 14, kTzY + 28, Align::Left, text);
+      break;
+    case skin::kFallout:
+      p.outline(220, kTzY - 64, 360, 128, gauge::hex(0x2fae5c), 3);
+      p.text(&elc_vt_120d, t, 364, kTzY, Align::Center, text);
+      p.text(T.title, half, 494, kTzY + 8, Align::Left, text);
+      break;
+    case skin::kHellfire:
+      p.rect(225, 230, 350, 160, gauge::hex(0x1d1915));
+      p.rect(225, 385, 350, 5, gauge::hex(0x7a7060));
+      p.rect(570, 230, 5, 160, gauge::hex(0x7a7060));
+      p.rect(230, 235, 340, 150, gauge::hex(0x0c0908));
+      skin::figures(p, 400, 310, t, true);
+      p.text(T.body, half, 400, 414, Align::Center, dim);
+      break;
+    default: {
+      const float w = skin::figures_half(t, true);
+      skin::figures(p, 372, kTzY, t, true);
+      p.text(T.title, half, 372 + w + 14, kTzY + 28, Align::Left, skin::theme() == skin::k80s ? text : dim);
+    }
+  }
+}
+
 void tz_refresh() {
-  char b[32];
+  char b[48];
   tz_text(b, sizeof(b));
-  if (s_tz_name && strcmp(lv_label_get_text(s_tz_name), b) != 0) lv_label_set_text(s_tz_name, b);
-  tz_clock(b, sizeof(b));
-  if (s_tz_clock && strcmp(lv_label_get_text(s_tz_clock), b) != 0) lv_label_set_text(s_tz_clock, b);
+  set_text(s_tz_name, caps(b));
+  const ElcCanTime t = H->time ? H->time() : ElcCanTime();
+  const int m = (t.flags & ELC_CAN_TIME_VALID) ? (int)(((int64_t)t.utc / 60 + t.offset_min) % 1440) : -1;
+  if (s_tz_clock && m != s_tz_min) {
+    const bool gone = m < 0;
+    lv_obj_t *const parts[2] = {s_tz_clock, s_tz_dial};
+    for (lv_obj_t *o : parts) {
+      if (!o) continue;
+      if (gone) lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
+      else lv_obj_clear_flag(o, LV_OBJ_FLAG_HIDDEN);
+    }
+    set_text(s_tz_wait, gone ? "Waiting for GPS time" : "");
+    s_tz_min = m;
+    lv_obj_invalidate(s_tz_clock);
+  }
   // only the listed zones are known to carry their rules; Arizona, Hawaii and UTC have none
-  const uint8_t z = H->time ? H->time().zone : 0;
+  const uint8_t z = t.zone;
   const bool dst = z >= 1 && z <= ELC_TIME_ZONE_COUNT && strchr(ELC_TIME_ZONES[z - 1].posix, ',');
-  const char *cap = dst ? "Daylight saving changes by itself." : (z ? "No daylight saving here." : "Pick your zone with - and +.");
-  if (s_tz_cap && strcmp(lv_label_get_text(s_tz_cap), cap) != 0) lv_label_set_text(s_tz_cap, cap);
+  set_text(s_tz_cap, dst ? "Daylight saving changes by itself." : (z ? "No daylight saving here." : "Pick your zone with - and +."));
 }
 
 /** The next / previous zone, round the list. From a zone that is not in it: the first one. */
@@ -665,14 +804,15 @@ void tz_step(int steps) {
 
 void build_time_zone(lv_obj_t *page) {
   page_title(page, "Time zone");
-  s_tz_name = label(page, "", T.label, T.accent);
-  lv_obj_align(s_tz_name, LV_ALIGN_CENTER, 0, S(-30));
-  s_tz_clock = label(page, "", T.body, T.text);
-  lv_obj_align(s_tz_clock, LV_ALIGN_CENTER, 0, S(40));
-  round_btn(page, IC_MINUS, 132, 400, 76, [](lv_event_t *) { tz_step(-1); });
-  round_btn(page, IC_PLUS, kW - 132, 400, 76, [](lv_event_t *) { tz_step(1); });
-  s_tz_cap = label(page, "", T.sub, T.faint);
-  lv_obj_align(s_tz_cap, LV_ALIGN_TOP_MID, 0, S(560));
+  s_tz_min = -2;  // neither a time nor the lack of one: the first refresh sets it
+  const uint8_t th = skin::theme();
+  if (th == skin::k60s || th == skin::k70s) s_tz_dial = skin::picture(page, skin::clock_dial(), 400, kTzY, skin::kClockSize, skin::kClockSize);
+  s_tz_clock = skin::live(page, 140, 160, 520, 275, draw_tz);
+  s_tz_wait = skin::words(page, "", T.body, 400, kTzY, Align::Center, Role::Dim);
+  s_tz_name = skin::words(page, "", T.label, 400, 472, Align::Center, Role::Accent, 420);
+  skin::round_button(page, IC_MINUS, kStepX, 472, 72, [](lv_event_t *) { tz_step(-1); });
+  skin::round_button(page, IC_PLUS, kW - kStepX, 472, 72, [](lv_event_t *) { tz_step(1); });
+  s_tz_cap = caption(page, "", 556);
   add_back(page);
   tz_refresh();
 }
@@ -707,40 +847,41 @@ void svc_refresh() {
     int level = 1;
     if (H->service_row) H->service_row(i, v, sizeof(v), &level);
     if (level == 0) svc_version(i, v, sizeof(v));
-    if (strcmp(lv_label_get_text(s_svc_val[i]), v) != 0) lv_label_set_text(s_svc_val[i], v);
-    lv_obj_set_style_text_color(s_svc_val[i], level == 2 ? T.bad : (level == 0 ? T.text : T.dim), 0);
-    fill(s_svc_dot[i], level == 0 ? T.ok : (level == 1 ? T.faint : T.bad));
+    set_text(s_svc_val[i], v);
+    if (level == s_svc_level[i]) continue;
+    s_svc_level[i] = (int8_t)level;
+    const bool quiet = skin::theme() == skin::kFallout || skin::red();  // one colour: what is fine steps back
+    lv_obj_set_style_text_color(s_svc_val[i], level ? skin::level_ink(level) : (quiet ? T.dim : T.text), 0);
+    lv_obj_set_style_bg_img_src(s_svc_dot[i], skin::lamp(level), 0);
   }
   if (s_demo_btn_lbl) {
-    lv_label_set_text(s_demo_btn_lbl, H->demo && H->demo() ? "Demo: on" : "Demo: off");
+    set_text(s_demo_btn_lbl, caps(H->demo && H->demo() ? "Demo: on" : "Demo: off"));
   }
 }
 
 void build_service(lv_obj_t *page) {
-  page_title(page, "Service");
+  page_title(page, "Service", kTitleHighY);
+  const uint8_t th = skin::theme();
   for (int i = 0; i < kUiServiceRows; i++) {
-    const int y = 176 + i * 50;
-    s_svc_dot[i] = box(page, 162, y + 19, 12, 12);
-    lv_obj_set_style_radius(s_svc_dot[i], LV_RADIUS_CIRCLE, 0);
-    lv_obj_t *n = label(page, kSvcNames[i], T.sub, T.text);
-    lv_obj_set_pos(n, S(188), S(y + 10));
-    s_svc_val[i] = label(page, "", T.sub, T.dim);
-    lv_label_set_long_mode(s_svc_val[i], LV_LABEL_LONG_DOT);
-    lv_obj_set_size(s_svc_val[i], S(230), lv_font_get_line_height(T.sub));  // one line, ellipsis
-    lv_obj_set_style_text_align(s_svc_val[i], LV_TEXT_ALIGN_RIGHT, 0);
-    lv_obj_set_pos(s_svc_val[i], S(410), S(y + 10));
-    lv_obj_t *rule = box(page, 156, y + 48, 488, 1);
-    fill(rule, T.line);
+    const float y = (float)(172 + i * 47);
+    s_svc_level[i] = -1;
+    s_svc_dot[i] = skin::picture(page, nullptr, 172, y, skin::kLampSize, skin::kLampSize);
+    skin::words(page, kSvcNames[i], T.sub, 194, y, Align::Left, Role::Main);
+    s_svc_val[i] = skin::words(page, "", T.sub, 632, y, Align::Right, Role::Main, 270);
+    if (i + 1 < kUiServiceRows) {
+      lv_obj_t *rule = box(page, 160, (int)y + 22, 480, th == skin::kHellfire ? 5 : (th == skin::kModern ? 1 : 2));
+      fill(rule, th == skin::kHellfire ? lv_color_hex(0x241f19) : T.line);
+    }
   }
-  pill(page, 150, 598, 160, 56, "Sensor log", [](lv_event_t *) {
+  text_button(page, 154, 545, 160, 56, "Sensor log", [](lv_event_t *) {
     ui_menu_close();
     if (H->open_center_page) H->open_center_page(2);
   });
-  pill(page, 320, 598, 160, 56, "GPS data", [](lv_event_t *) {
+  text_button(page, 320, 545, 160, 56, "GPS data", [](lv_event_t *) {
     ui_menu_close();
     if (H->open_center_page) H->open_center_page(3);
   });
-  lv_obj_t *demo = pill(page, 490, 598, 160, 56, "Demo", [](lv_event_t *) {
+  lv_obj_t *demo = text_button(page, 486, 545, 160, 56, "Demo", [](lv_event_t *) {
     if (H->set_demo && H->demo) H->set_demo(!H->demo());
     svc_refresh();
   });
@@ -761,8 +902,11 @@ enum PhAct : uint8_t {
 enum class PhView : uint8_t { Gone, Confirm, List, Detail, Forget };
 
 constexpr int kPhMaxItems = 16;
-constexpr int kPhW = 460;  // body width (x 170..630)
-constexpr int kPhRowH = 60, kPhGap = 10;
+constexpr int kPhW = 456;               // width of the rows (x 172..628)
+constexpr int kPhRowH = 56, kPhGap = 8;
+constexpr int kAcRowH = 58, kAcGap = 10;
+// The scrolling body is kPad larger than its rows all round: room for the plates' shadows and outlines.
+constexpr int kPhBodyY = 250, kPhBodyH = 394, kAcBodyY = 270, kAcBodyH = 374;
 const char *const kPhBtName = "ElCamino-Media";  // the bridge's Bluetooth name (BT_DEVICE_NAME in the bridge sketch)
 
 struct PhItem {
@@ -857,6 +1001,8 @@ void ph_status(char *l1, size_t n1, char *l2, size_t n2) {
                                                         : "Audio only";
     if (sig[0] || bat[0]) {
       snprintf(l2, n2, "%s%s%s \xC2\xB7 %s", sig, sig[0] && bat[0] ? " \xC2\xB7 " : "", bat, what);
+      // too long for the card in the pixel lettering of a 720 panel: the state alone is already plain from the buttons below
+      if (T.sub && gauge::text_width(T.sub, l2) > (float)S(408)) snprintf(l2, n2, "%s%s%s", sig, sig[0] && bat[0] ? " \xC2\xB7 " : "", bat);
     } else {
       snprintf(l2, n2, "%s", what);
     }
@@ -937,8 +1083,7 @@ uint32_t ph_signature() {
 
 void ph_style_focus(int i, bool on) {
   if (i < 0 || i >= s_ph_n || !s_ph_items[i].obj) return;
-  lv_obj_set_style_border_color(s_ph_items[i].obj, on ? T.accent : T.line, 0);
-  lv_obj_set_style_border_width(s_ph_items[i].obj, on ? 3 : 2, 0);
+  skin::restyle(s_ph_items[i].obj, on, false);
 }
 
 void ph_set_focus(int i, bool scroll) {
@@ -1018,64 +1163,78 @@ lv_obj_t *ph_add(lv_obj_t *o, uint8_t act, uint8_t arg, const char *text) {
   return o;
 }
 
-/** A centred pill choice. */
-lv_obj_t *ph_button(int x, int y, int w, const char *text, lv_color_t color, uint8_t act, uint8_t arg = 0) {
-  lv_obj_t *b = pill(s_ph_body, x, y, w, 62, text, nullptr);
-  lv_obj_set_style_text_color(lv_obj_get_child(b, 0), color, 0);
-  return ph_add(b, act, arg, text);
+/** The body of a list page; x, y on it are then the rows' own. */
+lv_obj_t *list_body(lv_obj_t *page, int y, int h) {
+  lv_obj_t *o = box(page, 172 - skin::kPad, y - skin::kPad, kPhW + 2 * skin::kPad, h);
+  lv_obj_set_scroll_dir(o, LV_DIR_VER);
+  lv_obj_set_scrollbar_mode(o, LV_SCROLLBAR_MODE_OFF);
+  return o;
+}
+
+lv_obj_t *body_button(lv_obj_t *body, int x, int y, int w, const char *text, Tone tone) {
+  return text_button(body, x + skin::kPad, y + skin::kPad, w, 62, text, nullptr, nullptr, tone);
+}
+
+/** Text across the body, its first line's top at y. Wraps at the line breaks in it. */
+lv_obj_t *body_text(lv_obj_t *body, const char *text, const lv_font_t *font, Role role, int y) {
+  const float lh = (float)lv_font_get_line_height(font) / s_k;
+  const bool wrap = strchr(text, '\n') != nullptr;
+  return skin::words(body, text, font, kPhW / 2 + skin::kPad, (float)(y + skin::kPad) + lh / 2, Align::Center, role, wrap ? 0 : kPhW);
+}
+
+/** A list row: text on the left, a note on the right. *note_obj: that note's label. */
+lv_obj_t *body_row(lv_obj_t *body, int y, Plate p, const char *text, Role role, const char *note, Role note_role, int note_w,
+                   lv_obj_t **note_obj = nullptr) {
+  p.w = kPhW;
+  p.row = true;
+  // the 60s jewel comes on at the right end of the focused row, when there is nothing else there
+  p.lamp = !note && !p.more;
+  lv_obj_t *row = skin::button(body, skin::kPad, (float)(y + skin::kPad), p);
+  const float x = p.icon ? 62 : 24, cy = (float)p.h / 2 - (skin::theme() == skin::k70s ? 2 : 0);
+  skin::words(row, text, T.sub, x, cy, Align::Left, role, (float)kPhW - x - (float)(note ? note_w : 0) - (p.more ? 52 : 24));
+  if (note) {
+    lv_obj_t *n = skin::words(row, note, T.sub, (float)(kPhW - 24), cy, Align::Right, note_role, (float)note_w - 10);
+    if (note_obj) *note_obj = n;
+  }
+  lv_obj_add_flag(row, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_set_style_bg_img_recolor(row, T.text, LV_STATE_PRESSED);
+  lv_obj_set_style_bg_img_recolor_opa(row, LV_OPA_30, LV_STATE_PRESSED);
+  return row;
+}
+
+/** A choice. */
+lv_obj_t *ph_button(int x, int y, int w, const char *text, Tone tone, uint8_t act, uint8_t arg = 0) {
+  return ph_add(body_button(s_ph_body, x, y, w, text, tone), act, arg, text);
 }
 
 /** A list row: icon, text, and a note on the right. */
-lv_obj_t *ph_row(int y, const char *icon, lv_color_t icon_color, const char *text, const char *note, lv_color_t note_color,
-                 uint8_t act, uint8_t arg = 0) {
-  lv_obj_t *row = box(s_ph_body, 0, y, kPhW, kPhRowH);
-  lv_obj_set_style_radius(row, S(18), 0);
-  fill(row, T.surface);
-  outline(row, T.line, 2);
-  lv_obj_set_style_bg_color(row, T.line, LV_STATE_PRESSED);
-  lv_obj_add_flag(row, LV_OBJ_FLAG_CLICKABLE);
-  int x = 22;
-  if (icon) {
-    lv_obj_t *ic = label(row, icon, &elc_icons_34, icon_color);
-    lv_obj_align(ic, LV_ALIGN_LEFT_MID, S(16), 0);
-    x = 66;
-  }
-  const int note_w = note ? 130 : 0;
-  lv_obj_t *l = label(row, text, T.sub, T.text);
-  lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
-  lv_obj_set_width(l, S(kPhW - x - note_w - 20));
-  lv_obj_align(l, LV_ALIGN_LEFT_MID, S(x), 0);
-  if (note) {
-    lv_obj_t *nl = label(row, note, T.sub, note_color);
-    lv_obj_align(nl, LV_ALIGN_RIGHT_MID, S(-20), 0);
-  }
-  return ph_add(row, act, arg, text);
+lv_obj_t *ph_row(int y, const char *icon, bool icon_on, const char *text, const char *note, Role note_role, uint8_t act,
+                 uint8_t arg = 0) {
+  Plate p;
+  p.h = kPhRowH;
+  p.icon = icon;
+  p.icon_on = icon_on;
+  return ph_add(body_row(s_ph_body, y, p, text, Role::Main, note, note_role, 130), act, arg, text);
 }
 
-lv_obj_t *ph_text(const char *text, const lv_font_t *font, lv_color_t color, int y, bool wrap = false) {
-  lv_obj_t *l = label(s_ph_body, text, font, color);
-  lv_obj_set_width(l, S(kPhW));
-  lv_label_set_long_mode(l, wrap ? LV_LABEL_LONG_WRAP : LV_LABEL_LONG_DOT);
-  lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
-  lv_obj_set_pos(l, 0, S(y));
-  return l;
-}
+lv_obj_t *ph_text(const char *text, const lv_font_t *font, Role role, int y) { return body_text(s_ph_body, text, font, role, y); }
 
+/** Large, but the whole code has to fit the rows' width (the call card has room for the biggest figures). */
 const lv_font_t *ph_code_font() {
-  const uint8_t th = host_theme();
-  return (th == 1 || th == 3) ? &elc_vt_120d : (th == 2 || th == 4 ? &elc_sa_136d : th == 5 ? &elc_np_128d : &elc_bc_64d);
+  const uint8_t th = skin::theme();
+  return th == skin::kFallout || th == skin::kHellfire ? &elc_vt_120d : T.label;
 }
 
 void ph_refresh_status() {
   if (!s_ph_st1) return;
   char l1[64], l2[80];
   ph_status(l1, sizeof(l1), l2, sizeof(l2));
-  if (strcmp(lv_label_get_text(s_ph_st1), l1) != 0) lv_label_set_text(s_ph_st1, l1);
-  if (strcmp(lv_label_get_text(s_ph_st2), l2) != 0) lv_label_set_text(s_ph_st2, l2);
+  set_text(s_ph_st1, l1);
+  set_text(s_ph_st2, l2);
   if (s_ph_left) {
     char left[24];
     ph_left(left, sizeof(left));
-    if (strcmp(lv_label_get_text(s_ph_left), left) != 0) lv_label_set_text(s_ph_left, left);
+    set_text(s_ph_left, left);
   }
 }
 
@@ -1092,7 +1251,7 @@ void ph_build_body() {
   char buf[80], nb[16];
   switch (v) {
     case PhView::Gone:
-      ph_text("The phone links through the audio\nbridge, which is not on the bus.", T.sub, T.faint, 60, true);
+      ph_text("The phone links through the audio\nbridge, which is not on the bus.", T.sub, Role::Dim, 60);
       break;
     case PhView::Confirm: {
       const char *pn = phone_can_pairing_name();
@@ -1101,55 +1260,52 @@ void ph_build_body() {
       } else {
         snprintf(buf, sizeof(buf), "Pair a new phone?");
       }
-      ph_text(buf, T.body, T.text, 0);
+      ph_text(buf, T.body, Role::Main, 0);
       char code[12];
       ph_code(code, sizeof(code));
       const lv_font_t *cf = ph_code_font();
       const int ch = lv_font_get_line_height(cf);
       const int cy = 44 + (170 - (int)lroundf((float)ch / s_k)) / 2;  // centred in the band between the question and the hint
-      ph_text(code, cf, T.accent, cy);
-      ph_text("Check that the phone shows the same code", T.sub, T.dim, 222);
-      ph_button(0, 280, 222, "Reject", T.bad, kPhPairNo);
-      ph_button(238, 280, 222, "Pair", T.ok, kPhPairYes);
+      ph_text(code, cf, Role::Accent, cy);
+      ph_text("Check the phone shows this code", T.sub, Role::Dim, 222);
+      ph_button(0, 280, 220, "Reject", Tone::Bad, kPhPairNo);
+      ph_button(236, 280, 220, "Pair", Tone::Ok, kPhPairYes);
       def = 1;
       break;
     }
     case PhView::List: {
       int y = 0;
       if (st.flags & ELC_CAN_PHONE_PAIRING) {
-        lv_obj_t *win = box(s_ph_body, 0, y, kPhW, 132);
-        lv_obj_set_style_radius(win, S(22), 0);
-        fill(win, T.surface);
-        outline(win, T.accent, 2);
+        Plate wp;
+        wp.w = kPhW;
+        wp.h = 132;
+        wp.row = true;
+        lv_obj_t *win = skin::button(s_ph_body, skin::kPad, (float)(y + skin::kPad), wp);
         snprintf(buf, sizeof(buf), "Discoverable as %s", kPhBtName);
-        lv_obj_t *l1 = label(win, buf, T.sub, T.text);
-        lv_obj_align(l1, LV_ALIGN_TOP_MID, 0, S(12));
-        s_ph_left = label(win, "", T.sub, T.accent);
-        lv_obj_align(s_ph_left, LV_ALIGN_TOP_MID, 0, S(42));
-        lv_obj_t *stop = pill(win, (kPhW - 180) / 2, 76, 180, 46, "Stop", nullptr);
-        lv_obj_set_style_text_color(lv_obj_get_child(stop, 0), T.bad, 0);
+        skin::words(win, buf, T.sub, kPhW / 2, 25, Align::Center, Role::Main);
+        s_ph_left = skin::words(win, "", T.sub, kPhW / 2, 54, Align::Center, Role::Accent);
+        lv_obj_t *stop = text_button(s_ph_body, (kPhW - 180) / 2 + skin::kPad, y + 76 + skin::kPad, 180, 46, "Stop", nullptr, nullptr, Tone::Bad);
         ph_add(stop, kPhStop, 0, "Stop pairing");
         y += 132 + kPhGap;
       }
       if (ph_hfp()) {
         const bool voice = (st.flags & ELC_CAN_PHONE_VOICE) != 0;
-        ph_row(y, nullptr, T.dim, "Voice assistant", voice ? "On" : nullptr, T.accent, kPhVoice);
+        ph_row(y, nullptr, false, "Voice assistant", voice ? "On" : nullptr, Role::Accent, kPhVoice);
         y += kPhRowH + kPhGap;
-        ph_row(y, nullptr, T.dim, "Redial", nullptr, T.dim, kPhRedial);
+        ph_row(y, nullptr, false, "Redial", nullptr, Role::Dim, kPhRedial);
         y += kPhRowH + kPhGap;
       }
       if (!(st.flags & ELC_CAN_PHONE_PAIRING)) {
-        ph_row(y, IC_PLUS, T.accent, "Pair new phone", nullptr, T.dim, kPhPairNew);
+        ph_row(y, IC_PLUS, true, "Pair new phone", nullptr, Role::Dim, kPhPairNew);
         y += kPhRowH + kPhGap;
       }
-      lv_obj_t *hdr = label(s_ph_body, st.paired ? "PAIRED PHONES" : "NO PAIRED PHONES", T.sub, T.faint);
-      lv_obj_set_style_text_letter_space(hdr, S(4), 0);
-      lv_obj_set_pos(hdr, S(12), S(y + 10));
-      y += 48;
+      lv_obj_t *hdr = skin::words(s_ph_body, st.paired ? "PAIRED PHONES" : "NO PAIRED PHONES", T.sub, 12 + skin::kPad,
+                                  (float)(y + 13 + skin::kPad), Align::Left, Role::Dim);
+      lv_obj_set_style_text_letter_space(hdr, S(skin::theme() == skin::kFallout || skin::theme() == skin::kHellfire ? 1 : 3), 0);
+      y += 32;
       for (uint8_t i = 0; i < st.paired && i < ELC_CAN_PHONE_MAX_PAIRED; i++) {
         const bool on = ph_connected() && st.connected_index == i;
-        ph_row(y, IC_BLUETOOTH, on ? T.accent : T.faint, ph_paired(i, nb, sizeof(nb)), on ? "Connected" : nullptr, T.ok,
-               kPhPhone, i);
+        ph_row(y, IC_BLUETOOTH, on, ph_paired(i, nb, sizeof(nb)), on ? "Connected" : nullptr, Role::Ok, kPhPhone, i);
         y += kPhRowH + kPhGap;
       }
       lv_obj_t *pad = box(s_ph_body, 0, y, 1, 8);  // room below the last row when scrolled to the end
@@ -1158,20 +1314,20 @@ void ph_build_body() {
     }
     case PhView::Detail: {
       const bool on = ph_connected() && st.connected_index == s_ph_sel;
-      ph_text(ph_paired(s_ph_sel, nb, sizeof(nb)), T.body, T.text, 0);
+      ph_text(ph_paired(s_ph_sel, nb, sizeof(nb)), T.body, Role::Main, 0);
       ph_text(on ? ((st.flags & ELC_CAN_PHONE_HFP) ? "Connected \xC2\xB7 hands-free" : "Connected")
                  : "Paired \xC2\xB7 not connected",
-              T.sub, T.dim, 46);
-      ph_button(0, 110, kPhW, on ? "Disconnect" : "Connect", T.text, on ? kPhDisconnect : kPhConnect);
-      ph_button(0, 110 + 62 + 16, kPhW, "Forget", T.bad, kPhForget);
+              T.sub, Role::Dim, 46);
+      ph_button(0, 110, kPhW, on ? "Disconnect" : "Connect", Tone::None, on ? kPhDisconnect : kPhConnect);
+      ph_button(0, 110 + 62 + 16, kPhW, "Forget", Tone::Bad, kPhForget);
       break;
     }
     case PhView::Forget:
       snprintf(buf, sizeof(buf), "Forget %s?", ph_paired(s_ph_sel, nb, sizeof(nb)));
-      ph_text(buf, T.body, T.text, 0);
-      ph_text("It has to pair again before\nit can connect.", T.sub, T.dim, 60, true);
-      ph_button(0, 200, 222, "Cancel", T.text, kPhForgetNo);
-      ph_button(238, 200, 222, "Forget", T.bad, kPhForgetYes);
+      ph_text(buf, T.body, Role::Main, 0);
+      ph_text("It has to pair again before\nit can connect.", T.sub, Role::Dim, 60);
+      ph_button(0, 200, 220, "Cancel", Tone::None, kPhForgetNo);
+      ph_button(236, 200, 220, "Forget", Tone::Bad, kPhForgetYes);
       def = 0;
       break;
   }
@@ -1195,25 +1351,12 @@ void ph_build_body() {
 }
 
 void build_phone(lv_obj_t *page) {
-  page_title(page, "Phone");
+  page_title(page, "Phone", kTitleHighY);
   s_ph_sel = 0xFF;
   s_ph_forget = false;
   s_ph_focus_act = 0xFF;
-  lv_obj_t *card = box(page, 170, 176, 460, 96);
-  lv_obj_set_style_radius(card, S(22), 0);
-  fill(card, T.surface);
-  outline(card, T.line, 2);
-  s_ph_st1 = label(card, "", T.body, T.text);
-  lv_label_set_long_mode(s_ph_st1, LV_LABEL_LONG_DOT);
-  lv_obj_set_width(s_ph_st1, S(420));
-  lv_obj_align(s_ph_st1, LV_ALIGN_TOP_LEFT, S(20), S(14));
-  s_ph_st2 = label(card, "", T.sub, T.dim);
-  lv_label_set_long_mode(s_ph_st2, LV_LABEL_LONG_DOT);
-  lv_obj_set_width(s_ph_st2, S(420));
-  lv_obj_align(s_ph_st2, LV_ALIGN_TOP_LEFT, S(20), S(56));
-  s_ph_body = box(page, 170, 288, kPhW, 376);
-  lv_obj_set_scroll_dir(s_ph_body, LV_DIR_VER);
-  lv_obj_set_scrollbar_mode(s_ph_body, LV_SCROLLBAR_MODE_OFF);
+  status_card(page, 152, &s_ph_st1, &s_ph_st2);
+  s_ph_body = list_body(page, kPhBodyY, kPhBodyH);
   add_back(page);
   ph_build_body();
 }
@@ -1282,8 +1425,8 @@ uint32_t s_ac_sig = 0, s_ac_poll_ms = 0;
 const AccItem *ac_item(uint8_t item) { return s_ac_node ? accessory_can_item(s_ac_node, item) : nullptr; }
 
 /** The note on an item's row: its value, a pending SET, or the refusal of the last one. */
-void ac_note(const AccItem &it, char *out, size_t n, lv_color_t *color) {
-  *color = T.dim;
+void ac_note(const AccItem &it, char *out, size_t n, Role *role) {
+  *role = Role::Dim;
   const uint32_t now = millis();
   if (it.pending) {
     snprintf(out, n, "\xE2\x80\xA6");  // …
@@ -1292,11 +1435,11 @@ void ac_note(const AccItem &it, char *out, size_t n, lv_color_t *color) {
   if (it.result_ms && it.result != 0 && now - it.result_ms < 4000) {
     static const char *const kWhy[5] = {"", "Out of range", "Read-only", "Busy", "Unknown"};
     snprintf(out, n, "%s", it.result == 0xFF ? "No answer" : (it.result < 5 ? kWhy[it.result] : "Refused"));
-    *color = T.bad;
+    *role = Role::Bad;
     return;
   }
   accessory_can_value_text(it, out, n);
-  if (it.d.kind == ELC_UI_TOGGLE && it.has_value && it.value) *color = T.accent;
+  if (it.d.kind == ELC_UI_TOGGLE && it.has_value && it.value) *role = Role::Accent;
 }
 
 uint32_t ac_signature() {
@@ -1327,8 +1470,7 @@ uint32_t ac_signature() {
 
 void ac_style_focus(int i, bool on) {
   if (i < 0 || i >= s_ac_n || !s_ac_rows[i].obj) return;
-  lv_obj_set_style_border_color(s_ac_rows[i].obj, on ? T.accent : T.line, 0);
-  lv_obj_set_style_border_width(s_ac_rows[i].obj, on ? 3 : 2, 0);
+  skin::restyle(s_ac_rows[i].obj, on, false);
 }
 
 void ac_set_focus(int i, bool scroll) {
@@ -1474,42 +1616,20 @@ lv_obj_t *ac_add(lv_obj_t *o, lv_obj_t *val, uint8_t act, uint8_t arg, const cha
   return o;
 }
 
-/** A list row: text on the left, a note (the value) on the right. */
-void ac_row(int y, const char *text, const char *note, lv_color_t note_color, uint8_t act, uint8_t arg, bool dim = false) {
-  lv_obj_t *row = box(s_ac_body, 0, y, kPhW, kPhRowH);
-  lv_obj_set_style_radius(row, S(18), 0);
-  fill(row, T.surface);
-  outline(row, T.line, 2);
-  lv_obj_set_style_bg_color(row, T.line, LV_STATE_PRESSED);
-  lv_obj_add_flag(row, LV_OBJ_FLAG_CLICKABLE);
-  lv_obj_t *l = label(row, text, T.sub, dim ? T.dim : T.text);
-  lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
-  lv_obj_set_width(l, S(note && note[0] ? 220 : kPhW - 44));
-  lv_obj_align(l, LV_ALIGN_LEFT_MID, S(22), 0);
-  lv_obj_t *nl = nullptr;
-  if (note) {
-    nl = label(row, note, T.sub, note_color);
-    lv_label_set_long_mode(nl, LV_LABEL_LONG_DOT);
-    lv_obj_set_width(nl, S(kPhW - 44 - 230));
-    lv_obj_set_style_text_align(nl, LV_TEXT_ALIGN_RIGHT, 0);
-    lv_obj_align(nl, LV_ALIGN_RIGHT_MID, S(-20), 0);
-  }
-  ac_add(row, nl, act, arg, text);
+/** A list row: text on the left, a note (the value) on the right, or an arrow when it opens something (`more`). */
+void ac_row(int y, const char *text, const char *note, Role note_role, uint8_t act, uint8_t arg, bool more = false, bool dim = false) {
+  Plate p;
+  p.h = kAcRowH;
+  p.more = more;
+  lv_obj_t *val = nullptr;
+  lv_obj_t *row = body_row(s_ac_body, y, p, text, dim ? Role::Dim : Role::Main, more ? nullptr : note, note_role, 190, &val);
+  ac_add(row, val, act, arg, text);
 }
 
-lv_obj_t *ac_text(const char *text, const lv_font_t *font, lv_color_t color, int y, bool wrap = false) {
-  lv_obj_t *l = label(s_ac_body, text, font, color);
-  lv_obj_set_width(l, S(kPhW));
-  lv_label_set_long_mode(l, wrap ? LV_LABEL_LONG_WRAP : LV_LABEL_LONG_DOT);
-  lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
-  lv_obj_set_pos(l, 0, S(y));
-  return l;
-}
+lv_obj_t *ac_text(const char *text, const lv_font_t *font, Role role, int y) { return body_text(s_ac_body, text, font, role, y); }
 
-lv_obj_t *ac_button(int x, int y, int w, const char *text, lv_color_t color, uint8_t act, uint8_t arg = 0) {
-  lv_obj_t *b = pill(s_ac_body, x, y, w, 62, text, nullptr);
-  lv_obj_set_style_text_color(lv_obj_get_child(b, 0), color, 0);
-  return ac_add(b, nullptr, act, arg, text);
+lv_obj_t *ac_button(int x, int y, int w, const char *text, Tone tone, uint8_t act, uint8_t arg = 0) {
+  return ac_add(body_button(s_ac_body, x, y, w, text, tone), nullptr, act, arg, text);
 }
 
 void ac_status() {
@@ -1535,8 +1655,8 @@ void ac_status() {
       snprintf(l2, sizeof(l2), "Node 0x%02X%s", (unsigned)s_ac_node, alive ? "" : " \xC2\xB7 not announced");
     }
   }
-  if (strcmp(lv_label_get_text(s_ac_st1), l1) != 0) lv_label_set_text(s_ac_st1, l1);
-  if (strcmp(lv_label_get_text(s_ac_st2), l2) != 0) lv_label_set_text(s_ac_st2, l2);
+  set_text(s_ac_st1, l1);
+  set_text(s_ac_st2, l2);
 }
 
 /** Values in place: each item row's note. */
@@ -1548,10 +1668,10 @@ void ac_refresh_values() {
     const AccItem *it = ac_item(r.arg);
     if (!it) continue;
     char note[72];
-    lv_color_t c;
-    ac_note(*it, note, sizeof(note), &c);
-    if (strcmp(lv_label_get_text(r.val), note) != 0) lv_label_set_text(r.val, note);
-    lv_obj_set_style_text_color(r.val, c, 0);
+    Role role;
+    ac_note(*it, note, sizeof(note), &role);
+    set_text(r.val, note);
+    skin::set_role(r.val, role);
   }
 }
 
@@ -1573,63 +1693,63 @@ void ac_build_body() {
       uint8_t nodes[kAccMaxNodes];
       const int n = accessory_can_nodes(nodes, kAccMaxNodes);
       if (!n) {
-        ac_text("Accessory cards put their settings\nand readouts here once they are\non the bus.", T.sub, T.faint, 60, true);
+        ac_text("Accessory cards put their settings\nand readouts here once they are\non the bus.", T.sub, Role::Dim, 60);
       }
       for (int i = 0; i < n; i++) {
-        ac_row(y, accessory_can_name(nodes[i]), ">", T.dim, kAcNode, nodes[i]);
-        y += kPhRowH + kPhGap;
+        ac_row(y, accessory_can_name(nodes[i]), nullptr, Role::Dim, kAcNode, nodes[i], true);
+        y += kAcRowH + kAcGap;
       }
       break;
     }
     case AcView::Items: {
       const AccItem *items[kAcMaxRows];
       const int n = accessory_can_items(s_ac_node, s_ac_group, s_ac_adv, items, kAcMaxRows - 1);
-      if (!n) ac_text("Nothing on this page yet.", T.sub, T.faint, 60);
+      if (!n) ac_text("Nothing on this page yet.", T.sub, Role::Dim, 60);
       for (int i = 0; i < n; i++) {
         char note[72];
-        lv_color_t c;
-        ac_note(*items[i], note, sizeof(note), &c);
+        Role role;
+        ac_note(*items[i], note, sizeof(note), &role);
         const bool ro = (items[i]->d.flags & ELC_UI_F_RO) || items[i]->d.kind == ELC_UI_READOUT ||
                         items[i]->d.kind == ELC_UI_TEXTOUT;
-        ac_row(y, items[i]->d.label, note, c, kAcItem, items[i]->d.item, ro);
-        y += kPhRowH + kPhGap;
+        ac_row(y, items[i]->d.label, note, role, kAcItem, items[i]->d.item, items[i]->d.kind == ELC_UI_GROUP, ro);
+        y += kAcRowH + kAcGap;
       }
       // advanced items: a switch at the end of the accessory's top page when it has any, in any group (the switch
       // then holds for its groups too)
       if (s_ac_group == ELC_UI_TOP && (s_ac_adv || accessory_can_has_advanced(s_ac_node))) {
-        ac_row(y, "Show advanced", s_ac_adv ? "On" : "Off", s_ac_adv ? T.accent : T.dim, kAcAdvanced, 0);
-        y += kPhRowH + kPhGap;
+        ac_row(y, "Show advanced", s_ac_adv ? "On" : "Off", s_ac_adv ? Role::Accent : Role::Dim, kAcAdvanced, 0);
+        y += kAcRowH + kAcGap;
       }
       box(s_ac_body, 0, y, 1, 8);
       break;
     }
     case AcView::Choice: {
-      ac_text(edit->d.label, T.body, T.text, 0);
+      ac_text(edit->d.label, T.body, Role::Main, 0);
       y = 56;
       const int n = edit->d.option_count();
       for (int k = 0; k < n && k < 255; k++) {
         char opt[48];
         if (!edit->d.option(k, opt, sizeof(opt))) break;
         const bool cur = edit->has_value && edit->value == k;
-        ac_row(y, opt, cur ? "Current" : nullptr, T.accent, kAcOpt, (uint8_t)k);
-        y += kPhRowH + kPhGap;
+        ac_row(y, opt, cur ? "Current" : nullptr, Role::Accent, kAcOpt, (uint8_t)k);
+        y += kAcRowH + kAcGap;
       }
       box(s_ac_body, 0, y, 1, 8);
       break;
     }
     case AcView::Number: {
-      ac_text(edit->d.label, T.body, T.text, 0);
-      s_ac_big = ac_text("", T.label, T.accent, 70);
+      ac_text(edit->d.label, T.body, Role::Main, 0);
+      s_ac_big = ac_text("", T.label, Role::Accent, 66);
       ac_step(0);
       char lo[24], hi[24];
       elc_ui_format(edit->d.min, edit->d.exponent, lo, sizeof(lo));
       elc_ui_format(edit->d.max, edit->d.exponent, hi, sizeof(hi));
       snprintf(buf, sizeof(buf), "%s to %s %s", lo, hi, edit->d.unit);
-      ac_text(buf, T.sub, T.faint, 140);
-      ac_button(0, 190, 222, "-", T.text, kAcMinus);
-      ac_button(238, 190, 222, "+", T.text, kAcPlus);
-      ac_button(0, 268, 222, "Cancel", T.dim, kAcCancel);
-      ac_button(238, 268, 222, "Set", T.ok, kAcApply);
+      ac_text(buf, T.sub, Role::Dim, 140);
+      ac_button(0, 190, 220, "-", Tone::None, kAcMinus);
+      ac_button(236, 190, 220, "+", Tone::None, kAcPlus);
+      ac_button(0, 268, 220, "Cancel", Tone::None, kAcCancel);
+      ac_button(236, 268, 220, "Set", Tone::Ok, kAcApply);
       def = 3;
       break;
     }
@@ -1645,9 +1765,11 @@ void ac_build_body() {
       } else {
         snprintf(buf, sizeof(buf), "%s?", edit->d.label);
       }
-      ac_text(buf, T.body, T.text, 30, true);
-      ac_button(0, 200, 222, "Cancel", T.text, kAcNo);
-      ac_button(238, 200, 222, "OK", T.ok, kAcYes);
+      lv_obj_t *q = ac_text(buf, T.body, Role::Main, 30);
+      lv_label_set_long_mode(q, LV_LABEL_LONG_WRAP);  // a question may take several lines
+      lv_obj_set_height(q, LV_SIZE_CONTENT);
+      ac_button(0, 200, 220, "Cancel", Tone::None, kAcNo);
+      ac_button(236, 200, 220, "OK", Tone::Ok, kAcYes);
       def = 0;
       break;
     }
@@ -1673,27 +1795,14 @@ void ac_build_body() {
 }
 
 void build_accessories(lv_obj_t *page) {
-  page_title(page, "Accessories");
+  page_title(page, "Accessories", kTitleHighY);
   s_ac_view = AcView::Nodes;
   s_ac_node = 0;
   s_ac_group = ELC_UI_TOP;
   s_ac_edit = 0xFF;
   s_ac_focus_act = 0xFF;
-  lv_obj_t *card = box(page, 170, 176, 460, 96);
-  lv_obj_set_style_radius(card, S(22), 0);
-  fill(card, T.surface);
-  outline(card, T.line, 2);
-  s_ac_st1 = label(card, "", T.body, T.text);
-  lv_label_set_long_mode(s_ac_st1, LV_LABEL_LONG_DOT);
-  lv_obj_set_width(s_ac_st1, S(420));
-  lv_obj_align(s_ac_st1, LV_ALIGN_TOP_LEFT, S(20), S(14));
-  s_ac_st2 = label(card, "", T.sub, T.dim);
-  lv_label_set_long_mode(s_ac_st2, LV_LABEL_LONG_DOT);
-  lv_obj_set_width(s_ac_st2, S(420));
-  lv_obj_align(s_ac_st2, LV_ALIGN_TOP_LEFT, S(20), S(56));
-  s_ac_body = box(page, 170, 288, kPhW, 376);
-  lv_obj_set_scroll_dir(s_ac_body, LV_DIR_VER);
-  lv_obj_set_scrollbar_mode(s_ac_body, LV_SCROLLBAR_MODE_OFF);
+  status_card(page, 160, &s_ac_st1, &s_ac_st2);
+  s_ac_body = list_body(page, kAcBodyY, kAcBodyH);
   add_back(page);
   ac_build_body();
 }
@@ -1760,8 +1869,8 @@ void ac_describe(char *m, size_t nm, char *sb, size_t ns) {
   snprintf(m, nm, "%s", focus ? s_ac_rows[s_ac_focus].label : "Accessories");
   if (focus && s_ac_rows[s_ac_focus].act == kAcItem) {
     const AccItem *it = ac_item(s_ac_rows[s_ac_focus].arg);
-    lv_color_t c;
-    if (it) ac_note(*it, sb, ns, &c);
+    Role role;
+    if (it) ac_note(*it, sb, ns, &role);
     return;
   }
   if (s_ac_view == AcView::Nodes) {
@@ -1783,12 +1892,14 @@ const char *ac_home_sub() {
 
 // ---------------------------------------------------------------- lifecycle
 void clear_page_refs() {
-  s_bright_arc = s_bright_val = s_follow_sw = nullptr;
+  s_bright_dial = s_bright_val = s_follow_sw = nullptr;
+  s_rim = nullptr;
+  memset(s_dots, 0, sizeof(s_dots));
   memset(s_svc_val, 0, sizeof(s_svc_val));
   memset(s_svc_dot, 0, sizeof(s_svc_dot));
   memset(s_screen_btn, 0, sizeof(s_screen_btn));
   s_demo_btn_lbl = nullptr;
-  s_tz_name = s_tz_clock = s_tz_cap = nullptr;
+  s_tz_name = s_tz_clock = s_tz_dial = s_tz_wait = s_tz_cap = nullptr;
   s_red_lbl = nullptr;
   s_ph_st1 = s_ph_st2 = s_ph_body = s_ph_left = nullptr;
   s_ph_n = 0;
@@ -1796,11 +1907,14 @@ void clear_page_refs() {
   s_ac_n = 0;
 }
 
+/** The gauges changed theme or light, or another overlay's look took over: what the menu shows is out of date. */
+bool look_changed() { return skin::look_now() != s_look_built || skin::epoch() != s_epoch; }
+
 void tick(lv_timer_t *) {
   if (!s_root) {
     return;
   }
-  if (host_look() != s_theme_built) {
+  if (look_changed()) {
     ui_menu_open(s_page_id);  // theme changed (here or from another screen): rebuild in the new one
     return;
   }
@@ -1873,24 +1987,30 @@ void ui_menu_open(UiMenuPage page) {
     return;
   }
   const bool was_open = s_root != nullptr;
-  if (was_open && host_look() != s_theme_built) {
+  if (was_open && look_changed()) {
     ui_menu_close();  // theme changed while open: rebuild everything
     ui_menu_open(page);
     return;
   }
   if (!s_root) {
-    s_theme_built = host_look();
-    T = look_for(s_theme_built);
+    update_scale();
+    s_look_built = skin::look_now();
+    skin::use(s_look_built, s_k);
+    s_epoch = skin::epoch();
+    T = skin::colours();
     if (H->brightness) s_level = H->brightness();
     if (H->dim_with_lights) s_follow = H->dim_with_lights();
     p4_screen_set_tear_free(false);  // menu motion is big; favour frame rate over tear-free flips
-    update_scale();
     // The backdrop covers the whole panel; the pages sit on the circle's square inside it.
     s_root = box_px(p4_screen_ui_parent(), 0, 0, lv_disp_get_hor_res(nullptr), lv_disp_get_ver_res(nullptr));
     // Opaque square backdrop: LVGL skips the frozen gauge layer underneath, and a square (not a
     // circle) avoids an anti-aliased radius mask on every repainted row. The panel is round anyway.
     fill(s_root, T.bg);
     lv_obj_add_flag(s_root, LV_OBJ_FLAG_CLICKABLE);  // swallow taps outside controls
+    lv_obj_t *back = lv_img_create(s_root);  // the theme's rim: the same for every page, so it stays while they change
+    if (const lv_img_dsc_t *img = skin::backdrop(skin::Back::Menu)) lv_img_set_src(back, img);
+    lv_obj_set_pos(back, s_ox, s_oy);
+    s_scan = skin::scanlines(s_root);
     s_timer = lv_timer_create(tick, 16, nullptr);
   }
   if (s_page) {
@@ -1921,6 +2041,7 @@ void ui_menu_open(UiMenuPage page) {
     case UiMenuPage::Phone: build_phone(s_page); break;
     case UiMenuPage::Accessories: build_accessories(s_page); break;
   }
+  if (s_scan) lv_obj_move_foreground(s_scan);
   fade_in(was_open ? s_page : s_root, was_open ? 200 : 220);
 }
 
@@ -1934,6 +2055,7 @@ void ui_menu_close() {
   }
   s_root = nullptr;
   s_page = nullptr;
+  s_scan = nullptr;
   clear_page_refs();
   accessory_can_view(0, ELC_UI_TOP);  // no accessory page shows now
   p4_screen_set_tear_free(true);
@@ -2085,10 +2207,10 @@ void ui_menu_hold_feedback(bool active, int32_t progress, const char *message) {
   // Setting a style repaints the whole 776 px ring, so only restyle when the theme changes; the
   // value and text are set only when they change (each repaints just what moved).
   static int s_styled = -1;
-  const uint8_t th = host_look();
+  const uint8_t th = skin::look_now();
   if (s_styled != (int)th) {
     s_styled = (int)th;
-    const Theme t = look_for(th);
+    const UiTheme t = ui_look(th);
     lv_obj_set_style_arc_color(s_hold_arc, t.accent, LV_PART_INDICATOR);
     lv_obj_set_style_text_font(s_hold_lbl, t.sub, 0);
     lv_obj_set_style_text_color(s_hold_lbl, t.accent, 0);
