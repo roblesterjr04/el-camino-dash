@@ -1,6 +1,6 @@
 FeatureScript 3083;
 import(path : "onshape/std/common.fs", version : "3083.0");
-BoardV4::import(path : "b779ac360a00653b1f8efd1f", version : "d1ccd6621638a5a789dc223e");
+BoardV4::import(path : "b779ac360a00653b1f8efd1f", version : "63ec2a238b424a9326867267");
 
 // Gauge cluster housing - v6 (2026-11-17): DigiDash3 board model, one sculpted rear shell (crowned hull, flared card
 // pod with a crowned hatch, nacelle over the inductors and the camera module, dished port well), index ribs so a card
@@ -29,6 +29,10 @@ BoardV4::import(path : "b779ac360a00653b1f8efd1f", version : "d1ccd6621638a5a789
 // the mic jack a 6.8 mm hole round its nose, and the panel a 1 mm pocket on its underside for the block's front plate
 // plus a 1 mm raised pad on top over the block, so the panel stays 2.4 mm thick there. Openings can now be round
 // ([y, X, r, from, to, "cyl"], heights past the card's top edge); cardPockets / cardPads per card.
+// v7.5 (2026-12-16): a curve for the steering column in the bottom, through the housing and the rear shell, as deep as the
+// board allows (8 mm: the wall stays full thickness, 1 mm under the board's edge). The bottom split lap was in the way:
+// the halves now meet at X 0 there, and a tongue on the right half reaches over the curve's wall in front of the board,
+// held by two M3 x 8 flat-head screws from inside the curve. Depth 0 gives the old flat bottom and lap.
 // v5 (no front lip, rectangular board moved down, six 60x80 accessory cards in a card cage).
 // v5 (2026-10-23): cards beside their pin row (+3.34 mm), cage notched for the cards' left-edge headers, slot 1's end
 // plate opened for the audio RCA block, slot panels cut for each card's top-edge connectors (per-slot card choice).
@@ -246,6 +250,15 @@ function boolAdd(context is Context, id is Id, target is Query, tools is array)
 function boolCut(context is Context, id is Id, target is Query, tools is array)
 {
     opBoolean(context, id, { "tools" : qUnion(tools), "targets" : target, "operationType" : BooleanOperationType.SUBTRACTION });
+}
+
+// the part of a cylinder along Y (axis at cx, cz) that lies between x0 and x1
+function mkBoxCurve(context is Context, id is Id, cx, cz, r, x0, x1, y0, y1) returns Query
+{
+    const c = cylY(context, id + "c", cx, cz, y0, y1, r);
+    boolCut(context, id + "k", c, [mkBox(context, id + "a", -3 * meter, x0, y0 - 1 * millimeter, y1 + 1 * millimeter, -3 * meter, 3 * meter),
+                                   mkBox(context, id + "b", x1, 3 * meter, y0 - 1 * millimeter, y1 + 1 * millimeter, -3 * meter, 3 * meter)]);
+    return c;
 }
 
 function copyBody(context is Context, id is Id, q is Query) returns Query
@@ -547,6 +560,15 @@ export const gaugeClusterHousing = defineFeature(function(context is Context, id
             annotation { "Name" : "Use the KiCad board model (boardmodel-v4) as the reference board", "Default" : true }
             definition.showBoard is boolean;
         }
+        annotation { "Group Name" : "Steering column", "Collapsed By Default" : false }
+        {
+            annotation { "Name" : "Column curve depth (0 = flat bottom)" }
+            isLength(definition.colCut, { (millimeter) : [0, 8, 11] } as LengthBoundSpec);
+            annotation { "Name" : "Column curve diameter" }
+            isLength(definition.colD, { (millimeter) : [40, 100, 400] } as LengthBoundSpec);
+            annotation { "Name" : "Column centre (X, from the centre screen)" }
+            isLength(definition.colX, { (millimeter) : [-12, 0, 12] } as LengthBoundSpec);
+        }
         annotation { "Group Name" : "Rear shell", "Collapsed By Default" : false }
         {
             annotation { "Name" : "Hull depth behind the housing" }
@@ -615,6 +637,14 @@ export const gaugeClusterHousing = defineFeature(function(context is Context, id
         const rz0 = bz0 - definition.edgeClr - definition.botM;
         const rz1 = bz1 + definition.edgeClr;
         const screens = [[-sx, sz, rS], [0 * mm, 0 * mm, rC], [sx, sz, rS]];
+
+        // steering column: a cylinder along Y whose top is colCut above the housing's bottom face
+        const colOn = definition.colCut > 0.05 * mm;
+        const colR = definition.colD / 2;
+        const colX = definition.colX;
+        const colZ = rz0 - wall + definition.colCut - colR;
+        if (colOn && definition.colCut > definition.botM + definition.edgeClr - 0.3 * mm)
+            reportFeatureWarning(context, id, "Steering column curve: its wall reaches the board's bottom edge");
 
         // ---------------- shell ----------------
         var outer = [];
@@ -704,7 +734,9 @@ export const gaugeClusterHousing = defineFeature(function(context is Context, id
         const rSi = rS - inset;
         const zct = sqrt((rC - inset) * (rC - inset) - 100 * mm * mm);
         const zbt = rz0 - wall + 0.8 * mm + bossR;
-        var pts = [[10 * mm, zct], [-10 * mm, zct], [40 * mm, zbt], [-40 * mm, zbt]];
+        // the two bottom ones stay clear of the steering column's curve (half width there, for a 4.5 mm tower)
+        const colW = colOn ? sqrt(max((colR + 4.7 * mm)^2 - (zbt - colZ)^2, 0 * mm * mm)) : 0 * mm;
+        var pts = [[10 * mm, zct], [-10 * mm, zct], [max(40 * mm, colX + colW), zbt], [min(-40 * mm, colX - colW), zbt]];
         for (var sg in [-1, 1])
         {
             for (var a in [0, 30, -30, -90])
@@ -732,7 +764,9 @@ export const gaugeClusterHousing = defineFeature(function(context is Context, id
         const cageY0 = backY + definition.coverT;                      // cage sits on the outside of the rear cover
         const zTopB = rz1 + wall - 0.8 * mm - bossR;
         const zBotB = rz0 - wall + 0.8 * mm + bossR;
-        const cageBosses = [[-90 * mm, zTopB], [-62 * mm, zTopB], [-80 * mm, zBotB], [-30 * mm, zBotB]];   // rear shell screws. v6: the top pair moved to board x 74.5 / 102.5, clear of DigiDash3's PTCs F24, F16, F28, J27 and H1 on the top edge; bottom pair clear of the header notches
+        var cageBosses = [[-90 * mm, zTopB], [-62 * mm, zTopB], [-80 * mm, zBotB]];
+        if (colX - colW >= -30 * mm)                                    // a wide column curve takes this one's place
+            cageBosses = append(cageBosses, [-30 * mm, zBotB]);   // rear shell screws. v6: the top pair moved to board x 74.5 / 102.5, clear of DigiDash3's PTCs F24, F16, F28, J27 and H1 on the top edge; bottom pair clear of the header notches
         i = 0;
         for (var p in cageBosses)
         {
@@ -770,7 +804,10 @@ export const gaugeClusterHousing = defineFeature(function(context is Context, id
         // outboard of X 12 the housing top drops to the band's top surface, so the right half's tongue continues there at reduced height
         const ztB = rz1 + wall - 0.3 * mm;
         adds = append(adds, prismX(context, id + "padT2", 10.5 * mm, [vector(yp0 + 0.4 * mm, ztB), vector(backY - 0.01 * mm, ztB), vector(backY - 0.01 * mm, rz1 + 0.01 * mm), vector(yp0 + 0.4 * mm + (ztB - rz1), rz1 + 0.01 * mm)], lapX1 - 10.5 * mm));
-        adds = append(adds, padB);
+        if (colOn)
+            opDeleteBodies(context, id + "padBdel", { "entities" : padB });
+        else
+            adds = append(adds, padB);
 
         // ---------------- bezel mounting tabs: one above and one below each end, on the old cluster's bosses ----------------
         // The bosses stand proud of the bezel rings, so each tab's contact face sits back from the housing face by the boss
@@ -874,7 +911,7 @@ export const gaugeClusterHousing = defineFeature(function(context is Context, id
         }
         const zBo = rz0 - wall;
         i = 0;
-        for (var y in [5 * mm, backY / 2, backY - 4 * mm])
+        for (var y in (colOn ? [] : [5 * mm, backY / 2, backY - 4 * mm]))
         {
             lapCuts = append(lapCuts, cylP(context, id + ("lbc" ~ i), vector(0 * mm, y, zBo - 1 * mm), vector(0 * mm, y, zbS), definition.clearDia / 2));
             lapCuts = append(lapCuts, cylP(context, id + ("lbp" ~ i), vector(0 * mm, y, zbS - 0.1 * mm), vector(0 * mm, y, zbTop - 0.8 * mm), definition.pilotDia / 2));
@@ -882,6 +919,16 @@ export const gaugeClusterHousing = defineFeature(function(context is Context, id
             i += 1;
         }
         boolCut(context, id + "lapcut", H, lapCuts);
+
+        // ---------------- steering column curve: a wall over the column, then the column's cylinder out of it ----------------
+        if (colOn)
+        {
+            const cw = cylY(context, id + "colw", colX, colZ, y0, backY, colR + wall);
+            clipTo(context, id + "colwc", cw, mkBox(context, id + "colwb", -big, big, y0 - 1 * mm, backY + 1 * mm, rz0 - wall, rz1));
+            opDeleteBodies(context, id + "colwd", { "entities" : qCreatedBy(id + "colwb", EntityType.BODY) });
+            boolAdd(context, id + "colwu", H, [cw]);
+            boolCut(context, id + "colcut", H, [cylY(context, id + "colc", colX, colZ, y0 - 1 * mm, backY + 1 * mm, colR)]);
+        }
 
 
         // ================= rear shell (v6): one sculpted shell over the whole back =================
@@ -1217,6 +1264,14 @@ export const gaugeClusterHousing = defineFeature(function(context is Context, id
         const pm = definition.portMargin;
         // camera RCA through the nacelle's end
         scuts = append(scuts, cylY(context, id + "crca", camX, rcaZ, n2Y - t - 1 * mm, 300 * mm, definition.rcaDia / 2));
+        // steering column: the same wall and curve through the shell
+        if (colOn)
+        {
+            const cs2 = cylY(context, id + "colsw", colX, colZ, backY, hullY1 + 5 * mm, colR + t);
+            clipTo(context, id + "colsc", cs2, Oc);
+            boolAdd(context, id + "colsu", S, [cs2]);
+            scuts = append(scuts, cylY(context, id + "colsx", colX, colZ, backY - 1 * mm, 300 * mm, colR));
+        }
         boolCut(context, id + "scut", S, scuts);
         opDeleteBodies(context, id + "Ocdel", { "entities" : Oc });
 
@@ -1296,7 +1351,8 @@ export const gaugeClusterHousing = defineFeature(function(context is Context, id
         opDeleteBodies(context, id + "pcldel", { "entities" : pClip });
 
         // ---- split: the housing halves at X 0, the rear shell at the cover split ----
-        const bands = [[-big, zbS, lw], [zbS, zbTop, -lw], [zbTop, rz1, 0 * mm], [rz1, ztS, -lw], [ztS, big, lw]];
+        const lb0 = colOn ? 0 * mm : lw;                                  // no bottom lap over the steering column
+        const bands = [[-big, zbS, lb0], [zbS, zbTop, -lb0], [zbTop, rz1, 0 * mm], [rz1, ztS, -lw], [ztS, big, lw]];
         var rightBoxes = [];
         var leftBoxes = [];
         i = 0;
@@ -1309,6 +1365,34 @@ export const gaugeClusterHousing = defineFeature(function(context is Context, id
         const Hr = copyBody(context, id + "Hr", H);
         boolCut(context, id + "Hcut", H, rightBoxes);
         boolCut(context, id + "Hrcut", Hr, leftBoxes);
+        if (colOn)
+        {
+            // the tongue: behind the centre screen's collar, in front of the board, lying on the curve's wall. It is part of
+            // the right half and reaches 18 mm over the left one.
+            const ty0 = pD + definition.ledgeW + 2.3 * mm;
+            const tyE = bFront - 1.2 * mm;
+            const tz1 = -rC - 0.2 * mm;
+            const tg = mkBox(context, id + "ctg", -18 * mm, 18 * mm, ty0, tyE, rz0, tz1);
+            boolCut(context, id + "ctgc", tg, [cylY(context, id + "ctgr", colX, colZ, ty0 - 1 * mm, tyE + 1 * mm, colR + wall - 0.01 * mm)]);
+            // 0.15 mm off the left half
+            boolCut(context, id + "ctgl", tg, [mkBoxCurve(context, id + "ctgg", colX, colZ, colR + wall + 0.15 * mm, -19 * mm, 0 * mm, ty0 - 1 * mm, tyE + 1 * mm)]);
+            boolAdd(context, id + "ctgu", Hr, [tg]);
+            var lc1 = [];
+            var lc2 = [];
+            i = 0;
+            for (var x in [-13.5 * mm, -5.5 * mm])
+            {
+                const ym = (ty0 + tyE) / 2;
+                const zs = colZ + sqrt(colR^2 - (x - colX)^2);          // the curve's surface at the screw
+                lc1 = append(lc1, cylP(context, id + ("cth" ~ i), vector(x, ym, zs - 1 * mm), vector(x, ym, zs + wall + 1 * mm), definition.clearDia / 2));
+                lc1 = append(lc1, cylP(context, id + ("ctb" ~ i), vector(x, ym, zs - 3 * mm), vector(x, ym, zs + 0.1 * mm), 3.3 * mm));
+                lc1 = append(lc1, coneP(context, id + ("cts" ~ i), vector(x, ym, zs), vector(x, ym, zs + 1.7 * mm), 3.3 * mm, definition.clearDia / 2));
+                lc2 = append(lc2, cylP(context, id + ("ctp" ~ i), vector(x, ym, zs), vector(x, ym, tz1 + 1 * mm), definition.pilotDia / 2));
+                i += 1;
+            }
+            boolCut(context, id + "ctcl", H, lc1);
+            boolCut(context, id + "ctcr", Hr, lc2);
+        }
         const cs = definition.coverSplit;
         const Sr = copyBody(context, id + "Sr", S);
         boolCut(context, id + "Scut", S, [mkBox(context, id + "k3", cs, big, -big, big, -big, big)]);

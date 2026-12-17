@@ -3,7 +3,7 @@
 The cluster housing and one small printed part. The numbers the housing is built around (board, screens, cards,
 connector openings) are in [`docs/hardware/housing_envelope.md`](../docs/hardware/housing_envelope.md).
 
-**Status:** housing model v7.4 (2026-12-11: card panels for the radio card rev B and, with tight per-port holes, the audio card rev J), checked for collisions in CAD against the board model, the cards and the
+**Status:** housing model v7.5 (2026-12-16: a steering column curve in the bottom, 8 mm deep; its 100 mm diameter is a placeholder), checked for collisions in CAD against the board model, the cards and the
 camera module ([`housing_envelope.md`](../docs/hardware/housing_envelope.md#housing-model-onshape-cluster-housing-fs-v6-2026-11-17)).
 Printed or fitted: not stated. The camera module's mounting values are guesses until the module is in hand.
 

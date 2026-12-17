@@ -296,6 +296,14 @@ every parameter value, so a changed default only takes effect once the instance'
   v7.2 (2026-12-04): the four board posts (H1–H4, Ø6 mm, solid from the front face to the board, 18.7 mm) had M3 pilots
   only 9 mm deep, and the M3 screws bottomed out and split the posts. The pilots now run the full post length to a 2 mm
   floor behind the front face (≈16.7 mm deep).
+- **Steering column curve** (v7.5, 2026-12-16): an arc across the bottom, centred under the centre screen, through the
+  housing and the rear shell. Settings ("Steering column"): depth 8 mm, diameter 100 mm (a placeholder: **the real column has
+  not been measured**), centre X 0. At 8 mm deep it is 54 mm wide and its 2.5 mm wall is 1.0 mm under the board's bottom edge,
+  which is as deep as the board allows at full wall thickness. The bottom split lap and its three screws are gone: the halves
+  meet at X 0, and a tongue on the right half lies on the curve's wall in front of the board, over the left half (0.15 mm gap),
+  held by two M3 × 8 flat-head screws from inside the curve (X −5.5 and −13.5). On a wide curve the bottom rear shell screws
+  move outward, and the one at X −30 is dropped. Depth 0 brings back the flat bottom and the lap. Clash check: no interference
+  between the 11 housing parts and the reference bodies, or between housing parts.
 
 Collision test (2026-11-17): every housing part against the board model, the reference cards and the camera module, plus
 boxes for the parts with no 3D model (Molex connectors, fuse, PTCs at an assumed 9.5 mm, F8 at 13.5 mm, the 16 mm and
