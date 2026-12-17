@@ -64,7 +64,7 @@ static void demo_apply(const ElcCanFrame &f) {
   ElcCanPhoneCommandMsg c;
   if (elc_can_decode_setting_request(f, r)) {
     switch (r.setting) {
-      case ELC_CAN_SET_THEME: s_demo_cl.theme = r.value % 7; break;
+      case ELC_CAN_SET_THEME: s_demo_cl.theme = r.value % 9; break;
       case ELC_CAN_SET_CENTER_VIEW: s_demo_cl.center_subview = r.value & 3; break;
       case ELC_CAN_SET_INTERFACE_SCREEN: s_demo_cl.interface_screen = r.value % 3; break;
       case ELC_CAN_SET_MEDIA_SCREEN: s_demo_cl.media_screen = r.value % 3; break;

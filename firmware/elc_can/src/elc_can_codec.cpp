@@ -299,6 +299,21 @@ bool elc_can_decode_audio_transport(const ElcCanFrame &f, uint8_t *slot, ElcCanA
   return true;
 }
 
+void elc_can_encode_audio_levels(uint8_t slot, const ElcCanAudioLevels &l, ElcCanFrame &out) {
+  frame(out, elc_can_slot_id(slot, ELC_CAN_AUDIO_MSG_LEVELS), 4);
+  for (int i = 0; i < 3; i++) out.data[i] = l.band[i];
+  out.data[3] = l.call ? 1 : 0;
+}
+
+bool elc_can_decode_audio_levels(const ElcCanFrame &f, uint8_t *slot, ElcCanAudioLevels &out) {
+  const int s = elc_can_slot_of(f.id);
+  if (s < 0 || f.id != elc_can_slot_id((uint8_t)s, ELC_CAN_AUDIO_MSG_LEVELS) || f.len < 4) return false;
+  if (slot) *slot = (uint8_t)s;
+  for (int i = 0; i < 3; i++) out.band[i] = f.data[i] > 10 ? 10 : f.data[i];
+  out.call = (f.data[3] & 1) != 0;
+  return true;
+}
+
 void elc_can_encode_audio_text(uint8_t slot, uint8_t serial, const char *text,
                                ElcCanFrame out[ELC_CAN_AUDIO_TEXT_CHUNKS]) {
   char buf[ELC_CAN_AUDIO_TEXT_CHUNKS * 7] = {0};

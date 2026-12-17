@@ -4,7 +4,7 @@
     tools/gauge_preview/build.sh
     python3 tools/gauge_preview/preview.py out.png 0,1,0 2,1,0 1,1,0
 
-Each spec is theme,face,variant[,nodata[,phone]]: theme 0 60s / 1 Fallout / 2 Modern / 3 Hellfire / 4 80s / 5 Hunter / 6 70s; face 0 Speedo, 1 Tach,
+Each spec is theme,face,variant[,nodata[,phone]]: theme 0 60s / 1 Fallout / 2 Modern / 3 Hellfire / 4 80s / 5 Hunter / 6 70s / 7 BTTF / 8 KITT; face 0 Speedo, 1 Tach,
 2 Clock, 3 Media, 4 Econ, 5 Right; variant = right display Classic layout (0 four gauges, 1 fuel + lamps);
 phone = the call card over the face, as `phone demo` on the consoles (incoming, active, waiting, held, pair;
 modifiers with +, e.g. active+muted+onphone); menu = the menu open on a page over the face (0 home, 2 … 6 phone),

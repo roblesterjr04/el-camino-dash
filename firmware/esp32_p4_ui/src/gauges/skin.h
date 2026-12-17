@@ -21,7 +21,7 @@ using gauge::LvSurface;
 using gauge::mix;
 using gauge::Rgb;
 
-enum ThemeId : uint8_t { k60s = 0, kFallout = 1, kModern = 2, kHellfire = 3, k80s = 4, kHunter = 5, k70s = 6 };
+enum ThemeId : uint8_t { k60s = 0, kFallout = 1, kModern = 2, kHellfire = 3, k80s = 4, kHunter = 5, k70s = 6, kBttf = 7, kKitt = 8 };
 
 /** Draw for this look (theme | kLookRed | kLookNight) from now on, `scale` pixels to a unit. Images of another look are
  *  freed a moment later, when nothing can be showing them any more. */
@@ -42,7 +42,7 @@ const UiTheme &colours();
 /** A colour of the theme's own art (0xRRGGBB, as by day), in the light of the look in use (rigged for red). */
 Rgb art(uint32_t rgb);
 Rgb rgb(lv_color_t c);
-/** 80s, Fallout, Hellfire and Hunter letter their buttons and titles in capitals. */
+/** 80s, Fallout, Hellfire, Hunter, BTTF and KITT letter their buttons and titles in capitals. */
 bool capitals();
 /** `s` as this theme letters it (ASCII letters; the rest of UTF-8 passes through). Returns `out`. */
 const char *lettered(char *out, size_t n, const char *s);
@@ -179,8 +179,11 @@ enum class Ramp : uint8_t { Red, Amber };
 void pixel_number(LivePen &p, float cx, float y, const char *s, int k, Ramp ramp);
 
 /** A time in the theme's own figures ("4:16", "04:32", "1:04:32"), for the themes that do not simply print it: seven
- *  segments (80s), pixels (Hellfire), drums (Hunter). Centred; `big` for the clock, else the call timer. */
+ *  segments (80s, BTTF, KITT), pixels (Hellfire), drums (Hunter). Centred; `big` for the clock, else the call timer. */
 void figures(LivePen &p, float cx, float cy, const char *s, bool big);
+/** BTTF: the flux tubes that run in from the rim while a call rings, unlit, and their bulbs after t seconds. */
+constexpr float kArmAt[3] = {-58, 58, 180};
+inline float arm_r(int arm, int bulb) { return gauge::lerpf(arm == 2 ? 264 : 222, 336, (float)bulb / 5); }
 /** Half the width of that, for what stands beside it. */
 float figures_half(const char *s, bool big);
 

@@ -375,4 +375,47 @@ size_t FrameRing::read(int16_t *frames, size_t n) {
 
 void FrameRing::clear() { _r.store(_w.load(std::memory_order_acquire), std::memory_order_release); }
 
+// ---- loudness for the screens ----
+
+void BandLevels::configure(uint32_t rate) {
+  *this = BandLevels();
+  _a1 = 1.0f - expf(-2.0f * (float)M_PI * 400.0f / (float)rate);
+  _a2 = 1.0f - expf(-2.0f * (float)M_PI * 2000.0f / (float)rate);
+  _window = rate / 20;
+}
+
+bool BandLevels::process(const float *l, const float *r, size_t n) {
+  bool fresh = false;
+  for (size_t i = 0; i < n; i++) {
+    const float x = r ? 0.5f * (l[i] + r[i]) : l[i];
+    _z[0] += _a1 * (x - _z[0]);
+    _z[1] += _a1 * (_z[0] - _z[1]);
+    _z[2] += _a2 * (x - _z[2]);
+    _z[3] += _a2 * (_z[2] - _z[3]);
+    const float lo = _z[1], mid = _z[3] - _z[1], hi = x - _z[3];
+    _sum[0] += lo * lo;
+    _sum[1] += mid * mid;
+    _sum[2] += hi * hi;
+    if (++_n < _window) continue;
+    for (int b = 0; b < kBands; b++) {
+      const float p = _sum[b] / (float)_n;
+      _sum[b] = 0;
+      if (!(p > 1e-6f)) {  // -60 dBFS; the scale waits for the sound to come back
+        _level[b] = 0;
+        continue;
+      }
+      const float db = 10.0f * log10f(p);
+      // The top jumps up and comes down 1.5 dB a second; the bottom eases toward the quiet parts and rises slowly.
+      _hi[b] = fmaxf(db, _hi[b] - 0.075f);
+      _lo[b] += (db < _lo[b] ? 0.2f : 0.02f) * (db - _lo[b]);
+      const float top = _hi[b], floor_db = fminf(fmaxf(_lo[b], top - 30.0f), top - 9.0f);
+      const float v = (float)kMax * (db - floor_db) / (top - floor_db);
+      _level[b] = (uint8_t)(v <= 0 ? 0 : (v >= (float)kMax ? kMax : v + 0.5f));
+    }
+    _n = 0;
+    fresh = true;
+  }
+  return fresh;
+}
+
 }  // namespace dsp

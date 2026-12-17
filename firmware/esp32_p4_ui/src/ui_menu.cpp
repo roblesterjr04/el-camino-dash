@@ -15,6 +15,7 @@
 #include <phone_can.h>
 #include <ui_theme.h>
 
+#include "gauges/leds.h"
 #include "gauges/skin.h"
 
 #if defined(ARDUINO)
@@ -319,14 +320,18 @@ void activate(int i) {
 constexpr float kDotSpan = 48.0f;  // degrees of the rim the position marks take
 float mark_angle(float i) { return 90.0f - kDotSpan * 0.5f + kDotSpan * i / (float)(kNumItems - 1); }
 
-/** The 70s and 80s have no dots: an orange pointer at the rim, or its blocks lit. */
+/** The 70s, 80s and KITT have no dots: an orange pointer at the rim, its blocks lit, or the scanner standing at the item. */
 void draw_rim(LivePen &p) {
   const float at = mark_angle(s_pos);
   if (skin::theme() == skin::k70s) {
     p.needle(400, 400, at, 386, 15, skin::rgb(T.accent), 0, 356);
     return;
   }
-  for (int i = 11; i < 19; i++) {
+  for (int i = 7; skin::theme() == skin::kKitt && i < 23; i++) {
+    const float a = (float)i * 6 + 3, d = fabsf(a - at) / 16;
+    if (d < 1) p.tick(400, 400, a, 366, 382, 26, gauge::mix(gauge::kScanOff, skin::rgb(T.bad), powf(1 - d, 1.2f)));
+  }
+  for (int i = 11; skin::theme() == skin::k80s && i < 19; i++) {
     const float a = (float)i * 6 + 3;
     p.tick(400, 400, a, 360, 388, 26, fabsf(a - at) <= 3 ? skin::rgb(T.accent) : gauge::hex(0x1c4a45));
   }
@@ -335,7 +340,7 @@ void draw_rim(LivePen &p) {
 /** Centred item: the lettering of its name is the theme's own way of saying "this one". */
 void style_label(WheelItem &w, bool big) {
   const uint8_t t = skin::theme();
-  const bool plate = big && (t == skin::kHunter || t == skin::kFallout);
+  const bool plate = big && (t == skin::kHunter || t == skin::kFallout || t == skin::kBttf);
   // a long name on the 720-pixel panels would reach the marks at the rim: there it takes the next smaller letters
   const lv_font_t *f = big ? T.label : T.body;
   if (plate && gauge::text_width(f, lv_label_get_text(w.label)) > (float)S(380)) f = T.title;
@@ -354,6 +359,12 @@ void style_label(WheelItem &w, bool big) {
     lv_obj_set_style_radius(w.label, S(4), 0);
   } else if (t == skin::kFallout) {
     lv_obj_set_style_bg_color(w.label, T.text, 0);
+  } else if (t == skin::kBttf) {  // a lit window
+    lv_obj_set_style_text_color(w.label, big ? T.accent : T.dim, 0);
+    lv_obj_set_style_bg_color(w.label, lv_color_hex(0x070606), 0);
+    lv_obj_set_style_border_color(w.label, lv_color_hex(0x8b9399), 0);
+    lv_obj_set_style_border_width(w.label, big ? S(3) : 0, 0);
+    lv_obj_set_style_radius(w.label, S(6), 0);
   }
   lv_obj_set_pos(w.label, S(big ? (plate ? 114 : 126) : 108), S(big ? 40 : 60));
 }
@@ -468,6 +479,8 @@ void build_home(lv_obj_t *page) {
   const uint8_t th = skin::theme();
   if (th == skin::k70s || th == skin::k80s) {
     s_rim = skin::live(page, 712, 228, 78, 344, draw_rim);
+  } else if (th == skin::kKitt) {
+    s_rim = skin::live(page, 670, 145, 125, 510, draw_rim);
   } else {
     const float r = th == skin::kModern ? 360 : (th == skin::kHellfire ? 326 : 338);
     for (int i = 0; i < kNumItems; i++) {
@@ -480,6 +493,7 @@ void build_home(lv_obj_t *page) {
     lv_obj_t *u = box(page, 296, 410, 180, 5);
     fill(u, T.accent);
   }
+  for (int i = 0; th == skin::kKitt && i < 13; i++) fill(box(page, 296 + 16 * i, 412, 12, 5), i < 9 ? T.bad : lv_color_hex(0x2a0806));
   for (int i = 0; i < kNumItems; i++) {
     WheelItem &w = s_wheel[i];
     w.box = box(page, 0, 0, 500, 120);
@@ -541,6 +555,19 @@ void draw_bright(LivePen &p) {
         }
       }
       break;
+    case skin::kBttf:
+    case skin::kKitt:
+      for (int i = 0; i < 30 && ((float)i + 0.5f) / 30 < v; i++) {
+        const float a = bright_angle(((float)i + 0.5f) / 30);
+        if (skin::theme() == skin::kBttf) {
+          p.tick(kBrX, kBrY, a, 145, 165, 15, accent);
+          continue;
+        }
+        const Rgb c = (i < 15 ? gauge::kKittGreen : (i < 24 ? gauge::kKittAmber : gauge::kKittRed)).on;
+        p.tick(kBrX, kBrY, a, 150, 172, 16, c);
+        p.tick(kBrX, kBrY, a, 128, 144, 13.5f, c);
+      }
+      break;
     default: p.needle(kBrX, kBrY, at, 136, 26, skin::art(0xd3a24a), 0, 88);
   }
 }
@@ -595,10 +622,10 @@ void build_brightness(lv_obj_t *page) {
   s_bright_dial = skin::live(page, kBrX - 180, kBrY - 180, 360, 360, draw_bright);
   lv_obj_add_flag(s_bright_dial, LV_OBJ_FLAG_CLICKABLE);
   lv_obj_add_event_cb(s_bright_dial, bright_drag, LV_EVENT_ALL, nullptr);
-  const bool ring = th == skin::kModern || th == skin::k80s || th == skin::kHellfire;  // nothing in its middle
+  const bool ring = th == skin::kModern || th == skin::k80s || th == skin::kHellfire || th == skin::kBttf || th == skin::kKitt;  // nothing in its middle
   const float vy = th == skin::kFallout ? 310 : (ring || th == skin::kHunter ? kBrY : kBrY + 74);
   s_bright_val = skin::words(page, "", th == skin::kHunter ? T.title : T.label, kBrX, vy, Align::Center,
-                             th == skin::kFallout ? Role::Accent : Role::Main);
+                             th == skin::kFallout || th == skin::kBttf ? Role::Accent : Role::Main);
   if (ring) caption(page, "all three displays", (int)kBrY + 46);
   else if (th == skin::kFallout) caption(page, "all three displays", 470);
   skin::round_button(page, IC_MINUS, kStepX, kBrY + 20, 72, [](lv_event_t *) {
@@ -650,11 +677,11 @@ void red_tap(lv_event_t *) {
 
 void build_theme(lv_obj_t *page) {
   page_title(page, "Theme", kTitleHighY);
-  const uint8_t opts[] = {0, 6, 4, 2, 1, 3, 5};  // the order of the 10 s hold and the console
+  const uint8_t opts[] = {0, 6, 4, 2, 1, 3, 5, 7, 8};  // the order of the 10 s hold and the console
   const int n = sizeof(opts) / sizeof(opts[0]);
   for (int i = 0; i < n; i++) {
-    // four above three, so both rows fit the circle
-    const float cx = i < 4 ? 400 + ((float)i - 1.5f) * 142 : 400 + ((float)i - 5) * 142, cy = i < 4 ? 230 : 414;
+    // four above five, so both rows fit the circle
+    const float cx = i < 4 ? 400 + ((float)i - 1.5f) * 142 : 400 + ((float)i - 6) * 142, cy = i < 4 ? 230 : 414;
     const bool on = host_theme() == opts[i];
     lv_obj_t *dial = skin::picture(page, skin::mini(opts[i], on), cx, cy, skin::kMiniSize, skin::kMiniSize);
     lv_obj_add_flag(dial, LV_OBJ_FLAG_CLICKABLE);
@@ -760,6 +787,17 @@ void draw_tz(LivePen &p) {
       p.rect(230, 235, 340, 150, gauge::hex(0x0c0908));
       skin::figures(p, 400, 310, t, true);
       p.text(T.body, half, 400, 414, Align::Center, dim);
+      break;
+    case skin::kKitt: {
+      const float x = 372 + skin::figures_half(t, true) + 22;
+      skin::figures(p, 372, kTzY, t, true);
+      gauge::kitt_pad(p.s, p.X(x), p.Y(kTzY - 22), 72 * p.k, 44 * p.k, p.k, gauge::kKittGreen.on, true);
+      p.text(&elc_mi_20, half, x + 36, kTzY, Align::Center, gauge::kKittInk);
+      break;
+    }
+    case skin::kBttf:
+      skin::figures(p, 372, kTzY, t, true);
+      p.text(T.title, half, 372 + skin::figures_half(t, true) + 28, kTzY, Align::Left, accent);
       break;
     default: {
       const float w = skin::figures_half(t, true);

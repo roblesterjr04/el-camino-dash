@@ -92,7 +92,7 @@ inline bool elc_can_rigged_for_red(uint8_t theme, uint8_t flags) {
 
 /** Settings a display or the console can ask the center to change (0x212). */
 enum ElcCanSetting : uint8_t {
-  ELC_CAN_SET_THEME = 1,             // 0 Classic ("60s"), 1 Fallout, 2 Modern, 3 Hellfire, 4 Eighties ("80s"), 5 Hunter, 6 Seventies ("70s")
+  ELC_CAN_SET_THEME = 1,             // 0 Classic ("60s"), 1 Fallout, 2 Modern, 3 Hellfire, 4 Eighties ("80s"), 5 Hunter, 6 Seventies ("70s"), 7 BackToFuture ("BTTF"), 8 Kitt ("KITT")
   ELC_CAN_SET_CENTER_VIEW = 2,       // CenterViewMode
   ELC_CAN_SET_INTERFACE_SCREEN = 3,  // ELC_CAN_SCREEN_*
   ELC_CAN_SET_MEDIA_SCREEN = 4,      // ELC_CAN_SCREEN_*
@@ -244,6 +244,14 @@ struct ElcCanAudioTransport {
 };
 void elc_can_encode_audio_transport(uint8_t slot, const ElcCanAudioTransport &t, ElcCanFrame &out);
 bool elc_can_decode_audio_transport(const ElcCanFrame &f, uint8_t *slot, ElcCanAudioTransport &out);
+
+/** How loud the sound is, before the volume control: 20 Hz while there is any, then a few frames of zeros. */
+struct ElcCanAudioLevels {
+  uint8_t band[3] = {0, 0, 0};  // low, voice, high: 0..10 each
+  bool call = false;            // the caller's voice, else the music
+};
+void elc_can_encode_audio_levels(uint8_t slot, const ElcCanAudioLevels &l, ElcCanFrame &out);
+bool elc_can_decode_audio_levels(const ElcCanFrame &f, uint8_t *slot, ElcCanAudioLevels &out);
 
 /** Splits text (NUL-terminated, cut at 32 bytes) into ELC_CAN_AUDIO_TEXT_CHUNKS frames. */
 void elc_can_encode_audio_text(uint8_t slot, uint8_t serial, const char *text,

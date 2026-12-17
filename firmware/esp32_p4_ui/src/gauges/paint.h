@@ -585,9 +585,9 @@ inline uint8_t seven_seg_bits(char ch) {
   if (ch >= '0' && ch <= '9') return kDigits[ch - '0'];
   return ch == '-' ? 0x40 : 0;
 }
-/** One slanted seven-segment figure; its foot starts at x0. w x h, stroke t, all in pixels. */
+/** One seven-segment figure, leaning by `slant` of its height; its foot starts at x0. w x h, stroke t, all in pixels. */
 template <class S>
-void seven_seg(S &s, float x0, float y, float w, float h, float t, uint8_t bits, Rgb c) {
+void seven_seg(S &s, float x0, float y, float w, float h, float t, uint8_t bits, Rgb c, float slant = kSegSlant) {
   const float g = t * 0.12f, half = (h - t) * 0.5f;
   for (int k = 0; k < 7; k++) {
     if (!(bits >> k & 1)) continue;
@@ -597,9 +597,9 @@ void seven_seg(S &s, float x0, float y, float w, float h, float t, uint8_t bits,
     const float my = y + t * 0.5f + (k == 0 ? 0 : k == 6 ? half : k == 3 ? 2 * half : (k == 1 || k == 5) ? half * 0.5f : half * 1.5f);
     const float hl = (flat ? w * 0.5f : half * 0.5f) - g, hw = t * 0.5f;
     const float bx = flat ? hl : hw, by = flat ? hw : hl;
-    const float lean0 = (y + h - (my + by)) * kSegSlant, lean1 = (y + h - (my - by)) * kSegSlant;
+    const float lean0 = (y + h - (my + by)) * slant, lean1 = (y + h - (my - by)) * slant;
     fill(s, Box{mx - bx + lean0 - 1, my - by - 1, mx + bx + lean1 + 1, my + by + 1}, [&](float px, float py, Rgb &o) {
-      const float dx = fabsf(px - (y + h - py) * kSegSlant - mx), dy = fabsf(py - my);
+      const float dx = fabsf(px - (y + h - py) * slant - mx), dy = fabsf(py - my);
       const float along = flat ? dx : dy, across = flat ? dy : dx;
       o = c;
       return cover(fmaxf(across - hw, (along + across - hl) * 0.7071f));

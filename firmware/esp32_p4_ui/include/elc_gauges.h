@@ -16,8 +16,10 @@
 #include <stdint.h>
 
 /** Same numbering as the cluster bus theme register. The names on the screens are in ui_theme.h (Classic is "60s",
- *  Eighties is "80s", Seventies is "70s"). */
-enum class GaugeTheme : uint8_t { Classic = 0, Fallout = 1, Modern = 2, Hellfire = 3, Eighties = 4, Hunter = 5, Seventies = 6 };
+ *  Eighties is "80s", Seventies is "70s", BackToFuture is "BTTF"). */
+enum class GaugeTheme : uint8_t { Classic = 0, Fallout = 1, Modern = 2, Hellfire = 3, Eighties = 4, Hunter = 5, Seventies = 6, BackToFuture = 7, Kitt = 8 };
+/** How many there are. A number from the bus that is not below this is shown as Classic. */
+constexpr uint8_t kGaugeThemes = 9;
 
 enum class GaugeFace : uint8_t {
   Speedo,  // left display
@@ -56,6 +58,7 @@ struct GaugeData {
   int hour = 0, minute = 0;
   float second = 0;
   const char *date_text = nullptr;   // e.g. "Mon, Sep 28"
+  int year = 0;                      // 0 = not known
   const char *place_text = nullptr;  // line under the clock: the time source ("Boot clock") or empty
 
   bool media_connected = false;
@@ -68,6 +71,10 @@ struct GaugeData {
   bool media_radio = false;
   const char *media_detail = nullptr;
   float media_signal = -1;
+  /** Loudness now in three bands (low, voice, high), 0..10, from the audio card; zeros while it is quiet or not heard. */
+  uint8_t media_level[3] = {0, 0, 0};
+  /** The car's volume, 0..15; -1 = not known. */
+  int media_volume = -1;
   /** Album art, RGB565 with rows of art_stride pixels; nullptr when there is none. art_id changes with
    *  every new image (the face copies and scales it once). */
   const uint16_t *art_px = nullptr;

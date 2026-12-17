@@ -137,7 +137,7 @@ NVS: `cluster_i2c.h` defines the namespace `cluster` with the keys `th` (theme),
 - **Sensor UART:** [`docs/protocols/sensor_uart.md`](../../docs/protocols/sensor_uart.md). Every screen receives the
   same 115200 8N1 stream; only the center sends the `0xA5` keepalive (three TX pins on one RX would fight).
 - **Cluster I2C:** [`docs/protocols/cluster_i2c.md`](../../docs/protocols/cluster_i2c.md). Master: center. Slaves:
-  speedo `0x3C`, right screen `0x3D`. Registers `0x01` theme (0 Classic, 1 Fallout, 2 Modern, 3 Hellfire, 4 Eighties, 5 Hunter, 6 Seventies), `0x02` center view
+  speedo `0x3C`, right screen `0x3D`. Registers `0x01` theme (0 Classic, 1 Fallout, 2 Modern, 3 Hellfire, 4 Eighties, 5 Hunter, 6 Seventies, 7 BackToFuture, 8 Kitt), `0x02` center view
   (0 Tach, 1 Clock, 2 Media, 3 Efficiency), `0x03` right-screen variant. On the DigiDash board the theme also travels
   on CAN (`0x210`); the side screens take whichever arrives.
 - **CAN:** none here directly; `SensorLink::feedBus()` takes the decoded `0x100`–`0x104` frames

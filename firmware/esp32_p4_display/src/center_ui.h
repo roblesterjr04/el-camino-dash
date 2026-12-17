@@ -80,5 +80,5 @@ void center_ui_draw_fullscreen(Arduino_GFX *gfx);
 CenterViewMode center_ui_view_mode();
 
 ClusterTheme center_ui_cluster_theme();
-/** Theme order for the 10 s hold: 60s → 70s → 80s → Modern → Fallout → Hellfire → Hunter → 60s. */
+/** Theme order for the 10 s hold: 60s → 70s → 80s → Modern → Fallout → Hellfire → Hunter → BTTF → KITT → 60s. */
 ClusterTheme center_ui_next_theme(ClusterTheme t);

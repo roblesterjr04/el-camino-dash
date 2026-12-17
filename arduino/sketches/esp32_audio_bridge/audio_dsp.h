@@ -165,6 +165,29 @@ class FrameRing {
   std::atomic<size_t> _w{0}, _r{0};
 };
 
+// ---- loudness for the screens ----
+
+/** How loud the sound is in three bands, each 0..10, every 50 ms: the bars of the displays' voice box. The scale follows
+ *  the sound (per band: from its recent quiet to its recent loud), so a soft song moves the bars as far as a loud one;
+ *  what is below about -60 dBFS counts as silence. Feed it the sound from before the volume control. */
+class BandLevels {
+ public:
+  static const int kBands = 3;  // below 400 Hz, 400 Hz .. 2 kHz, above
+  static const int kMax = 10;
+  void configure(uint32_t rate);
+  /** n samples (r nullptr: mono). True when a window ended and level() is new. */
+  bool process(const float *l, const float *r, size_t n);
+  uint8_t level(int band) const { return _level[band]; }
+
+ private:
+  float _a1 = 0, _a2 = 0;            // the two crossovers' one-pole coefficients
+  float _z[4] = {0};                 // two poles each
+  float _sum[kBands] = {0};
+  uint32_t _n = 0, _window = 2400;
+  float _hi[kBands] = {-30, -30, -30}, _lo[kBands] = {-50, -50, -50};  // dB
+  uint8_t _level[kBands] = {0};
+};
+
 // ---- helpers ----
 
 /** dB to a linear gain. */

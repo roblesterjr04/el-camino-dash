@@ -169,6 +169,15 @@ void build_nodata(lv_obj_t *root) {
     lv_label_set_text(l, "NO DATA");
     return;
   }
+  if (s_theme == GaugeTheme::BackToFuture || s_theme == GaugeTheme::Kitt) {  // a window in the panel; a lit button
+    const bool kitt = s_theme == GaugeTheme::Kitt;
+    lv_obj_t *b = rect(s_nodata, cx - g.L(150), cy - g.L(36), g.L(300), g.L(72), hex(kitt ? 0xff2a1a : 0x070606), g.L(6));
+    lv_obj_set_style_border_color(b, to_lv(hex(kitt ? 0x000000 : 0xff3b2f)), 0);
+    lv_obj_set_style_border_width(b, (lv_coord_t)fmaxf(2, g.L(3)), 0);
+    lv_obj_t *l = label(s_nodata, kitt ? &elc_mi_30 : &elc_bc_46, hex(kitt ? 0x120404 : 0xff3b2f), cx, cy, g.L(290), Align::Center);
+    lv_label_set_text(l, "NO DATA");
+    return;
+  }
   const bool hell = s_theme == GaugeTheme::Hellfire;
   const bool fo = s_theme == GaugeTheme::Fallout || hell;  // both use the terminal font here
   const Rgb col = hell ? hex(0xffc83a) : (fo ? hex(0xffb347) : hex(0xff4a3d));
@@ -223,6 +232,10 @@ void gauges_show(GaugeTheme theme, GaugeFace face, uint8_t variant) {
     s_face = make_hunter(face, variant == 1);
   } else if (theme == GaugeTheme::Seventies) {
     s_face = make_seventies(face, (variant & kGaugeNight) != 0);
+  } else if (theme == GaugeTheme::BackToFuture) {
+    s_face = make_bttf(face);
+  } else if (theme == GaugeTheme::Kitt) {
+    s_face = make_kitt(face);
   } else {
     s_face = make_classic(face, variant);
   }

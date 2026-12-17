@@ -7,10 +7,12 @@
 
 #include <elc_fonts.h>
 #include <elc_gauges.h>
+#include <media_can.h>
 #include <p4_screen.h>
 #include <ui_menu.h>
 #include <ui_theme.h>
 
+#include "gauges/leds.h"
 #include "gauges/skin.h"
 
 #if defined(ARDUINO)
@@ -203,7 +205,7 @@ struct Key {
 
 struct Card {
   lv_obj_t *root, *page;  // the whole panel; the circle's square on it
-  lv_obj_t *back, *sweep, *hurt, *rim, *title, *timer, *caller, *code, *sub, *muted, *note;
+  lv_obj_t *back, *sweep, *talk, *hurt, *rim, *title, *timer, *caller, *code, *sub, *muted, *note;
   Key key[2];
   uint32_t epoch;  // the look it was built in
   int16_t backdrop;  // what `back` shows
@@ -249,6 +251,7 @@ const lv_font_t *code_font() {
     case skin::kFallout:
     case skin::kHellfire: return &elc_vt_120d;
     case skin::kModern:
+    case skin::kKitt:
     case skin::k80s: return &elc_sa_136d;
     case skin::kHunter: return &elc_np_128d;
     case skin::k70s: return &elc_bs_76d;
@@ -259,7 +262,7 @@ const lv_font_t *code_font() {
 /** These themes have figures of their own for the call time. */
 bool own_figures() {
   const uint8_t t = skin::theme();
-  return t == skin::k80s || t == skin::kHellfire || t == skin::kHunter;
+  return t == skin::k80s || t == skin::kHellfire || t == skin::kHunter || t == skin::kBttf || t == skin::kKitt;
 }
 
 void card_destroy() {
@@ -315,13 +318,91 @@ void draw_sweep(LivePen &p) {
   p.ring(x, y, 30, 2, green, lit * 0.5f);
 }
 
-/** Seconds of the call at the rim: the 70s pointer, or the 80s blocks. */
+/** BTTF, ringing: light runs in from the rim along three tubes. KITT: the scanner sweeps the upper rim. */
+float s_anim_t = 0;  // seconds into it
+void draw_arms(LivePen &p) {
+  for (int i = 0; i < 3; i++) {
+    for (int j = 0; j < gauge::kFluxBulbs; j++) {
+      const float r = skin::arm_r(i, j), x = gauge::polar_x(400, r, skin::kArmAt[i]), y = gauge::polar_y(400, r, skin::kArmAt[i]);
+      gauge::flux_bulb(p.s, p.X(x), p.Y(y), 5.2f * p.k, gauge::flux_level(j, s_anim_t), false);
+    }
+  }
+}
+Box arm_box(int i) {
+  const float a = skin::kArmAt[i], r0 = skin::arm_r(i, 0), r1 = skin::arm_r(i, gauge::kFluxBulbs - 1);
+  return gauge::box_seg(gauge::polar_x(400, r0, a), gauge::polar_y(400, r0, a), gauge::polar_x(400, r1, a), gauge::polar_y(400, r1, a), 13);
+}
+constexpr int kScanN = 34;
+uint8_t s_scan[kScanN] = {};  // brightness in 32 steps
+float scan_at(int i) { return 6.0f * ((float)i + 0.5f) - 3.0f * (float)kScanN; }
+void draw_scan(LivePen &p) {
+  for (int i = 0; i < kScanN; i++) {
+    if (s_scan[i]) p.tick(400, 400, scan_at(i), 366, 382, 26, gauge::mix(gauge::kScanOff, gauge::kScanOn, (float)s_scan[i] / 32));
+  }
+}
+void scan_motion() {
+  Box b{1e9f, 1e9f, -1e9f, -1e9f};
+  for (int i = 0; i < kScanN; i++) {
+    const uint8_t v = (uint8_t)lroundf(32 * gauge::scan_level(i, kScanN, s_anim_t));
+    if (v != s_scan[i]) {
+      s_scan[i] = v;
+      const float x = gauge::polar_x(400, 374, scan_at(i)), y = gauge::polar_y(400, 374, scan_at(i));
+      b = gauge::box_union(b, Box{x - 18, y - 18, x + 18, y + 18});
+    }
+    if (b.x1 > 0 && (i % 4 == 3 || i == kScanN - 1)) {  // a few lamps at a time, so that the dark middle is left alone
+      skin::touch(C.sweep, b);
+      b = Box{1e9f, 1e9f, -1e9f, -1e9f};
+    }
+  }
+}
+
+/** While talking: BTTF's flux capacitor (it runs by itself), or KITT's voice box, which follows the caller's voice as the
+ *  audio card measures it. */
+gauge::VoiceLevels s_voice;
+int s_voice_bar[3] = {0, 0, 0};
+/** True when a bar changed. */
+bool voice_motion(uint32_t now, float dt) {
+  uint8_t to[3];
+  if (s_demo != Demo::Off) gauge::demo_levels(s_anim_t, to);
+  else media_can_levels(to, now);
+  s_voice.step(to, dt);
+  bool changed = false;
+  for (int i = 0; i < 3; i++) {
+    const int n = s_voice.bar(i, 4);
+    changed |= n != s_voice_bar[i];
+    s_voice_bar[i] = n;
+  }
+  return changed;
+}
+constexpr Box kTalk = {305, 380, 495, 562};
+void draw_talk(LivePen &p) {
+  if (skin::theme() == skin::kBttf) {
+    if (p.Y(384) < (float)p.s.clip_y1) gauge::flux_box(p.s, p.X(400), p.Y(470), 72 * p.k);
+    gauge::flux_light(p.s, p.X(400), p.Y(470), 72 * p.k, s_anim_t, false);
+    return;
+  }
+  gauge::VoiceBox v;
+  v.cx = p.X(400);
+  v.cy = p.Y(470);
+  v.k = p.k;
+  v.rows = 9;
+  v.w = 40;
+  v.h = 8;
+  v.pitch = 12;
+  v.gap = 14;
+  v.frame(p.s);
+  v.bars(p.s, s_voice_bar);
+}
+
+/** Seconds of the call at the rim: the 70s pointer, or the 80s' and KITT's blocks. */
 void draw_rim(LivePen &p) {
   if (skin::theme() == skin::k70s) {
     p.needle(400, 400, (float)(s_secs % 60) * 6, 386, 15, skin::rgb(T.accent), 0, 359);
     return;
   }
-  for (uint32_t i = 0; i < s_secs % 60; i++) p.tick(400, 400, (float)i * 6 + 3, 360, 388, 26, skin::rgb(T.accent));
+  const bool kitt = skin::theme() == skin::kKitt;
+  const float r0 = kitt ? 366 : 360, r1 = kitt ? 382 : 388;
+  for (uint32_t i = 0; i < s_secs % 60; i++) p.tick(400, 400, (float)i * 6 + 3, r0, r1, 26, skin::rgb(T.accent));
 }
 
 /** The piece of the rim that shows second `sec`. */
@@ -346,11 +427,24 @@ void card_motion(uint32_t now) {
   const uint32_t since = now - s_ring_ms;
   if (C.sweep && !lv_obj_has_flag(C.sweep, LV_OBJ_FLAG_HIDDEN) && now - s_sweep_ms >= 33) {
     s_sweep_ms = now;
+    if (skin::theme() != skin::kHunter) {
+      s_anim_t = (float)since / 1000.0f;
+      if (skin::theme() == skin::kKitt) scan_motion();
+      else for (int i = 0; i < 3; i++) skin::touch(C.sweep, arm_box(i));
+      return;
+    }
     const float at = (float)(since % kSweepMs) * (360.0f / (float)kSweepMs);
     skin::touch(C.sweep, gauge::box_union(sweep_box(s_sweep_at), sweep_box(at)));
     s_sweep_at = at;
     const float x = gauge::polar_x(400, kContactR, kContactAt), y = gauge::polar_y(400, kContactR, kContactAt);
     skin::touch(C.sweep, Box{x - 32, y - 32, x + 32, y + 32});
+  }
+  if (C.talk && !lv_obj_has_flag(C.talk, LV_OBJ_FLAG_HIDDEN) && now - s_sweep_ms >= 33) {
+    const float dt = (float)(now - s_sweep_ms) / 1000.0f;
+    s_sweep_ms = now;
+    s_anim_t = (float)(now % 7200000u) / 1000.0f;
+    if (skin::theme() == skin::kBttf) skin::touch(C.talk, Box{345, 410, 455, 535});
+    else if (voice_motion(now, dt)) skin::touch(C.talk, Box{320, 414, 480, 526});
   }
   if (C.hurt) {
     const lv_opa_t o = s_incoming ? hurt_opa(since) : (lv_opa_t)LV_OPA_TRANSP;
@@ -543,16 +637,22 @@ void card_build() {
   const uint8_t th = skin::theme();
   C.back = lv_img_create(C.page);
   if (th == skin::kHunter) C.sweep = skin::live(C.page, 0, 0, 800, 800, draw_sweep);
+  if (th == skin::kBttf) C.sweep = skin::live(C.page, 0, 0, 800, 800, draw_arms);
+  if (th == skin::kKitt) C.sweep = skin::live(C.page, 0, 0, 800, 800, draw_scan);
+  if (th == skin::kBttf || th == skin::kKitt) {
+    C.talk = skin::live(C.page, kTalk.x0, kTalk.y0, kTalk.x1 - kTalk.x0, kTalk.y1 - kTalk.y0, draw_talk);
+    lv_obj_add_flag(C.talk, LV_OBJ_FLAG_HIDDEN);
+  }
   if (th == skin::kHellfire) {
     C.hurt = layer(C.page);
     lv_obj_set_style_bg_color(C.hurt, lv_color_hex(0xe00800), 0);
     lv_obj_set_style_bg_opa(C.hurt, LV_OPA_TRANSP, 0);
     lv_obj_add_flag(C.hurt, LV_OBJ_FLAG_HIDDEN);
   }
-  if (th == skin::k70s || th == skin::k80s) C.rim = skin::live(C.page, 0, 0, 800, 800, draw_rim);
+  if (th == skin::k70s || th == skin::k80s || th == skin::kKitt) C.rim = skin::live(C.page, 0, 0, 800, 800, draw_rim);
 
   C.title = skin::words(C.page, "", T.body, 400, 258, Align::Center, Role::Dim, 520);
-  if (th == skin::k80s || th == skin::kHunter) lv_obj_set_style_text_letter_space(C.title, 2, 0);
+  if (th == skin::k80s || th == skin::kHunter || th == skin::kBttf || th == skin::kKitt) lv_obj_set_style_text_letter_space(C.title, 2, 0);
   C.timer = own_figures() ? skin::live(C.page, 200, 222, 400, 72, draw_timer)
                           : skin::words(C.page, "", T.title, 400, 258, Align::Center, Role::Accent, 400);
   C.caller = skin::words(C.page, "", T.label, 400, 344, Align::Center, Role::Main, 600);
@@ -714,6 +814,7 @@ void card_apply(const View &v, uint32_t now) {
   s_incoming = ringing && s_st.call == ELC_CAN_CALL_INCOMING;
   set_hidden(C.sweep, !ringing);
   set_hidden(C.rim, !timer);
+  set_hidden(C.talk, !timer || v.muted || v.note);  // those take its place
 
   // The call time is the heading of an active call, in the theme's own figures; other states are words.
   set_hidden(C.title, timer);

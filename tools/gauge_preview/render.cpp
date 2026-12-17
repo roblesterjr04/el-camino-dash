@@ -1,5 +1,5 @@
 // Host renderer: draws gauge faces with the firmware's LVGL code and writes PPM images.
-//   render <out.ppm> <theme 0..6> <face 0..5> <variant> [W H] [nodata] [steps]
+//   render <out.ppm> <theme 0..8> <face 0..5> <variant> [W H] [nodata] [steps]
 //   PHONE="<mode>" adds the call card (`phone demo <mode>`, e.g. "active muted"), 4 min 32 s into the call.
 //     CALL_MS=<ms> plays the call for that long instead (ringing sweep, flash); HANGUP_MS=<ms> then ends it and plays on (melt).
 //   ACC=1 puts four accessories with a settings page on the bus.  ART=<file.ppm> is the album cover (200x200, P6).
@@ -11,6 +11,7 @@
 #include <string.h>
 #include <lvgl.h>
 #include <elc_gauges.h>
+#include <leds.h>
 #include <phone_can.h>
 #include <ui_menu.h>
 #include <accessory_can.h>
@@ -52,12 +53,15 @@ static GaugeData sample(int step) {
   d.minute = 8;
   d.second = 32;
   d.date_text = "Mon, Sep 28";
+  d.year = 2026;
   d.place_text = "";
   d.media_connected = true;
   d.media_title = "billy";
   d.media_artist = "Stephen Wilson Jr.";
   d.media_elapsed = 83 + step;
   d.media_duration = 215;
+  gauge::demo_levels(0.15f * (float)step, d.media_level);
+  d.media_volume = getenv("VOL") ? atoi(getenv("VOL")) : 5;
   if (getenv("RADIO")) {  // the radio as media_can_fill_radio() fills it from the radio's NOW PLAYING
     d.media_radio = true;
     d.media_title = "101.1 FM  KGSR";
@@ -223,6 +227,19 @@ int main(int argc, char **argv) {
     ms += 16; host_set_ms(ms); g_flushed = 0; gauges_update(d, ms); lv_refr_now(nullptr);
     fprintf(stderr, "one step later: %ld px redrawn (%.1f%% of screen)\n", g_flushed, 100.0 * g_flushed / (W * H));
     for (int k = 0; k < 60; k++) { ms += 16; host_set_ms(ms); gauges_update(d, ms); lv_refr_now(nullptr); }
+  }
+  if (const char *up = getenv("VOL_UP")) {  // VOL_UP=<ms>: that long after the volume was turned up to the middle
+    d.media_volume = 8;
+    long most = 0;
+    for (int k = 0, n = atoi(up); k < n; k += 33) {
+      ms += 33;
+      host_set_ms(ms);
+      g_flushed = 0;
+      gauges_update(d, ms);
+      lv_refr_now(nullptr);
+      if (g_flushed > most) most = g_flushed;
+    }
+    fprintf(stderr, "volume up: at most %ld px a frame, %ld in the last\n", most, g_flushed);
   }
   if (const char *mn = getenv("MENU")) {
     static uint8_t s_th;

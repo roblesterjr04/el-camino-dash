@@ -258,6 +258,17 @@ static void test_audio() {
   CHECK(elc_can_decode_audio_transport(f, &slot, r) && r.art_id == 42);
   f.len = 7;  // a bridge from before album art over CAN
   CHECK(elc_can_decode_audio_transport(f, &slot, r) && r.art_id == 0);
+  ElcCanAudioLevels lv, lr;
+  lv.band[0] = 3;
+  lv.band[1] = 10;
+  lv.band[2] = 12;  // out of range: read as 10
+  lv.call = true;
+  ElcCanFrame lf;
+  elc_can_encode_audio_levels(4, lv, lf);
+  CHECK(lf.id == 0x507 && lf.len == 4 && elc_can_decode_audio_levels(lf, &slot, lr));
+  CHECK(slot == 4 && lr.band[0] == 3 && lr.band[1] == 10 && lr.band[2] == 10 && lr.call);
+  CHECK(!elc_can_decode_audio_levels(f, &slot, lr) && !elc_can_decode_audio_transport(lf, &slot, r));
+  slot = 1;
   ElcCanFrame textf[ELC_CAN_AUDIO_TEXT_CHUNKS];
   elc_can_encode_audio_text(1, 3, "x", textf);
   CHECK(!elc_can_decode_audio_transport(textf[0], &slot, r));

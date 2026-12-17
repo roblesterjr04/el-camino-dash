@@ -46,7 +46,7 @@ Each `SPEC` is comma-separated: `theme,face,variant[,nodata[,phone[,menu]]]`.
 
 | Field | Values |
 | --- | --- |
-| `theme` | `0` 60s (Classic), `1` Fallout, `2` Modern, `3` Hellfire, `4` 80s, `5` Hunter (variant 1: rigged for red), `6` 70s (60s and 70s: variant + 2 is lit for night) |
+| `theme` | `0` 60s (Classic), `1` Fallout, `2` Modern, `3` Hellfire, `4` 80s, `5` Hunter (variant 1: rigged for red), `6` 70s, `7` BTTF, `8` KITT (60s and 70s: variant + 2 is lit for night) |
 | `face` | `0` Speedo (left), `1` Tach, `2` Clock, `3` Media, `4` Econ (center views), `5` Right (fuel / oil / temp / charge) |
 | `variant` | Right display, Classic only: `0` classic_1, `1` classic_2. Default `0` |
 | `nodata` | `1` renders the face as if sensor data stopped (needles at rest, **NO DATA**). Default `0` |
@@ -56,7 +56,7 @@ Each `SPEC` is comma-separated: `theme,face,variant[,nodata[,phone[,menu]]]`.
 Leave a field empty to skip it (`0,1,0,0,,6` opens the menu with no phone demo). With a `menu`, the phone demo runs
 underneath it, 25 s in. Without a menu, the call card is shown 4 min 32 s into the call.
 
-Two environment variables change the sample data (they pass through `preview.py` to the renderer):
+These environment variables change the sample data (they pass through `preview.py` to the renderer):
 
 | Variable | Effect |
 | --- | --- |
@@ -67,6 +67,8 @@ Two environment variables change the sample data (they pass through `preview.py`
 | `BOOT=1` | No wall time (boot clock) and no phone |
 | `HEAD=<deg>` | The GPS heading (default 312) |
 | `NOHEAD=1` | No GPS heading |
+| `VOL=5` | The car's volume, 0 to 15 (the knob on BTTF's media face) |
+| `VOL_UP=330` | That many milliseconds after the volume was turned up to 8 (BTTF's speaker blows) |
 
 ### Examples
 

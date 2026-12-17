@@ -326,7 +326,7 @@ static CenterViewMode next_view(CenterViewMode v) {
 void center_ui_apply_setting(const ElcCanSettingRequest &r) {
   switch (r.setting) {
     case ELC_CAN_SET_THEME:
-      if (r.value <= 6) center_ui_set_theme(cluster_theme_from_reg(r.value));
+      if (r.value <= 8) center_ui_set_theme(cluster_theme_from_reg(r.value));
       break;
     case ELC_CAN_SET_CENTER_VIEW:
       if (r.value <= 3) center_ui_set_view((CenterViewMode)r.value);
@@ -356,6 +356,8 @@ ClusterTheme center_ui_next_theme(ClusterTheme t) {
     case ClusterTheme::Modern: return ClusterTheme::Fallout;
     case ClusterTheme::Fallout: return ClusterTheme::Hellfire;
     case ClusterTheme::Hellfire: return ClusterTheme::Hunter;
+    case ClusterTheme::Hunter: return ClusterTheme::BackToFuture;
+    case ClusterTheme::BackToFuture: return ClusterTheme::Kitt;
     default: return ClusterTheme::Classic;
   }
 }

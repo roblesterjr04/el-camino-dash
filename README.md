@@ -136,7 +136,8 @@ Ideas for cards nobody has built yet: transmission or oil temperature, wideband 
   efficiency. Vector faces (LVGL) scale to 720×720 and 800×800 panels. If sensor data stops for 400 ms the needles
   fall to rest and the face shows **NO DATA** rather than a false zero.
 - **Themes.** 60s (black glass, chrome, cream numerals), 80s (digital dash: teal segments and bar graphs), Modern (flat,
-  orange arcs), Fallout (green phosphor), Hellfire (1990s shooter pixel art), 70s (a 1970s German sports car) and Hunter (a submarine's control room, all red at night).
+  orange arcs), Fallout (green phosphor), Hellfire (1990s shooter pixel art), 70s (a 1970s German sports car), Hunter (a submarine's control room, all red at night),
+  BTTF (the time machine: stainless steel, LED windows and a flux capacitor) and KITT (a talking car's red LED dash).
   Every theme shows the direction of travel from the GPS card.
   A long press on the center screen changes all three screens at once.
 

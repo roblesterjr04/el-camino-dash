@@ -12,6 +12,7 @@
 
 #include <new>
 
+#include "leds.h"
 #include "pixel.h"
 
 #if defined(ESP_PLATFORM)
@@ -267,6 +268,9 @@ struct Path {
   }
 };
 
+/** What lights a plate of these two up: the knob, being the chosen one, or its meaning (a list row only shows that at its edge). */
+bool kitt_lit(const Plate &p) { return p.focus || p.chosen || (p.tone != Tone::None && !p.row); }
+
 bool pixels() { return s_theme == kFallout || s_theme == kHellfire; }
 
 /** A Material icon d units across. The pixel themes get it in coarse cells, like their lettering. */
@@ -309,6 +313,12 @@ void arrow(Art &a, float x, float y, bool left, Rgb c, float w = 4) {
     return;
   }
   const float s = left ? 1 : -1;
+  if (s_theme == kBttf || s_theme == kKitt) {  // a solid head
+    const float q = w < 4 ? 0.8f : 1, l[3][2] = {{x - 9 * q, y}, {x + 7 * q, y - 11 * q}, {x + 7 * q, y + 11 * q}},
+                r[3][2] = {{x + 9 * q, y}, {x - 7 * q, y + 11 * q}, {x - 7 * q, y - 11 * q}};
+    a.poly(left ? l : r, 3, c);
+    return;
+  }
   a.line(x + 6 * s, y - 12, x - 6 * s, y, w, c);
   a.line(x - 6 * s, y, x + 6 * s, y + 12, w, c);
 }
@@ -415,6 +425,28 @@ void paint_plate(Art &a, const Plate &p) {
       if (p.focus && tone) a.outline(x + 2.5f, y + 2.5f, roundf(w / 5) * 5 - 5, roundf(h / 5) * 5 - 5, hex(0xffd84a), 5);
       break;
     }
+    case kBttf:  // a black window in the panel; its edge lights up
+      a.rect(x, y, w, h, hex(0x4b5257), 7);
+      a.rect(x, y + 2, w, h - 2, hex(0xc3c9cd), 7);
+      a.rect(x + 3, y + 3, w - 6, h - 6, hex(0x0a0a0b), 5);
+      if (p.chosen) {
+        a.rect(x + 6, y + 6, w - 12, h - 12, acc, 3);
+      } else if (p.focus || tone) {
+        const Rgb c = p.focus ? acc : tc;
+        a.rect(x + 3, y + 3, w - 6, h - 6, mix(c, hex(0x070606), 0.84f), 5);
+        a.outline(x + 6.5f, y + 6.5f, w - 13, h - 13, c, 3, 3);
+      }
+      break;
+    case kKitt:
+      if (kitt_lit(p)) {
+        gauge::kitt_pad(a.s, a.X(x), a.Y(y), w * a.k, h * a.k, a.k, p.focus ? acc : (p.chosen ? rgb(P.bad) : tc), true);
+      } else {
+        a.rect(x, y, w, h, kBlack, 8);
+        a.rect(x + 1, y + 1, w - 2, h - 2, tone ? tc : hex(0x45302d), 7);
+        a.rect(x + 3, y + 3, w - 6, h - 6, hex(0x1a1313), 5);
+        a.rect(x + 6, y + 5, w - 12, h * 0.3f, kWhite, 3, 0.05f);
+      }
+      break;
     default: {
       if (red_key(p)) {
         const bool lit = p.tone == Tone::Ok || p.chosen;
@@ -452,12 +484,14 @@ void paint_plate(Art &a, const Plate &p) {
         a.slant(ex + (float)(i - 1) * (left ? 11 : -11) - 3, cy - 17, 7, 34, 4, mix(tone ? tc : rgb(P.dim), rgb(P.surface), fade[i]));
       }
     } else {
-      const bool own = s_theme == kModern || pixels() || red_key(p) || !tone;
-      arrow(a, ex, cy, left, own ? ink : tc);
+      const bool two = s_theme == kBttf || s_theme == kKitt;
+      const bool own = s_theme == kModern || pixels() || red_key(p) || !tone || two;
+      arrow(a, ex, cy, left, two && !tone && !p.focus ? rgb(P.dim) : (own ? ink : tc));
     }
   }
-  if (p.icon) icon(a, p.icon, x + 36, cy, 30, pixels() && p.focus ? ink : rgb(p.icon_on ? P.accent : P.dim));
-  if (p.more) arrow(a, x + w - 34, cy, false, pixels() ? ink : rgb(p.focus ? P.accent : P.dim), 3.5f);
+  const bool filled = (pixels() && p.focus) || (s_theme == kKitt && kitt_lit(p));
+  if (p.icon) icon(a, p.icon, x + 36, cy, 30, filled ? ink : rgb(p.icon_on ? P.accent : P.dim));
+  if (p.more) arrow(a, x + w - 34, cy, false, pixels() || filled ? ink : rgb(p.focus ? P.accent : P.dim), 3.5f);
   if (p.lamp && p.focus && s_theme == k60s) jewel(a, x + w - 32, cy, 10, acc);
   if (p.row && p.focus && s_theme == kFallout) gauge::text(a.s, T.sub, ">", a.X(x + (p.icon ? 66 : 28)), a.Y(cy), Align::Center, ink);
 }
@@ -638,6 +672,31 @@ void paint_back(Art &a, Back b, Rgb ring) {
       lv_mem_free(px.b);
       break;
     }
+    case kBttf:
+      gauge::stainless(c, a.k);
+      for (int i = 0; i < 12; i++) {
+        const float p = 15 + 30 * (float)i;
+        gauge::cross_screw(c, a.X(polar_x(400, 380, p)), a.Y(polar_y(400, 380, p)), a.k, (float)(i * 37));
+      }
+      a.disc(400, 400, 361, hex(0x4b5257));
+      a.disc(400, 401, 359, hex(0xd5dadd));
+      a.disc(400, 400, 356, rgb(P.bg));
+      if (b == Back::Ring) {  // flux tubes, running in from the rim
+        for (int i = 0; i < 3; i++) {
+          const float at = kArmAt[i], r0 = arm_r(i, 0) - 12, r1 = arm_r(i, 5) + 12;
+          for (int pass = 0; pass < 2; pass++) {
+            a.line(polar_x(400, r0, at), polar_y(400, r0, at), polar_x(400, r1, at), polar_y(400, r1, at), pass ? 20 : 26, hex(pass ? 0x0a0d0f : 0x333b41));
+          }
+          for (int j = 0; j < gauge::kFluxBulbs; j++) a.disc(polar_x(400, arm_r(i, j), at), polar_y(400, arm_r(i, j), at), 6, hex(0x3a3018));
+        }
+      }
+      if (!menu) a.ring(400, 400, 350, 3, ring);
+      break;
+    case kKitt:
+      gauge::black_glass(c, a.k);
+      for (int i = 0; i < 60; i++) a.tick(400, 400, (float)i * 6 + 3, 366, 382, 26, gauge::kScanOff);
+      a.ring(400, 400, 354, 2.5f, menu ? hex(0x2b1a18) : ring);
+      break;
     default: {
       const Rgb panel = hex(0x8ea598), lo = hex(0x5f7569), hi = hex(0xb4c6ba);
       a.rect(0, 0, 800, 800, panel);
@@ -736,7 +795,7 @@ Rgb rgb(lv_color_t c) {
   const uint32_t v = lv_color_to32(c);
   return Rgb{(float)((v >> 16) & 0xFF), (float)((v >> 8) & 0xFF), (float)(v & 0xFF)};
 }
-bool capitals() { return s_theme == k80s || s_theme == kFallout || s_theme == kHellfire || s_theme == kHunter; }
+bool capitals() { return s_theme == k80s || s_theme == kFallout || s_theme == kHellfire || s_theme == kHunter || s_theme == kBttf || s_theme == kKitt; }
 
 const char *lettered(char *out, size_t n, const char *s) {
   size_t k = 0;
@@ -807,6 +866,8 @@ lv_color_t plate_ink(const Plate &p) {
       if (p.focus || p.tone == Tone::Ok) return lv_color_hex(0x021206);
       return p.tone == Tone::Bad ? T.bad : T.text;
     case kHellfire: return lv_color_hex(0xfff3d6);
+    case kBttf: return p.focus ? T.accent : (p.tone == Tone::None || p.row ? T.text : (p.tone == Tone::Ok ? T.ok : T.bad));
+    case kKitt: return kitt_lit(p) ? T.ink : T.text;
     case kHunter:
       if (red_key(p)) return p.tone == Tone::Ok ? lv_color_hex(0x120101) : (p.tone == Tone::Bad ? T.bad : T.text);
       return T.text;
@@ -836,13 +897,23 @@ const lv_img_dsc_t *knob(int d, const char *ic, Ink ink, bool focus, bool soft) 
       for (int i = 0; i < 360; i += 12) a.tick(cx, cy, (float)i, r - 5, r, 2.5f, hex(night() ? 0x4a3a26 : 0x3f4242));
       shaded_disc(a, cx, cy, r - 7, rocker);
       if (focus) a.ring(cx, cy, r - 7, 4, acc);
-    } else if (s_theme == k80s || pixels()) {
+    } else if (s_theme == k80s || s_theme == kKitt || pixels()) {
       Plate p;
       p.w = p.h = (int16_t)d;
       p.focus = focus;
       const uint8_t th = s_theme;
       paint_plate(a, p);
+      if (th == kKitt && focus) c = rgb(plate_ink(p));
       if (pixels() || (th == k80s && ink == Ink::Text)) c = ink == Ink::Dim ? c : rgb(plate_ink(p));
+    } else if (s_theme == kBttf) {
+      a.disc(cx, cy + 3, r + 1, kBlack, 0.6f);
+      a.disc(cx, cy, r, hex(0x4b5257));
+      a.disc(cx, cy + 1, r - 1, hex(0xc3c9cd));
+      a.disc(cx, cy, r - 5, hex(0x0a0a0b));
+      if (focus) {
+        a.disc(cx, cy, r - 5, mix(acc, hex(0x070606), 0.84f));
+        a.ring(cx, cy, r - 9, 3, acc);
+      }
     } else if (s_theme == kModern) {
       a.disc(cx, cy, r, hex(0x22282c));
       if (focus) a.ring(cx, cy, r - 1, 3, acc);
@@ -897,7 +968,7 @@ const lv_img_dsc_t *backdrop(Back b, Mark m, lv_color_t ring) {
       }
       if (b != Back::Menu) a.ring(400, 400, 356, 4, rc);
     }
-    if (m == Mark::Phone) phone_mark(a, rgb(T.accent));
+    if (m == Mark::Phone) phone_mark(a, rgb(s_theme == kKitt ? T.bad : T.accent));
     else if (m == Mark::Bluetooth) icon(a, "\xEE\x86\xA7", 400, 188, 56, rgb(T.accent));
   });
 }
@@ -928,6 +999,15 @@ const lv_img_dsc_t *lamp(int level) {
         a.rect(x - 10, y - 10, 20, 20, kBlack);
         a.rect(x - 5, y - 5, 10, 10, c);
         if (s_theme == kHellfire) a.rect(x - 5, y - 5, 5, 5, mix(c, kWhite, 0.45f));
+        break;
+      case kBttf:
+        a.disc(x, y, 10, hex(0x4b5257));
+        a.disc(x, y, 7.5f, c);
+        a.disc(x - 2.5f, y - 2.5f, 2.2f, kWhite, 0.7f);
+        break;
+      case kKitt:
+        a.rect(x - 11, y - 7, 22, 14, kBlack, 4);
+        a.rect(x - 9, y - 5, 18, 10, c, 3);
         break;
       default:
         a.disc(x, y, 9, art(red() ? 0x5f7569 : 0x8ea598));
@@ -978,6 +1058,16 @@ const lv_img_dsc_t *toggle(bool on) {
         a.rect(q + 10, y - 5, 5, 10, hex(0x4b443a));
         break;
       }
+      case kBttf:
+        a.rect(x - 35, y - 18, 70, 36, hex(0xc3c9cd), 5);
+        a.rect(x - 32, y - 15, 64, 30, hex(0x0a0a0b), 3);
+        a.rect(x + 1, y - 13, 29, 26, on ? rgb(P.ok) : hex(0x1a1d20), 2);
+        a.rect(x - 30, y - 13, 29, 26, on ? hex(0x1a1d20) : rgb(P.bad), 2);
+        break;
+      case kKitt:
+        gauge::kitt_pad(a.s, a.X(x - 36), a.Y(y - 18), 35 * a.k, 36 * a.k, a.k, rgb(P.bad), !on);
+        gauge::kitt_pad(a.s, a.X(x + 1), a.Y(y - 18), 35 * a.k, 36 * a.k, a.k, rgb(P.ok), on);
+        break;
       default: {  // a bat-handle switch and its light
         const float tx = x + 14, dy = on ? -1 : 1;
         a.disc(tx, y, 17, hex(0x5f7569));
@@ -1001,7 +1091,10 @@ const lv_img_dsc_t *dot(bool on) {
     const float m = kMarkSize * 0.5f;
     const Rgb c = rgb(on ? P.accent : P.line);
     if (s_theme == k60s && on) jewel(a, m, m, 9, c);
-    else if (pixels()) a.rect(m - (on ? 7 : 4), m - (on ? 7 : 4), on ? 14 : 8, on ? 14 : 8, c);
+    else if (s_theme == kBttf) {
+      a.disc(m, m, on ? 8 : 5, hex(0x333b41));
+      a.disc(m, m, on ? 6 : 3.5f, on ? c : gauge::kLedAmber.off);
+    } else if (pixels()) a.rect(m - (on ? 7 : 4), m - (on ? 7 : 4), on ? 14 : 8, on ? 14 : 8, c);
     else a.disc(m, m, on ? 7 : 4, s_theme == kHunter && !on ? hex(0x5f7569) : c);
   });
 }
@@ -1056,6 +1149,18 @@ const lv_img_dsc_t *bright_dial() {
             }
             a.rect(m + 5 * (float)x, m + 5 * (float)y, 5, 5, c);
           }
+        }
+        break;
+      case kBttf:
+        a.arc(m, m, 155, 34, -138, 138, hex(0xc3c9cd));
+        a.arc(m, m, 155, 28, -137, 137, hex(0x070606));
+        for (int i = 0; i < 30; i++) a.tick(m, m, at(((float)i + 0.5f) / 30), 145, 165, 15, gauge::kLedAmber.off);
+        break;
+      case kKitt:
+        for (int i = 0; i < 30; i++) {
+          const gauge::Led &c = i < 15 ? gauge::kKittGreen : (i < 24 ? gauge::kKittAmber : gauge::kKittRed);
+          a.tick(m, m, at(((float)i + 0.5f) / 30), 150, 172, 16, c.off);
+          a.tick(m, m, at(((float)i + 0.5f) / 30), 128, 144, 13.5f, c.off);
         }
         break;
       default:  // a panel rheostat
@@ -1136,6 +1241,28 @@ const lv_img_dsc_t *paint_mini(uint8_t t, bool chosen) {
         a.disc(m, m, r - 15, bg);
         f = &elc_vt_56;
         break;
+      case kBttf:
+        a.disc(m, m, r, hex(0xa7adb2));
+        for (int d = -49; d <= 49; d += 7) {
+          const float q = sqrtf(r * r - (float)(d * d));
+          a.rect(m - q, m + (float)d, 2 * q, 1.2f, kWhite, 0, 0.25f);
+        }
+        for (int i = -112; i <= 112; i += 14) a.tick(m, m, (float)i, r - 12, r - 4, 7, (i < 0 ? gauge::kLedGreen : (i < 70 ? gauge::kLedAmber : gauge::kLedRed)).on);
+        a.rect(m - 32, m - 22, 64, 37, hex(0x22262a), 4);
+        a.rect(m - 30, m - 20, 60, 33, hex(0x070606), 3);
+        gauge::text(a.s, f, "Aa", a.X(m), a.Y(m - 4), Align::Center, gauge::kLedRed.on);
+        a.rect(m - 18, m + 20, 36, 6, hex(0xb01f1b), 1);
+        return;
+      case kKitt:
+        a.disc(m, m, r, bg);
+        for (int i = -112; i <= 112; i += 9) {
+          const Rgb c = (i < -20 ? gauge::kKittGreen : (i < 55 ? gauge::kKittAmber : gauge::kKittRed)).on;
+          a.tick(m, m, (float)i, r - 8, r - 1, 5.5f, c);
+          a.tick(m, m, (float)i, r - 14, r - 10, 4.5f, c);
+        }
+        gauge::text(a.s, &elc_sa_38, "Aa", a.X(m), a.Y(m - 4), Align::Center, text);
+        for (int i = 0; i < 5; i++) a.rect(m - 20 + 8.4f * (float)i, m + 18, 6.4f, 6, mix(rgb(q.bad), bg, 0.38f * (float)abs(i - 2)), 1);
+        return;
       default:
         a.disc(m, m, r, hex(0x8ea598));
         a.disc(m, m, r - 9, hex(0xd3a24a));
@@ -1198,6 +1325,8 @@ struct Fig {
 };
 Fig fig(bool big) {
   if (s_theme == k80s) return big ? Fig{52, 92, 12, 20, 12} : Fig{30, 52, 7, 14, 7};
+  if (s_theme == kBttf) return big ? Fig{52, 92, 11, 16, 12} : Fig{30, 52, 7, 11, 9};
+  if (s_theme == kKitt) return big ? Fig{52, 92, 11, 16, 12} : Fig{30, 52, 7, 11, 7};
   if (s_theme == kHunter) return big ? Fig{78, 116, 0, 0, 36} : Fig{34, 50, 0, 0, 18};
   return big ? Fig{70, 90, 0, 10, 30} : Fig{35, 45, 0, 5, 15};
 }
@@ -1216,24 +1345,32 @@ void figures(LivePen &p, float cx, float cy, const char *s, bool big) {
     pixel_number(p, cx, cy - f.h * 0.5f, s, big ? 2 : 1, big ? Ramp::Red : Ramp::Amber);
     return;
   }
-  const Rgb accent = rgb(T.accent);
+  const bool bttf = s_theme == kBttf, kitt = s_theme == kKitt, segments = s_theme == k80s || bttf || kitt;
+  const gauge::Led led = kitt ? gauge::kKittRed : (big ? gauge::kLedGreen : gauge::kLedAmber);  // not the 80s
+  const Rgb accent = bttf || kitt ? led.on : rgb(T.accent), ghost = bttf || kitt ? led.off : hex(0x0a1f1d);
+  const float slant = bttf ? 0 : gauge::kSegSlant;
   const float y = cy - f.h * 0.5f;
   float x = cx - figures_half(s, big);
+  if (bttf) {  // in a window
+    const float q = big ? 14 : 12, v = big ? 12 : 8;
+    p.rect(x - q, y - v, 2 * (cx - x + q), f.h + 2 * v, hex(0x4b5257), 7);
+    p.rect(x - q + 2, y - v + 2, 2 * (cx - x + q) - 4, f.h + 2 * v - 4, hex(0x070606), 5);
+  }
   for (; *s; s++) {
     if (*s == ':') {
-      if (s_theme == k80s) {
+      if (segments && !bttf) {
         for (float v = 0.3f; v < 0.8f; v += 0.4f) p.rect(x + f.h * (1 - v) * 0.12f, y + f.h * v - f.t * 0.5f, f.t, f.t, accent);
       } else {
-        const float r = big ? 7 : 3.5f, d = big ? 20 : 9;
+        const float r = bttf ? (big ? 6 : 4.5f) : (big ? 7 : 3.5f), d = big ? 20 : 9;
         p.disc(x + f.colon * 0.5f, cy - d, r, accent);
         p.disc(x + f.colon * 0.5f, cy + d, r, accent);
       }
       x += f.colon + f.gap;
       continue;
     }
-    if (s_theme == k80s) {
-      gauge::seven_seg(p.s, p.X(x), p.Y(y), f.w * p.k, f.h * p.k, f.t * p.k, 0x7F, hex(0x0a1f1d));
-      gauge::seven_seg(p.s, p.X(x), p.Y(y), f.w * p.k, f.h * p.k, f.t * p.k, gauge::seven_seg_bits(*s), accent);
+    if (segments) {
+      gauge::seven_seg(p.s, p.X(x), p.Y(y), f.w * p.k, f.h * p.k, f.t * p.k, 0x7F, ghost, slant);
+      gauge::seven_seg(p.s, p.X(x), p.Y(y), f.w * p.k, f.h * p.k, f.t * p.k, gauge::seven_seg_bits(*s), accent, slant);
     } else {  // a drum behind its window
       const char one[2] = {*s, 0};
       p.rect(x - 5, y - 5, f.w + 10, f.h + 10, red() ? hex(0x4a0f0a) : hex(0x5f7569), 4);
@@ -1253,7 +1390,7 @@ int px(float u) { return (int)lroundf(u * s_k); }
 
 lv_color_t role_ink(const Plate *p, Role r) {
   if (p) {
-    if (r == Role::Main || p->chosen || (s_theme == kFallout && p->focus)) return plate_ink(*p);
+    if (r == Role::Main || p->chosen || (s_theme == kFallout && p->focus) || (s_theme == kKitt && kitt_lit(*p))) return plate_ink(*p);
     if (s_theme == kHellfire) {  // on steel
       static constexpr uint32_t kOn[5] = {0, 0xd8ccb2, 0xffd84a, 0xa6e85a, 0xffb09a};
       return lv_color_hex(kOn[(uint8_t)r]);

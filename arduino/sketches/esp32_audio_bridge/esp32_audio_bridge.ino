@@ -985,6 +985,23 @@ static void can_publish() {
   }
 }
 
+/** The loudness for KITT's voice box, 20 times a second while there is sound; three more frames of zeros end it. */
+static void can_publish_levels() {
+  static uint32_t s_n = 0;
+  static uint8_t s_zeros = 3;
+  ElcCanAudioLevels l;
+  const uint32_t n = engine_levels(l.band, &l.call);
+  if (n == s_n) return;
+  s_n = n;
+  if (l.band[0] | l.band[1] | l.band[2]) s_zeros = 0;
+  else if (s_zeros >= 3) return;
+  else s_zeros++;
+  if (s_can.txFree() < 4) return;  // the next one is 50 ms away
+  ElcCanFrame f;
+  elc_can_encode_audio_levels(s_can_slot, l, f);
+  s_can.send(f);
+}
+
 /** One phone text, only when the TX queue has room for all of it (it is repeated anyway). */
 static bool can_send_phone_text(uint8_t kind, uint8_t serial, const char *text) {
   if (s_can.txFree() < ELC_CAN_PHONE_TEXT_CHUNKS + 1) return false;
@@ -1330,7 +1347,10 @@ void loop() {
   can_send_chimes_done();
   can_send_boot_log();
   can_send_link_log();
-  if (!fw_updating()) can_serve_art();
+  if (!fw_updating()) {
+    can_serve_art();
+    can_publish_levels();
+  }
   static uint32_t s_phone_ms = 0;
   if (millis() - s_phone_ms >= 50u) {
     s_phone_ms = millis();

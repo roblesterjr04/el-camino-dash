@@ -28,6 +28,14 @@ UiTheme ui_theme(uint8_t t, bool red, bool night) {
     th = {lv_color_hex(0x0b0c0c), lv_color_hex(0xf7f6f0), lv_color_hex(0xa8aaa7), lv_color_hex(0x757875),
           lv_color_hex(0xff5a1e), lv_color_hex(0x120500), lv_color_hex(0x1c1e1e), lv_color_hex(0x3c3f3f),
           lv_color_hex(0x6fcf7f), lv_color_hex(0xff4436), &elc_bs_54, &elc_bs_44, &elc_b_28, &elc_b_22};
+  } else if (t == 7) {
+    th = {lv_color_hex(0x080a10), lv_color_hex(0xf1f3f4), lv_color_hex(0xa6aeb4), lv_color_hex(0x6d757c),
+          lv_color_hex(0xffb02e), lv_color_hex(0x1a1002), lv_color_hex(0x17191c), lv_color_hex(0x3d4349),
+          lv_color_hex(0x4dff6a), lv_color_hex(0xff3b2f), &elc_bc_58, &elc_bc_46, &elc_b_28, &elc_b_22};
+  } else if (t == 8) {
+    th = {lv_color_hex(0x070606), lv_color_hex(0xf6eeec), lv_color_hex(0xb09c98), lv_color_hex(0x6f5c59),
+          lv_color_hex(0xffb21e), lv_color_hex(0x120404), lv_color_hex(0x1a1313), lv_color_hex(0x45302d),
+          lv_color_hex(0x4fe04a), lv_color_hex(0xff2a1a), &elc_sa_56, &elc_sa_46, &elc_sm_28, &elc_sm_22};
   } else if (t == 5) {
     th = {lv_color_hex(0x0d100f), lv_color_hex(0xf1efe4), lv_color_hex(0xa9b7af), lv_color_hex(0x71877b),
           lv_color_hex(0xd3a24a), lv_color_hex(0x1c1305), lv_color_hex(0x1d2321), lv_color_hex(0x3f5048),
@@ -44,7 +52,7 @@ UiTheme ui_theme(uint8_t t, bool red, bool night) {
     th.accent = lv_color_hex(0xff6a26);
     th.surface = lv_color_hex(0x1d1710);
     th.line = lv_color_hex(0x4a3a26);
-  } else if (night && (t == 0 || t > 6)) {  // bulbs with green covers
+  } else if (night && (t == 0 || t > 8)) {  // bulbs with green covers
     th.text = lv_color_hex(0xa9efbf);
     th.dim = lv_color_hex(0x6fae83);
     th.faint = lv_color_hex(0x4c7d5c);
@@ -57,6 +65,6 @@ UiTheme ui_theme(uint8_t t, bool red, bool night) {
 }
 
 const char *ui_theme_name(uint8_t t) {
-  static const char *const kNames[7] = {"60s", "Fallout", "Modern", "Hellfire", "80s", "Hunter", "70s"};
-  return kNames[t < 7 ? t : 0];
+  static const char *const kNames[9] = {"60s", "Fallout", "Modern", "Hellfire", "80s", "Hunter", "70s", "BTTF", "KITT"};
+  return kNames[t < 9 ? t : 0];
 }

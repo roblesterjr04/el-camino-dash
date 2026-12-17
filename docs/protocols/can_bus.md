@@ -104,7 +104,7 @@ All multi-byte fields are little-endian.
 | `0x103` | center | 20 Hz | odometer tenths u32 (`0xFFFFFFFF` unknown), distance to empty tenths u32 |
 | `0x104` | center | 20 Hz | instant MPG ×10 u16, trip MPG ×10 u16, bit0 = has fuel economy (5 bytes) |
 | `0x108`–`0x10C` | console, or `tools/can_test.py` | 10 Hz while testing | test sensor data: the layouts of `0x100`–`0x104` (see *Test sensor data*) |
-| `0x210` | center | on change + every 5 s | cluster state: theme u8 (0 Classic, named "60s" on the screens, 1 Fallout, 2 Modern, 3 Hellfire, 4 Eighties, named "80s", 5 Hunter, 6 Seventies, named "70s"), center sub-view u8, interface screen u8, media screen u8, brightness % u8 (10–100), flags u8 (see below) |
+| `0x210` | center | on change + every 5 s | cluster state: theme u8 (0 Classic, named "60s" on the screens, 1 Fallout, 2 Modern, 3 Hellfire, 4 Eighties, named "80s", 5 Hunter, 6 Seventies, named "70s", 7 BackToFuture, named "BTTF", 8 Kitt, named "KITT"), center sub-view u8, interface screen u8, media screen u8, brightness % u8 (10–100), flags u8 (see below) |
 | `0x211` | a display / console | on demand | album art request: slot u8, art id u8, first chunk u16, variant u8 (see below) |
 | `0x212` | a display / console | on demand | setting request: setting u8, value u8, from node u8 (see below) |
 | `0x213` | center | 1 Hz | center status: flags u8, reserved u8 (was Wi-Fi RSSI), reserved u8 (was the `0x214` serial); reserved bytes are sent as 0 |
@@ -197,6 +197,11 @@ Bus load is about 5 % (five 8-byte frames every 50 ms plus heartbeats and audio)
 | `0x04` phone status | `0x404` | on change + every 1 s | flags u8, call state u8, call s u16, signal \| battery << 4, caller serial \| list serial << 4, paired count \| connected index << 4, call volume 0–15 (see *Phone*) |
 | `0x05` phone text | `0x405` | see *Phone* | kind u8, `[serial << 4 \| chunk 0–5]`, 6 bytes of text (32 bytes max, zero padded) |
 | `0x06` phone pairing | `0x406` | 2 Hz while pairing | passkey u32 (the code to compare, valid with flag bit5), pairing seconds left u8 |
+| `0x07` levels | `0x407` | 20 Hz while there is sound, then 3 × zeros | loudness low (< 400 Hz), voice (400 Hz–2 kHz), high u8, 0–10 each; flags u8 (bit0 the caller's voice, else the music) |
+
+The levels move KITT's voice box. They are measured before the volume control, on a scale that follows the sound, so a soft
+song moves the bars as far as a loud one; muted or at volume 0 they are zeros. During a call they follow the caller, not the
+microphone. None go out during a firmware update. A screen that hears none for 250 ms shows silence.
 
 The text serial bumps whenever the text changes; a receiver shows a text only once all five chunks of the serial named
 in the latest transport frame have arrived.

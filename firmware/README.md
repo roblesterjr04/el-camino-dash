@@ -2,17 +2,17 @@
 
 Firmware for the three round MIPI displays: the **sensor_pack** UART (`arduino/sketches/sensor_pack/sensor_pack.ino`) feeds all three ESP32-P4 boards. Wire formats are in [`docs/protocols/`](../docs/protocols/).
 
-## Themes and gestures (60s, 70s, 80s, Modern, Fallout, Hellfire, Hunter)
+## Themes and gestures (60s, 70s, 80s, Modern, Fallout, Hellfire, Hunter, BTTF, KITT)
 
 | Gesture | Scope | Effect |
 |--------|--------|--------|
 | Short touch release | Interface screen | Opens the menu on whichever round screen is the **interface screen** (Menu → Screens; center by default). A tap elsewhere does nothing. |
-| Hold center **≥ 10 s** | Global | Next theme (**60s → 70s → 80s → Modern → Fallout → Hellfire → Hunter**) on all gauges; center **I2C-broadcasts** theme to speedo, TSPS, and optional ESP32-D; stored in **NVS** on each board. Release does not open the menu. |
+| Hold center **≥ 10 s** | Global | Next theme (**60s → 70s → 80s → Modern → Fallout → Hellfire → Hunter → BTTF → KITT**) on all gauges; center **I2C-broadcasts** theme to speedo, TSPS, and optional ESP32-D; stored in **NVS** on each board. Release does not open the menu. |
 | Hold center **≥ 3 s** | Center | Next view: **Tach → Clock → Media → Efficiency** (Media only while the center is the media screen); NVS + CAN sync. |
 | Hold speedo / TSPS **≥ 3 s** on the **media screen** | That screen | Toggles its media view (the gauge stays the default). |
 | Hold TSPS **≥ 3 s** (60s theme only, not the media screen) | TSPS | Toggles **classic_1 / classic_2**. The center owns this setting (CAN setting 11, NVS `rlayout` + `settings.json`, `0x210` flag bit2 = fuel + lamps), so the hold (and the GPIO bench toggle, and `variant`) asks the center and the right screen follows its answer; with no center heard it switches locally. The right screen keeps the last layout in its own NVS for boot. |
 
-Every face exists in all seven themes. **Speedo** follows the global theme only (no sub-views).
+Every face exists in all nine themes. **Speedo** follows the global theme only (no sub-views).
 
 ## Gauge faces (vector, LVGL)
 
@@ -40,6 +40,14 @@ the panel (720×720, 800×800, or the centred 600×600 of a 1024×600 panel).
   (1000 rpm an order) with a gyrocompass, tank levels with hull-opening lights, a 24-hour clock with ship's bells, a sonar
   waterfall and a periscope. The bezels carry USS Georgia (left), USS Nevada (center) and USS Jefferson City (right); the
   right screen has silver dolphins.
+- `faces_bttf.cpp`: the time machine of Back to the Future: a stainless panel with lettered LED windows, a flux capacitor
+  that runs faster with the engine, white light at 88 mph, and a clock with three rows of dates. The middle row is the real
+  time; the first and last are fixed dates from the film.
+  The media screen is the opening scene's guitar amp: its volume knob reaches the end at 8 of the real 15, where the speaker
+  blows (once, and again only after the volume has been down to 5).
+- `faces_kitt.cpp`: Knight Rider's dash: red, amber and green lamp tiers, the scanner, lit pads and the voice box. The
+  voice box follows the sound (three levels from the audio card, CAN `0x407`), and CITY / CRUISE / PURSUIT only follow the speed (45, 75 mph).
+- `leds.h`: what those two share: 14-segment letters, the flux capacitor, the scanner, the voice box, lit pads.
 
 No theme shows a gear: the car has no gear sensor. Each shows the GPS heading instead (CAN `0x223`, `heading_can.cpp`): taken
 while moving at 2 m/s or more, held when stopped, and blank after 30 s without a fix.
@@ -69,7 +77,7 @@ covers the reversing camera.
 
 | Register | Meaning |
 |----------|---------|
-| `0x01` | Theme: `0` = Classic (shown as "60s"), `1` = Fallout, `2` = Modern, `3` = Hellfire, `4` = Eighties ("80s"), `5` = Hunter, `6` = Seventies ("70s") (unknown values fall back to Classic) |
+| `0x01` | Theme: `0` = Classic (shown as "60s"), `1` = Fallout, `2` = Modern, `3` = Hellfire, `4` = Eighties ("80s"), `5` = Hunter, `6` = Seventies ("70s"), `7` = BackToFuture ("BTTF"), `8` = Kitt ("KITT") (unknown values fall back to Classic) |
 | `0x02` | Center sub-view: `0` Tach, `1` Clock, `2` Media, `3` Efficiency (ignored on speedo/TSPS) |
 | `0x03` | TSPS classic variant: `0` classic_1, `1` classic_2 (TSPS local; not broadcast from center) |
 
@@ -180,7 +188,7 @@ UTC from GPS, local offset from the `tz` setting, GPS fix flag), and sets `0x213
 
 Console on the flashing USB port (115200, `Serial` = UART0 on the 3.4C boards):
 
-- center: `help`, `perf`, `shot [legacy]`, `demo on|off`, `theme 0..6`, `view 0..3`, `tap <x> <y> [ms]`,
+- center: `help`, `perf`, `shot [legacy]`, `demo on|off`, `theme 0..8`, `view 0..3`, `tap <x> <y> [ms]`,
   `drag <x> <y1> <y2> <ms>`, `knob left|right|press|back`, `menu on left|center|right`, `media on left|center|right`,
   `cam [on|off|auto]` (rear camera view; `auto` follows the reverse input), `cam pins` / `cam timing` / `cam pclk` /
   `cam vsync` (capture wiring checks), `cam bits` (with the view on: per data line D0–D7, the share of ones and
@@ -188,7 +196,7 @@ Console on the flashing USB port (115200, `Serial` = UART0 on the 3.4C boards):
   `can`, `alerts` (every node's alerts; `alerts ack` acknowledges the top one, `alerts ack all` all of them),
   `tz [<posix>|<hours>]` (local zone: a POSIX string such as `CST6CDT,M3.2.0,M11.1.0` keeps DST without a
   network; a bare hour offset such as `-6` is fixed, no DST; `tz` alone shows it);
-- left / right: `help`, `perf`, `shot`, `demo on|off`, `theme 0..6`, `variant 0|1` (right), `can`;
+- left / right: `help`, `perf`, `shot`, `demo on|off`, `theme 0..8`, `variant 0|1` (right), `can`;
 - every screen: `role [left|center|right|auto]` (position; see above), `phone` (phone state from the audio bridge,
   with the paired list and the pairing window) and `phone demo idle|discover|incoming|active [muted] [onphone]|waiting|held|pair|off`
   (synthetic bridge frames fed locally, to see the call card and the Phone page without a phone; the page's commands

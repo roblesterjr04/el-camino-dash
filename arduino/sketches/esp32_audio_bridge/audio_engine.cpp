@@ -146,6 +146,8 @@ portMUX_TYPE s_mic_mux = portMUX_INITIALIZER_UNLOCKED;
 uint32_t s_blocks = 0, s_busy_us = 0, s_busy_max_us = 0, s_ret_short = 0;
 uint32_t s_rx_frames = 0, s_rx_bad = 0, s_tx_frames = 0, s_tx_fail = 0;
 float s_ret_peak = 0, s_adc_peak = 0;
+// For the displays' voice box: band levels in bytes 0-2, bit 24 = a call. One word, so a read is never torn.
+volatile uint32_t s_levels = 0, s_levels_n = 0;
 
 // Chimes: the synth under its own mutex.
 ChimeSynth s_chimes;
@@ -277,6 +279,8 @@ void engine_task(void *) {
   dsp::Eq10 eq;
   eq.set_rate(kRate);
   dsp::Decimator dec;
+  static dsp::BandLevels bands;
+  bands.configure(kRate);
   Ramp vol, fade, duck, voice_gain, stream_gain;
   Settings cur;
   uint32_t eq_gen = 0, call_gen = 0, stream_gen = 0;
@@ -364,6 +368,11 @@ void engine_task(void *) {
         default: Player::silence(ml, mr, kBlock); break;
       }
     }
+    if (!call && bands.process(ml, mr, kBlock)) {
+      const bool heard = !cur.muted && cur.volume > 0;
+      s_levels = heard ? bands.level(0) | bands.level(1) << 8 | bands.level(2) << 16 : 0;
+      s_levels_n = s_levels_n + 1;
+    }
     if (music != Music::Off && !call) eq.process(ml, mr, kBlock);
     const float level = cur.muted ? 0.0f : dsp::volume_gain(cur.volume);
     const bool stream = s_stream && cur.stream && !call;
@@ -386,6 +395,10 @@ void engine_task(void *) {
     float vgain = 0;
     if (call) {
       s_call.render(vl, vl, kBlock);
+      if (bands.process(vl, nullptr, kBlock)) {
+        s_levels = bands.level(0) | bands.level(1) << 8 | bands.level(2) << 16 | 1u << 24;
+        s_levels_n = s_levels_n + 1;
+      }
       memcpy(vr, vl, sizeof(vr));
       vgain = (float)cur.call_gain_q15 / 32767.0f;
       voice = true;
@@ -534,6 +547,13 @@ void engine_set_fader_balance(int8_t fader, int8_t balance) {
 }
 
 bool engine_bt_flowing() { return s_bt_open && millis() - s_bt_write_ms < 300; }
+
+uint32_t engine_levels(uint8_t out[3], bool *call) {
+  const uint32_t n = s_levels_n, v = s_levels;
+  for (int i = 0; i < 3; i++) out[i] = (uint8_t)(v >> (8 * i));
+  if (call) *call = (v >> 24) & 1;
+  return n;
+}
 
 void engine_status(char *out, size_t n) {
   const float ret_db = s_ret_peak > 0 ? 20 * log10f(s_ret_peak) : -99, adc_db = s_adc_peak > 0 ? 20 * log10f(s_adc_peak) : -99;

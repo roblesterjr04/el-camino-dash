@@ -18,7 +18,7 @@ Each write is `[register][value]`:
 
 | Register | Value |
 | --- | --- |
-| `0x01` | Theme: 0 Classic, 1 Fallout, 2 Modern, 3 Hellfire, 4 Eighties, 5 Hunter, 6 Seventies |
+| `0x01` | Theme: 0 Classic, 1 Fallout, 2 Modern, 3 Hellfire, 4 Eighties, 5 Hunter, 6 Seventies, 7 BackToFuture, 8 Kitt |
 | `0x02` | Center sub-view: 0 Tach, 1 Clock, 2 Media |
 
 The center sends both registers at boot, after each gesture, and **every 5 s**, so a display that booted late picks up the current state. Slaves record the value in their I2C callback and write NVS from `loop()`, and only when the value changed.

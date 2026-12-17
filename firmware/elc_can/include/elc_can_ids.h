@@ -83,6 +83,7 @@ static const uint8_t ELC_CAN_AUDIO_MSG_ART_DATA = 0x03;   // art id u8, variant 
 static const uint8_t ELC_CAN_AUDIO_MSG_PHONE_STATUS = 0x04;   // flags, call state, call s u16, signal/battery, serials, list, volume
 static const uint8_t ELC_CAN_AUDIO_MSG_PHONE_TEXT = 0x05;     // kind u8, [serial << 4 | chunk] u8, 6 bytes of text
 static const uint8_t ELC_CAN_AUDIO_MSG_PHONE_PAIRING = 0x06;  // passkey u32, pairing seconds left u8
+static const uint8_t ELC_CAN_AUDIO_MSG_LEVELS = 0x07;         // loudness low, mid, high u8 (0..10), flags u8 (bit0 a call)
 
 // ---- heartbeats: 0x700 + node, 1 Hz ----
 static const uint16_t ELC_CAN_ID_HEARTBEAT_BASE = 0x700;  // node type u8, fw version u16, uptime s u32, flags u8

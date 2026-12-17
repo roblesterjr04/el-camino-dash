@@ -39,7 +39,7 @@ python3 tools/console_preview/preview.py [OUT.png] [THEME] [SCENARIO ...]
 | Argument | Default | Meaning |
 | --- | --- | --- |
 | `OUT.png` | `console.png` | Output file |
-| `THEME` | `0` | `0` 60s, `1` Fallout, `2` Modern, `3` Hellfire, `4` 80s, `5` Hunter, `6` 70s (the console follows the cluster's theme) |
+| `THEME` | `0` | `0` 60s, `1` Fallout, `2` Modern, `3` Hellfire, `4` 80s, `5` Hunter, `6` 70s, `7` BTTF, `8` KITT (the console follows the cluster's theme) |
 | `SCENARIO` | every scenario in `preview.py`'s list | One or more of the names below |
 
 ```bash

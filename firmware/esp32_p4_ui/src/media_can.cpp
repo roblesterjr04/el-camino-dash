@@ -40,6 +40,8 @@ uint32_t s_tr_ms = 0;
 uint32_t s_el_ms = 0;  // when s_tr.elapsed_s last changed
 bool s_have = false;
 uint8_t s_slot = 0;
+ElcCanAudioLevels s_levels;
+uint32_t s_levels_ms = 0;
 
 // ---- decoded album art
 uint8_t *s_jpg = nullptr;  // download buffer
@@ -104,6 +106,12 @@ bool media_can_frame(const ElcCanFrame &f) {
     s_slot = slot;
     s_tr_ms = millis();
     s_have = true;
+    return true;
+  }
+  ElcCanAudioLevels l;
+  if (elc_can_decode_audio_levels(f, &slot, l)) {
+    s_levels = l;
+    s_levels_ms = millis();
     return true;
   }
   if (s_text.feed(f)) {
@@ -293,6 +301,14 @@ void media_can_art_status(char *out, size_t n) {
            (unsigned)s_rx.size(), (unsigned)s_req_tries, (unsigned)s_done_id, s_art_valid ? "shown" : "none",
            s_art_w, s_art_h);
 }
+
+bool media_can_levels(uint8_t out[3], uint32_t now_ms) {
+  const bool ok = s_levels_ms && now_ms - s_levels_ms <= 250u;
+  for (int i = 0; i < 3; i++) out[i] = ok ? s_levels.band[i] : 0;
+  return ok;
+}
+
+int media_can_volume() { return heard(2000) ? (s_tr.volume > 15 ? 15 : s_tr.volume) : -1; }
 
 bool media_can_fill_radio(GaugeData &d) {
   ElcAudioNow np;

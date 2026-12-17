@@ -295,7 +295,52 @@ static void test_fader() {
   CHECK(dsp::volume_gain(7) < dsp::volume_gain(8));
 }
 
+// The voice box's levels: a sound made of `hz`, loud and 20 dB quieter by turns (a fifth of a second each).
+static void bars(float hz, float amp, int lo[3], int hi[3], bool right = true) {
+  dsp::BandLevels b;
+  b.configure(48000);
+  for (int i = 0; i < 3; i++) lo[i] = 99, hi[i] = -1;
+  static float x[240];
+  int windows = 0;
+  for (int k = 0; k < 200 * 8; k++) {  // 8 s in 5 ms blocks
+    const float a = (k / 40) & 1 ? amp : amp * 0.1f;
+    for (int i = 0; i < 240; i++) x[i] = a * sinf(2 * (float)M_PI * hz * (float)(k * 240 + i) / 48000.0f);
+    if (!b.process(x, right ? x : nullptr, 240)) continue;
+    windows++;
+    if (k < 200 * 4) continue;  // the scale has settled
+    for (int i = 0; i < 3; i++) {
+      const int v = b.level(i);
+      CHECK(v >= 0 && v <= 10);
+      if (v < lo[i]) lo[i] = v;
+      if (v > hi[i]) hi[i] = v;
+    }
+  }
+  CHECK(windows == 160);  // 20 a second
+}
+
+static void test_levels() {
+  int lo[3], hi[3], lo2[3], hi2[3];
+  const float hz[3] = {120, 900, 6000};
+  for (int b = 0; b < 3; b++) {
+    bars(hz[b], 0.5f, lo, hi);
+    CHECK(hi[b] == 10 && lo[b] <= 2);  // the whole travel
+    bars(hz[b], 0.05f, lo2, hi2, false);  // 20 dB softer, and mono: the same picture
+    CHECK(hi2[b] == hi[b] && abs(lo2[b] - lo[b]) <= 1);
+  }
+  bars(900, 0.0005f, lo, hi);  // hiss
+  for (int b = 0; b < 3; b++) CHECK(hi[b] == 0);
+  dsp::BandLevels b;  // sound, then nothing: the bars drop with the next window
+  b.configure(48000);
+  static float x[2400];
+  for (int i = 0; i < 2400; i++) x[i] = 0.4f * sinf(2 * (float)M_PI * 900 * (float)i / 48000.0f);
+  CHECK(b.process(x, x, 2400) && b.level(1) > 5);
+  memset(x, 0, sizeof(x));
+  b.process(x, x, 2400);
+  CHECK(b.process(x, x, 2400) && b.level(1) == 0);
+}
+
 int main() {
+  test_levels();
   test_eq();
   test_resampler();
   test_decimator();

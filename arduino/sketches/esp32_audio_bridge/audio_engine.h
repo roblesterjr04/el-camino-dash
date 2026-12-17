@@ -58,6 +58,9 @@ void engine_set_eq(const int8_t db[10]);
 void engine_set_fader_balance(int8_t fader, int8_t balance);
 /** Bluetooth audio is coming in (the phone streams) / was heard in the last 300 ms. */
 bool engine_bt_flowing();
+/** The loudness of what plays (a call: the caller's voice, not the microphone) in three bands, 0..10 each, from before
+ *  the volume control; all 0 while muted or silent. Returns a count that goes up with every new set (20 a second). */
+uint32_t engine_levels(uint8_t out[3], bool *call);
 /** One line for the serial console: CPU per block, Bluetooth ring and trim, underruns, RET and ADC levels. */
 void engine_status(char *out, size_t n);
 

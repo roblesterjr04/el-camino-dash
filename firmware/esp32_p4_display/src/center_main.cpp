@@ -197,6 +197,7 @@ static void fill_clock(GaugeData &d, uint32_t now) {
     d.time_valid = true;
     d.hour = lt.tm_hour;
     d.minute = lt.tm_min;
+    d.year = lt.tm_year + 1900;
     d.second = (float)lt.tm_sec + (float)(epoch_ms % 1000u) / 1000.0f;
     snprintf(date, sizeof(date), "%s, %s %d", kDays[lt.tm_wday % 7], kMonths[lt.tm_mon % 12], lt.tm_mday);
     d.date_text = date;
@@ -361,6 +362,8 @@ void center_loop() {
     gauge_fill_sensors(gd, s_link, WHEEL_CIRCUMFERENCE_M);
     gd.trip_mi = (gd.odo_valid && s_trip_base_set) ? (gd.odo_mi - s_trip_base_mi) : 0.0f;
     fill_clock(gd, now);
+    media_can_levels(gd.media_level, millis());
+    gd.media_volume = media_can_volume();
     if (!media_can_fill_radio(gd)) fill_media(gd, now);  // the radio as the console shows it, else the phone's track
     gauges_update(gd, now);
   }

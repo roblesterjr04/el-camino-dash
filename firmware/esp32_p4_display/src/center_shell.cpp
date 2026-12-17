@@ -135,7 +135,7 @@ static void handle_shell_line(Preferences &prefs, const String &line) {
     }
     return;
   }
-  if (line.startsWith("theme ")) {  // bench: "theme 0..6" (60s, Fallout, Modern, Hellfire, 80s, Hunter, 70s)
+  if (line.startsWith("theme ")) {  // bench: "theme 0..8" (60s, Fallout, Modern, Hellfire, 80s, Hunter, 70s, BTTF, KITT)
     const int t = atoi(line.c_str() + 6);
     center_ui_set_theme(cluster_theme_from_reg((uint8_t)t));
     Serial.printf("ok: theme %d\n", (int)center_ui_cluster_theme());
@@ -213,7 +213,7 @@ static void handle_shell_line(Preferences &prefs, const String &line) {
     return;
   }
   if (line == "help") {
-    Serial.println("Commands: shot [legacy] | perf | demo on|off | theme 0..6 | view 0..3 | cam [on|off|auto|vsync|pclk|pins|timing|bits] | audio | phone [demo idle|discover|incoming|active|waiting|held|pair|off] | menu [rotate <n>|press|back|open <0..6>] | can | alerts [ack [all]] | tap <x> <y> [ms] | knob left|right|press|back | role [left|center|right|auto] | menu on left|center|right | media on left|center|right | tz [<posix>|<hours>]");
+    Serial.println("Commands: shot [legacy] | perf | demo on|off | theme 0..8 | view 0..3 | cam [on|off|auto|vsync|pclk|pins|timing|bits] | audio | phone [demo idle|discover|incoming|active|waiting|held|pair|off] | menu [rotate <n>|press|back|open <0..6>] | can | alerts [ack [all]] | tap <x> <y> [ms] | knob left|right|press|back | role [left|center|right|auto] | menu on left|center|right | media on left|center|right | tz [<posix>|<hours>]");
     Serial.println("Time: UTC from GPS RMC/ZDA; local zone from tz (POSIX rules keep DST without a network).");
     return;
   }

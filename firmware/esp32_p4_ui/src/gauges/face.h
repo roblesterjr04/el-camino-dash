@@ -49,6 +49,8 @@ Face *make_eighties(GaugeFace f);
 Face *make_hunter(GaugeFace f, bool red);
 /** night: lit by warm bulbs under the rim. */
 Face *make_seventies(GaugeFace f, bool night);
+Face *make_bttf(GaugeFace f);
+Face *make_kitt(GaugeFace f);
 
 // ---------------------------------------------------------------- small formatting helpers
 

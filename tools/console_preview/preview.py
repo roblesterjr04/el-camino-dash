@@ -2,7 +2,7 @@
 """Render console OLED scenarios to one PNG sheet, lit amber like the panel (build.sh first).
 
     python3 tools/console_preview/preview.py out.png [theme] [scenario ...]
-    theme: 0 60s (default), 1 Fallout, 2 Modern, 3 Hellfire, 4 80s, 5 Hunter, 6 70s
+    theme: 0 60s (default), 1 Fallout, 2 Modern, 3 Hellfire, 4 80s, 5 Hunter, 6 70s, 7 BTTF, 8 KITT
 """
 import os
 import subprocess

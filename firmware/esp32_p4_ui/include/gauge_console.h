@@ -7,7 +7,7 @@
  *   shot            screenshot for tools/screenshot.py
  *   perf            frame timing, sensor link and heap
  *   demo on|off     simulated drive cycle instead of the sensor pack
- *   theme 0..6      60s / Fallout / Modern / Hellfire / 80s / Hunter / 70s (normally set by the center over I2C)
+ *   theme 0..8      60s / Fallout / Modern / Hellfire / 80s / Hunter / 70s / BTTF / KITT (normally set by the center over I2C)
  *   variant 0|1     right display Classic layout
  *   can             CAN counters and the nodes heard
  *   phone [demo …]  phone state / call card demo (handled by the display firmware through on_line)

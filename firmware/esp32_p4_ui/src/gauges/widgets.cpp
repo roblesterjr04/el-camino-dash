@@ -14,6 +14,14 @@ namespace {
 void shape_draw_cb(lv_event_t *e) {
   auto *sh = static_cast<Shape *>(lv_event_get_user_data(e));
   LvSurface s = LvSurface::from_event(e);
+  // Parts draw as if the face sat at the screen's origin: follow it while it is shaken.
+  const int dx = sh->obj->coords.x1, dy = sh->obj->coords.y1;
+  s.ax -= dx;
+  s.clip_x0 -= dx;
+  s.clip_x1 -= dx;
+  s.ay -= dy;
+  s.clip_y0 -= dy;
+  s.clip_y1 -= dy;
   sh->draw(s);
 }
 }  // namespace
@@ -37,6 +45,7 @@ void Shape::invalidate(Box b) {
   a.y1 = (lv_coord_t)floorf(b.y0) - 1;
   a.x2 = (lv_coord_t)ceilf(b.x1) + 1;
   a.y2 = (lv_coord_t)ceilf(b.y1) + 1;
+  lv_area_move(&a, obj->coords.x1, obj->coords.y1);
   lv_obj_invalidate_area(obj, &a);
 }
 

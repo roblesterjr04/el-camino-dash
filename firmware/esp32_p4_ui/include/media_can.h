@@ -47,6 +47,13 @@ float media_can_elapsed(uint32_t now_ms);
 /** Fill the media fields of GaugeData from the CAN bridge (position interpolated between transport frames). */
 void media_can_fill(GaugeData &d, uint32_t now_ms);
 
+/** Loudness of what plays, or of the caller's voice, in three bands of 0..10. Zeros (and false) when the audio card has
+ *  not said for a quarter of a second. */
+bool media_can_levels(uint8_t out[3], uint32_t now_ms);
+
+/** The car's volume, 0..15; -1 while the audio card is not heard. */
+int media_can_volume();
+
 /** While the audio card's source is the radio, fill the media fields from the radio's NOW PLAYING (chan_screen.h), as
  *  the console shows it, and return true; false (nothing filled) for any other source. Call it before the bridge's. */
 bool media_can_fill_radio(GaugeData &d);
