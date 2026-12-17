@@ -41,12 +41,15 @@ the panel (720×720, 800×800, or the centred 600×600 of a 1024×600 panel).
   waterfall and a periscope. The bezels carry USS Georgia (left), USS Nevada (center) and USS Jefferson City (right); the
   right screen has silver dolphins.
 - `faces_bttf.cpp`: the time machine of Back to the Future: a stainless panel with lettered LED windows, a flux capacitor
-  that runs faster with the engine, white light at 88 mph, and a clock with three rows of dates. The middle row is the real
+  that charges with engine speed (slowly, from about 1,800 rpm: faster pulses, whiter bulbs, then the box floods white
+  towards the 5,000 rpm redline; the call card's flux capacitor too), white-blue bulbs at 88 mph, and a clock with three rows of dates. The middle row is the real
   time; the first and last are fixed dates from the film.
   The media screen is the opening scene's guitar amp: its volume knob reaches the end at 8 of the real 15, where the speaker
   blows (once, and again only after the volume has been down to 5).
 - `faces_kitt.cpp`: Knight Rider's dash: red, amber and green lamp tiers, the scanner, lit pads and the voice box. The
   voice box follows the sound (three levels from the audio card, CAN `0x407`), and CITY / CRUISE / PURSUIT only follow the speed (45, 75 mph).
+  On the media screen the voice box is the centrepiece (no cover art, the track in a small line above it); on an active
+  call it stays up the whole call, muted or not, and follows only the caller.
 - `faces_ironman.cpp`: Iron Man (the first film): red and gold armour round the rim, the helmet display inside it, the arc
   reactor as the tachometer, a systems check on the right screen. `armour.h` holds the parts the menu and call card share.
 - `leds.h`: what those two share: 14-segment letters, the flux capacitor, the scanner, the voice box, lit pads.

@@ -33,7 +33,7 @@ static GaugeData sample(int step) {
   GaugeData d;
   d.fresh = true;
   d.mph = 47 + step * 3;
-  d.rpm = 2850 + step * 150;
+  d.rpm = getenv("RPM") ? (float)atof(getenv("RPM")) : 2850 + step * 150;
   d.fuel_pct = 64;
   d.coolant_f = 195;
   d.oil_psi = 38;
@@ -227,6 +227,9 @@ int main(int argc, char **argv) {
     ms += 16; host_set_ms(ms); g_flushed = 0; gauges_update(d, ms); lv_refr_now(nullptr);
     fprintf(stderr, "one step later: %ld px redrawn (%.1f%% of screen)\n", g_flushed, 100.0 * g_flushed / (W * H));
     for (int k = 0; k < 60; k++) { ms += 16; host_set_ms(ms); gauges_update(d, ms); lv_refr_now(nullptr); }
+  }
+  if (const char *rev = getenv("REV_S")) {  // REV_S=<seconds>: that long at RPM first (BTTF's flux capacitor charges)
+    for (int k = 0; k < (int)(atof(rev) * 60); k++) { ms += 16; host_set_ms(ms); gauges_update(d, ms); lv_refr_now(nullptr); }
   }
   if (const char *up = getenv("VOL_UP")) {  // VOL_UP=<ms>: that long after the volume was turned up to the middle
     d.media_volume = 8;

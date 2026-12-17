@@ -19,3 +19,7 @@ bool media_can_levels(uint8_t out[3], uint32_t) {
   out[0] = out[1] = out[2] = 0;
   return false;
 }
+bool media_can_call_levels(uint8_t out[3], uint32_t) {
+  out[0] = out[1] = out[2] = 0;
+  return false;
+}

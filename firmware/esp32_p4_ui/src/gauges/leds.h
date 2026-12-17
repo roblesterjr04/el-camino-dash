@@ -86,11 +86,41 @@ inline float flux_level(int j, float t) {
   if (p < 0.35f) return lerpf(1.0f, 0.12f, p / 0.35f);
   return p < 0.92f ? 0.12f : lerpf(0.12f, 1.0f, (p - 0.92f) / 0.08f);
 }
-/** A lit bulb of radius q. hot: white-blue, as at 88 miles per hour. */
+/** Bulb j's brightness when charged (0 to 1): the dark between pulses fills in until every bulb burns. */
+inline float flux_level(int j, float t, float charge) { return lerpf(flux_level(j, t), 1.0f, 0.8f * charge * charge); }
+/** A lit bulb of radius q. hot: white-blue, as at 88 miles per hour. charge: from amber towards white, the glow wider. */
 template <class S>
-void flux_bulb(S &s, float x, float y, float q, float level, bool hot) {
-  disc(s, x, y, q * 2.2f, hex(hot ? 0xbfe4ff : 0xffc95a), 0.35f * level);
-  disc(s, x, y, q * 1.15f, hex(hot ? 0xffffff : 0xfff6d8), level);
+void flux_bulb(S &s, float x, float y, float q, float level, bool hot, float charge = 0) {
+  const Rgb glow = hot ? hex(0xbfe4ff) : mix(hex(0xffc95a), hex(0xd8eeff), charge);
+  disc(s, x, y, q * (2.2f + 1.6f * charge), glow, (0.35f + 0.3f * charge) * level);
+  disc(s, x, y, q * 1.15f, hot ? hex(0xffffff) : mix(hex(0xfff6d8), hex(0xffffff), charge), level);
+}
+
+/**
+ * How charged the flux capacitor is, 0 to 1, from engine speed. It builds slowly, as in the film (about six seconds
+ * from idle to full), and lets go faster. The pulses run faster as it charges, and towards the redline the box floods
+ * with white light. One for the whole screen: gauges_update() steps it once a frame and every flux capacitor reads it.
+ */
+struct FluxCharge {
+  static constexpr float kFromRpm = 1800, kFullRpm = 5000;  // the tach's red starts at 5000
+  static constexpr float kRise = 0.16f, kFall = 0.45f;     // per second
+  float v = 0;
+  float t = 0;  // where the pulses are, in seconds at rest
+  void step(float rpm, float dt) {
+    const float to = clampf((rpm - kFromRpm) / (kFullRpm - kFromRpm), 0, 1);
+    v = to > v ? fminf(to, v + kRise * dt) : fmaxf(to, v - kFall * dt);
+    t += dt * (1.0f + 3.0f * v);
+    if (t > 7200.0f) t -= 7200.0f;  // a whole number of pulses
+  }
+  /** How white the box is: nothing until it is well charged, all white when full. */
+  static float white(float v) {
+    const float u = clampf((v - 0.55f) / 0.45f, 0, 1);
+    return u * u * (3 - 2 * u);
+  }
+};
+inline FluxCharge &flux_charge() {
+  static FluxCharge c;
+  return c;
 }
 constexpr float kFluxArm[3] = {-52, 52, 180};
 inline float flux_r(float r, int j) { return r * (0.22f + 0.125f * (float)j); }
@@ -119,12 +149,43 @@ void flux_box(S &c, float cx, float cy, float r, bool box = true) {
 }
 /** What is lit at time t. */
 template <class S>
-void flux_light(S &s, float cx, float cy, float r, float t, bool hot) {
+void flux_light(S &s, float cx, float cy, float r, float t, bool hot, float charge = 0) {
   for (float a : kFluxArm) {
     for (int j = 0; j < kFluxBulbs; j++) {
-      flux_bulb(s, polar_x(cx, flux_r(r, j), a), polar_y(cy, flux_r(r, j), a), r * 0.035f, flux_level(j, t), hot);
+      flux_bulb(s, polar_x(cx, flux_r(r, j), a), polar_y(cy, flux_r(r, j), a), r * 0.035f, flux_level(j, t, charge), hot, charge);
     }
   }
+}
+/** How far the white light reaches past the box: halo times r. */
+inline float flux_reach(float r, float halo) { return r * halo; }
+/**
+ * The white-out: light that fills the box (or, with no box, the round window) from the middle out and spills past it,
+ * w from 0 to 1. At 1 the whole box is white. Square-ish, as the box is.
+ */
+template <class S>
+void flux_white(S &s, float cx, float cy, float r, float w, bool box, float halo) {
+  if (w <= 0.004f) return;
+  const float in = box ? r * 1.13f : r * 1.06f, out = fmaxf(flux_reach(r, halo), in + 1), span = out - in;
+  const Rgb core = hex(0xffffff), edge = hex(0xbfe4ff);
+  fill(s, Box{cx - out, cy - out, cx + out, cy + out}, [&](float x, float y, Rgb &o) {
+    const float dx = x - cx, dy = y - cy;
+    float d;
+    if (box) {
+      const float x2 = dx * dx, y2 = dy * dy;
+      d = sqrtf(sqrtf(x2 * x2 + y2 * y2));  // a rounded square
+    } else {
+      d = sqrtf(dx * dx + dy * dy);
+    }
+    if (d >= out) return 0.0f;
+    if (d <= in) {  // brightest in the middle, where the tubes meet; the edges catch up as it fills
+      const float u = d / in;
+      o = mix(core, edge, u * (1.0f - w));
+      return powf(w, 0.45f + 1.8f * u);
+    }
+    const float f = 1.0f - (d - in) / span;
+    o = mix(edge, core, f);
+    return w * w * 0.75f * f * f;
+  });
 }
 
 // ---------------------------------------------------------------- scanner and voice box
@@ -340,7 +401,8 @@ struct Beat {
 class Flux : public Shape {
  public:
   float cx = 0, cy = 0, r = 10;
-  bool hot = false;
+  float halo = 1.35f;  // how far the white-out spills past the middle, times r
+  bool hot = false, boxed = true;
   void place(const Geo &g, float cx_, float cy_, float r_) {
     cx = g.X(cx_);
     cy = g.Y(cy_);
@@ -348,15 +410,29 @@ class Flux : public Shape {
   }
   void run(float dt) {
     if (!beat_.step(dt)) return;
-    for (float a : kFluxArm) {
-      const float r0 = flux_r(r, 0), r1 = flux_r(r, kFluxBulbs - 1);
-      invalidate(box_seg(polar_x(cx, r0, a), polar_y(cy, r0, a), polar_x(cx, r1, a), polar_y(cy, r1, a), r * 0.08f + 1));
+    const FluxCharge &q = flux_charge();
+    t_ = q.t;
+    charge_ = q.v;
+    const float w = FluxCharge::white(charge_);
+    if (w > 0 || white_ > 0) {
+      const float o = fmaxf(flux_reach(r, halo), r * 1.13f) + 2;
+      invalidate(Box{cx - o, cy - o, cx + o, cy + o});
+    } else {
+      for (float a : kFluxArm) {
+        const float r0 = flux_r(r, 0), r1 = flux_r(r, kFluxBulbs - 1);
+        invalidate(box_seg(polar_x(cx, r0, a), polar_y(cy, r0, a), polar_x(cx, r1, a), polar_y(cy, r1, a), r * 0.15f + 1));
+      }
     }
+    white_ = w;
   }
-  void draw(LvSurface &s) override { flux_light(s, cx, cy, r, beat_.t, hot); }
+  void draw(LvSurface &s) override {
+    flux_light(s, cx, cy, r, t_, hot, charge_);
+    flux_white(s, cx, cy, r, white_, boxed, halo);
+  }
 
  private:
   Beat beat_;
+  float t_ = 0, charge_ = 0, white_ = 0;
 };
 
 /** A straight strip of n lamps, in pixels. The housing belongs to the dial. */

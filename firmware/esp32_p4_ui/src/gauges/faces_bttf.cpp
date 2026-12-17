@@ -1,5 +1,6 @@
 // BTTF theme: a time machine's dashboard. Brushed stainless steel with riveted-in black windows, upright LED figures in red,
-// green and amber, embossed label tape, and a flux capacitor that pulses (white-blue at 88 miles per hour).
+// green and amber, embossed label tape, and a flux capacitor that pulses (white-blue at 88 miles per hour). It charges
+// with engine speed, slowly, and floods with white light towards the redline.
 // The painter runs per pixel: always build it optimised, even in -Os firmware builds.
 #pragma GCC optimize("O3", "fast-math")
 
@@ -182,6 +183,7 @@ class BttfTach : public Face {
     (head_ = add<Figures>(root))->like(h);
     flux_ = add<Flux>(root);
     flux_->place(g, 400, 294, 140);
+    flux_->halo = 1.28f;  // short of the RPM window
   }
   void update(const GaugeData &d, float dt) override {
     const float v = rpm_s_.step(d.fresh ? d.rpm : 0, dt, 10.0f);
@@ -591,6 +593,8 @@ class BttfMedia : public Face {
     cone_->place(g);
     flux_ = add<Flux>(root);  // runs in the cap while there is no cover
     flux_->place(g, kSpkX, kSpkY, 84);
+    flux_->boxed = false;
+    flux_->halo = 1.06f;  // the light stays in the cap
     art_.build(root, g.X(kSpkX), g.Y(kSpkY), g.L(176), g.L(88), kWindow, 0);
     bar_ = add<Blocks>(root);
     lay(g, *bar_);

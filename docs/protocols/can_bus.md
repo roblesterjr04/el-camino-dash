@@ -200,8 +200,9 @@ Bus load is about 5 % (five 8-byte frames every 50 ms plus heartbeats and audio)
 | `0x07` levels | `0x407` | 20 Hz while there is sound, then 3 × zeros | loudness low (< 400 Hz), voice (400 Hz–2 kHz), high u8, 0–10 each; flags u8 (bit0 the caller's voice, else the music) |
 
 The levels move KITT's voice box. They are measured before the volume control, on a scale that follows the sound, so a soft
-song moves the bars as far as a loud one; muted or at volume 0 they are zeros. During a call they follow the caller, not the
-microphone. None go out during a firmware update. A screen that hears none for 250 ms shows silence.
+song moves the bars as far as a loud one; muted or at volume 0 they are zeros. During a call they follow the caller, never the
+microphone, on a meter of their own that starts fresh with each call and stays dark below -48 dBFS (line hiss, the
+network's comfort noise); the call screens use only levels with bit0 set. None go out during a firmware update. A screen that hears none for 250 ms shows silence.
 
 The text serial bumps whenever the text changes; a receiver shows a text only once all five chunks of the serial named
 in the latest transport frame have arrived.

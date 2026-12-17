@@ -50,6 +50,8 @@ void media_can_fill(GaugeData &d, uint32_t now_ms);
 /** Loudness of what plays, or of the caller's voice, in three bands of 0..10. Zeros (and false) when the audio card has
  *  not said for a quarter of a second. */
 bool media_can_levels(uint8_t out[3], uint32_t now_ms);
+/** The same, but only the caller's voice in a call (never music or anything else): all zeros otherwise. */
+bool media_can_call_levels(uint8_t out[3], uint32_t now_ms);
 
 /** The car's volume, 0..15; -1 while the audio card is not heard. */
 int media_can_volume();

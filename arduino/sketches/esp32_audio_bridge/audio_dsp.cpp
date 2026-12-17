@@ -397,10 +397,11 @@ bool BandLevels::process(const float *l, const float *r, size_t n) {
     _sum[1] += mid * mid;
     _sum[2] += hi * hi;
     if (++_n < _window) continue;
+    const bool gated = !((_sum[0] + _sum[1] + _sum[2]) / (float)_n > _gate);
     for (int b = 0; b < kBands; b++) {
       const float p = _sum[b] / (float)_n;
       _sum[b] = 0;
-      if (!(p > 1e-6f)) {  // -60 dBFS; the scale waits for the sound to come back
+      if (gated || !(p > 1e-6f)) {  // -60 dBFS (or under the gate); the scale waits for the sound to come back
         _level[b] = 0;
         continue;
       }

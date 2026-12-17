@@ -43,6 +43,9 @@ constexpr uint32_t kBtWriteWaitMs = 80;  // A2DP waits this long for room before
 constexpr size_t kCallRing = 2048;
 constexpr size_t kMicRing = 1024;
 constexpr size_t kMicMaxLag = 480;  // samples kept waiting for the stack at most (30 ms at 16 kHz)
+// The screens' voice box during a call: the caller's speech is around -20 to -30 dBFS; line hiss and comfort noise are
+// far below this, so they leave the bars dark.
+constexpr float kCallGateDb = -48.0f;
 
 // A stream over CAN: 60 ms held (can_channels.md), room for twice that.
 constexpr size_t kStreamRing = 2048;
@@ -281,6 +284,10 @@ void engine_task(void *) {
   dsp::Decimator dec;
   static dsp::BandLevels bands;
   bands.configure(kRate);
+  // The caller's voice has its own meter, its scale fresh with every call, and a gate well above line noise.
+  static dsp::BandLevels voice_bands;
+  voice_bands.configure(kRate);
+  voice_bands.set_gate_db(kCallGateDb);
   Ramp vol, fade, duck, voice_gain, stream_gain;
   Settings cur;
   uint32_t eq_gen = 0, call_gen = 0, stream_gen = 0;
@@ -310,6 +317,8 @@ void engine_task(void *) {
       s_call.drain();
       mic_clear();
       if (call) {
+        voice_bands.configure(kRate);
+        voice_bands.set_gate_db(kCallGateDb);
         s_call.rate = cur.call_rate;
         s_call.target = cur.call_rate * 24 / 1000;
         dec.configure(kRate, (int)(kRate / cur.call_rate));
@@ -395,8 +404,8 @@ void engine_task(void *) {
     float vgain = 0;
     if (call) {
       s_call.render(vl, vl, kBlock);
-      if (bands.process(vl, nullptr, kBlock)) {
-        s_levels = bands.level(0) | bands.level(1) << 8 | bands.level(2) << 16 | 1u << 24;
+      if (voice_bands.process(vl, nullptr, kBlock)) {  // the caller only: the microphone is never measured
+        s_levels = voice_bands.level(0) | voice_bands.level(1) << 8 | voice_bands.level(2) << 16 | 1u << 24;
         s_levels_n = s_levels_n + 1;
       }
       memcpy(vr, vl, sizeof(vr));

@@ -308,6 +308,12 @@ bool media_can_levels(uint8_t out[3], uint32_t now_ms) {
   return ok;
 }
 
+bool media_can_call_levels(uint8_t out[3], uint32_t now_ms) {
+  const bool ok = s_levels_ms && now_ms - s_levels_ms <= 250u && s_levels.call;
+  for (int i = 0; i < 3; i++) out[i] = ok ? s_levels.band[i] : 0;
+  return ok;
+}
+
 int media_can_volume() { return heard(2000) ? (s_tr.volume > 15 ? 15 : s_tr.volume) : -1; }
 
 bool media_can_fill_radio(GaugeData &d) {

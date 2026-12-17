@@ -1,3 +1,4 @@
+#include <algorithm>
 // Host tests for the audio card's signal processing (audio_dsp.*): the equaliser's curve and pre-gain, the
 // resampler's accuracy and image rejection, the microphone decimator, the frame ring and the fader / balance gains.
 
@@ -339,8 +340,28 @@ static void test_levels() {
   CHECK(b.process(x, x, 2400) && b.level(1) == 0);
 }
 
+// A call's meter: noise under the gate (the line between the caller's words) leaves every bar dark, speech moves them.
+static void test_call_gate() {
+  static float x[2400];
+  auto run = [&](float amp) {
+    dsp::BandLevels b;
+    b.configure(48000);
+    b.set_gate_db(-48.0f);
+    int most = 0;
+    for (int k = 0; k < 40; k++) {  // 2 s, loud and soft by turns
+      const float a = (k / 4) & 1 ? amp : amp * 0.3f;
+      for (int i = 0; i < 2400; i++) x[i] = a * sinf(2 * (float)M_PI * 900 * (float)(k * 2400 + i) / 48000.0f);
+      if (b.process(x, nullptr, 2400)) most = std::max(most, (int)b.level(1));
+    }
+    return most;
+  };
+  CHECK(run(0.003f) == 0);  // about -56 dBFS: comfort noise
+  CHECK(run(0.05f) >= 8);   // about -29 dBFS: a voice
+}
+
 int main() {
   test_levels();
+  test_call_gate();
   test_eq();
   test_resampler();
   test_decimator();

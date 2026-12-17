@@ -1,5 +1,7 @@
 #pragma once
 
+#include <math.h>
+
 /*
  * The audio card's signal processing, used by the output engine (audio_engine.*):
  *
@@ -175,6 +177,10 @@ class BandLevels {
   static const int kBands = 3;  // below 400 Hz, 400 Hz .. 2 kHz, above
   static const int kMax = 10;
   void configure(uint32_t rate);
+  /** Below this loudness (all three bands together, dBFS) every bar is dark and the scale is left alone. The default,
+   *  -60, is near silence; a call sets it higher, so that the line's hiss and the network's comfort noise between the
+   *  caller's words do not move the bars. */
+  void set_gate_db(float db) { _gate = powf(10.0f, db / 10.0f); }
   /** n samples (r nullptr: mono). True when a window ended and level() is new. */
   bool process(const float *l, const float *r, size_t n);
   uint8_t level(int band) const { return _level[band]; }
@@ -184,6 +190,7 @@ class BandLevels {
   float _z[4] = {0};                 // two poles each
   float _sum[kBands] = {0};
   uint32_t _n = 0, _window = 2400;
+  float _gate = 1e-6f;  // power
   float _hi[kBands] = {-30, -30, -30}, _lo[kBands] = {-50, -50, -50};  // dB
   uint8_t _level[kBands] = {0};
 };

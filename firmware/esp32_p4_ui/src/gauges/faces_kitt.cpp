@@ -379,56 +379,53 @@ class KittMedia : public Face {
  public:
   bool uses_sensors() const override { return false; }
   static constexpr int kN = 40;
+  static constexpr float kTimeY = 556, kBarY = 652;  // the times, then the progress bar, under the voice box
   static Led red(float) { return kKittRed; }
+  /** The voice box is the screen: large, in the middle. The track is a small line above it, and there is no cover. */
   static VoiceBox voice(const Geo &g) {
     VoiceBox v;
     v.cx = g.X(400);
-    v.cy = g.Y(484);
+    v.cy = g.Y(370);
     v.k = g.s;
+    v.rows = 17;
+    v.w = 92;
+    v.h = 11;
+    v.pitch = 16;
+    v.gap = 26;
     return v;
   }
   static void lay(const Geo &g, Figures *t) {
-    for (int i = 0; i < 4; i++) lean(g, t[i], (i < 2 ? 168.0f : 632.0f) + (i & 1 ? 50 : -48), 448, 2, 30, 58, 7.5f, 10, i < 2 ? kKittAmber : kKittRed);
+    for (int i = 0; i < 4; i++) lean(g, t[i], (i < 2 ? 262.0f : 538.0f) + (i & 1 ? 50 : -48), kTimeY, 2, 30, 58, 7.5f, 10, i < 2 ? kKittAmber : kKittRed);
   }
   void paint(Canvas888 &c, const Geo &g) override {
     black_glass(c, g.s);
-    round_rect(c, g.X(302), g.Y(68), g.L(196), g.L(196), g.L(8), hex(0x45302d));
-    round_rect(c, g.X(305), g.Y(71), g.L(190), g.L(190), g.L(5), hex(0x0c0808));
     voice(g).frame(c);
     Figures t[4];
     lay(g, t);
     for (const Figures &f : t) f.ghosts(c);
     Blocks b;
-    lay_bar(g, b, 160, 610, kN, 8, 22, 4, red);
+    lay_bar(g, b, 160, kBarY, kN, 8, 22, 4, red);
     Blocks::ghosts(c, b, [](int) { return kKittRed.off; });
-    txt(c, g, &elc_mi_16, "ELAPSED", 168, 536, kDim);
-    txt(c, g, &elc_mi_16, "LENGTH", 632, 536, kDim);
+    txt(c, g, &elc_mi_16, "ELAPSED", 262, kTimeY + 80, kDim);
+    txt(c, g, &elc_mi_16, "LENGTH", 538, kTimeY + 80, kDim);
   }
   void build(lv_obj_t *root, const Geo &g) override {
     voice_ = add<Voice>(root);
     voice_->v = voice(g);
     bar_ = add<Blocks>(root);
-    lay_bar(g, *bar_, 160, 610, kN, 8, 22, 4, red);
+    lay_bar(g, *bar_, 160, kBarY, kN, 8, 22, 4, red);
     Figures t[4];
     lay(g, t);
     for (int i = 0; i < 4; i++) {
       (t_[i] = add<Figures>(root))->like(t[i]);
-      const Box q = dot_at(i < 2 ? 169 : 633, 448, 58, 7.5f, i & 1 ? 0.7f : 0.3f);
+      const Box q = dot_at(i < 2 ? 263 : 539, kTimeY, 58, 7.5f, i & 1 ? 0.7f : 0.3f);
       dots_[i] = rect(root, g.X(q.x0), g.Y(q.y0), g.L(7.5f), g.L(7.5f), (i < 2 ? kKittAmber : kKittRed).on);
     }
-    static const char *const kSrc[2] = {"PHONE", "RADIO"};  // in the cover's place while there is none
-    for (int i = 0; i < 2; i++) (src_[i] = add<Pad>(root))->place(g, 325, 106.0f + 66.0f * (float)i, 150, 54, kKittAmber.on, &elc_mi_20, kSrc[i]);
-    art_.build(root, g.X(400), g.Y(166), g.L(190), g.L(5), Rgb{0, 0, 0}, 0);
-    title_ = lbl(root, g, &elc_sa_46, kText, 400, 298, 590);
-    artist_ = lbl(root, g, &elc_sm_28, kKittAmber.on, 400, 346, 620);
-    under_ = lbl(root, g, &elc_mi_20, kDim, 400, 668, 460);
+    title_ = lbl(root, g, &elc_sm_28, kText, 400, 118, 520);
+    artist_ = lbl(root, g, &elc_mi_20, kKittAmber.on, 400, 156, 500);
+    under_ = lbl(root, g, &elc_mi_20, kDim, 400, 700, 420);
   }
   void update(const GaugeData &d, float dt) override {
-    art_.update(d.media_connected ? d.art_px : nullptr, d.art_w, d.art_h, d.art_stride, d.art_id);
-    for (int i = 0; i < 2; i++) {
-      src_[i]->hide(art_.visible());
-      src_[i]->set(d.media_connected && d.media_radio == (i == 1));
-    }
     set_text(title_, media_title(d));
     set_text(artist_, media_artist(d));
     const bool t = d.media_connected && d.media_duration > 0;
@@ -449,9 +446,7 @@ class KittMedia : public Face {
   Voice *voice_ = nullptr;
   Blocks *bar_ = nullptr;
   Figures *t_[4] = {};
-  Pad *src_[2] = {};
   lv_obj_t *dots_[4] = {};
-  ArtDisc art_;
   lv_obj_t *title_ = nullptr, *artist_ = nullptr, *under_ = nullptr;
 };
 

@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "face.h"
+#include "leds.h"
 #include "night.h"
 
 #if defined(ESP_PLATFORM)
@@ -291,6 +292,7 @@ void gauges_update(const GaugeData &d, uint32_t now_ms) {
   GaugeData v = d;
   if (d.heading_valid) v.heading_deg = s_head.step(d.heading_deg, dt > 0.25f ? 0.25f : dt, 3.0f);
   else s_head.init = false;
+  flux_charge().step(d.fresh ? d.rpm : 0, dt > 0.25f ? 0.25f : dt);  // BTTF's flux capacitors, wherever they are
   s_face->update(v, dt > 0.25f ? 0.25f : dt);
   if (s_nodata) {
     show(s_nodata, s_face->uses_sensors() && !d.fresh);
