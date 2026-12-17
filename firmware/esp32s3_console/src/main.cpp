@@ -22,6 +22,7 @@
 #include "console_ui.h"
 #include "console_web.h"
 #include "fw_portal.h"
+#include "fw_watch.h"
 #include "oled_gfx.h"
 #include "oled_ssd1322.h"
 
@@ -38,6 +39,7 @@ LV_FONT_DECLARE(con_cl_small);
 
 static ElcCan s_can;
 static ElcChannels s_chan;
+static FwWatch s_fw_watch;  // other modules' firmware updates, overheard: the band at the bottom of the screen
 static ConsoleUi s_ui(ELC_CAN_NODE_CONSOLE);
 static ConsoleGame s_game;
 static ConsoleWeb s_web(s_ui, s_chan);
@@ -149,6 +151,7 @@ static void on_frame(const ElcCanFrame &f, void *) { s_ui.feed(f, millis()); }
 static void on_transfer(const ElcChTransfer &t, void *) {
   const uint32_t now = millis();
   accessory_can_transfer(t, now);
+  s_fw_watch.transfer(t, now);
   s_ui.transfer(t, now);
   s_web.transfer(t, now);
 }
@@ -220,6 +223,18 @@ static bool draw_update(uint32_t now) {
   }
   oled_flush(s_gfx, s_ui.level_scale(), s_ui.oled_drive());
   return true;
+}
+
+/** A module's name for the band: its ANNOUNCE name without " bootloader" (a card takes its image in its bootloader). */
+static void module_name(uint8_t node, char *out, size_t n) {
+  const ElcChannels::Node &nd = s_chan.nodeInfo(node);
+  if (!nd.announced || !nd.a.name[0]) {
+    snprintf(out, n, "Node 0x%02X", node);
+    return;
+  }
+  snprintf(out, n, "%s", nd.a.name);
+  char *b = strstr(out, " bootloader");
+  if (b) *b = 0;
 }
 
 /** Why the last run ended: a brownout, a watchdog or a crash reads differently from a power-up or a planned restart. */
@@ -483,6 +498,7 @@ void loop() {
     }
   }
   s_ui.tick(now);
+  s_fw_watch.tick(now);
   send_actions();
   save_persistent();
 
@@ -491,6 +507,7 @@ void loop() {
     s_frame_ms = now;
     if (!draw_update(now)) {
       s_ui.render(s_gfx, now);
+      fw_watch_draw(s_gfx, s_fw_watch, &con_cl_small, module_name);
       oled_flush(s_gfx, s_ui.level_scale(), s_ui.oled_drive());
     }
   }

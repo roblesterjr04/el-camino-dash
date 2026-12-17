@@ -18,6 +18,7 @@ test/host/run_tests.sh                           # UI state machine tests on the
 | `src/console_input.cpp` | The knobs: a 1 kHz ADC task (below), click on release, hold at 650 ms |
 | `src/console_pins.h` | Pins and input build flags |
 | `src/main.cpp` | CAN (`elc_can`), the loop and the serial console |
+| `src/fw_watch.{h,cpp}`, `src/fw_watch_draw.cpp` | The band at the bottom of the OLED while another module takes a firmware update. No Arduino code |
 | `src/fw_portal.{h,cpp}` | Firmware updates: the Wi-Fi hotspot and upload page, the console's own update, the screens' and the audio card's files sent over CAN |
 | `src/web_page.h` | The web page itself: Diagnostics, Settings, Test, Firmware |
 | `src/sensor_test.{h,cpp}` | The Test tab's made-up sensor readings, as CAN frames. No Arduino code |
@@ -34,6 +35,14 @@ a file is still going or a phone or laptop is joined). So does Menu or Left on t
 OLED says WAITING FOR CAN), a hold on the right knob opens the same hotspot. The console
 takes its own update over CAN too, from `tools/fw_update.py`. A new image is kept after 20 s; a reset before that brings
 the old one back. Steps and safeguards: [the top README](../../README.md#firmware-updates-without-usb).
+
+Whenever another module takes a firmware update over CAN, whoever sends it (`tools/fw_update.py` through this console's
+USB, or another adapter on the bus), a band along the bottom of the OLED shows the module's name, the percent and a bar,
+over whatever page is up; the knobs keep working. Two or more at once show "Updating N modules" and the slowest one's
+progress. The console follows the receivers' own BULK INFO / WANT / END, so it needs no part in the transfer
+(`src/fw_watch.{h,cpp}`, drawn by `src/fw_watch_draw.cpp`). "Updated" or "update failed" stays 4 s after the end; a
+module that goes quiet for 10 s is dropped. Preview: `tools/console_preview/build/render update 0 out.pgm` (also
+`update-many`, `update-done`, `update-failed`).
 
 ### Diagnostics, Settings and Test on the same page
 

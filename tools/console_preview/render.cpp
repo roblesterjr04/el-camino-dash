@@ -2,19 +2,63 @@
 // 256×64 grey frame as a PGM (levels 0..15 scaled to 0..255). Usage: render <scenario> <theme 0|1|2> <out.pgm>
 // Scenarios: media media-low radio hints presets trip engine clock menu menu-phone menu-display edit menu-radio source alert
 // call-in call-active pair volume toast nophone waiting reverse boot sound eq eq-edit aux
+// update update-many update-done update-failed (the band while other modules take firmware: fw_watch.h)
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include <accessory_can.h>
+#include <elc_bulk.h>
 #include <vector>
 
 #include "console_ui.h"
+#include "fw_watch.h"
 #include "oled_gfx.h"
 
 static ConsoleUi ui;
 static uint32_t T = 10000;
+static FwWatch fw;
+
+LV_FONT_DECLARE(con_cl_small);
+
+/** The band's scenarios: BULK INFO / WANT / END as the cards and screens send them. */
+static void fw_bulk(uint8_t src, const uint8_t *p, size_t n) {
+  ElcChTransfer t;
+  t.base = ELC_CH_BULK;
+  t.src = src;
+  t.data = p;
+  t.len = n;
+  fw.transfer(t, T);
+}
+static void fw_scenario(const char *sc) {
+  uint8_t b[32];
+  const uint8_t nodes[2] = {0x15, 0x02};
+  const int count = !strcmp(sc, "update-many") ? 2 : 1;
+  for (int i = 0; i < count; i++) {
+    ElcBulkInfo in;
+    in.to = 0x1F;
+    in.session = 1;
+    in.size = 49216;
+    fw_bulk(nodes[i], b, elc_bulk_encode(in, b, sizeof(b)));
+    ElcBulkWant w;
+    w.dest = 0x1F;
+    w.session = 1;
+    w.first = i ? 7400 : 5600;
+    w.credit = 52;
+    fw_bulk(nodes[i], b, elc_bulk_encode(w, b, sizeof(b)));
+  }
+  if (!strcmp(sc, "update-done") || !strcmp(sc, "update-failed")) {
+    ElcBulkEnd e;
+    e.dest = 0x1F;
+    e.session = 1;
+    e.result = !strcmp(sc, "update-done") ? ELC_BULK_OK : ELC_BULK_CRC;
+    fw_bulk(0x15, b, elc_bulk_encode(e, b, sizeof(b)));
+  }
+}
+static void fw_name(uint8_t node, char *out, size_t n) {
+  snprintf(out, n, "%s", node == 0x15 ? "Radio card" : node == 0x02 ? "Left screen" : "Node");
+}
 
 static void feed(const ElcCanFrame &f) { ui.feed(f, T); }
 
@@ -368,8 +412,10 @@ int main(int argc, char **argv) {
     feed(f);
   }
   if (!strcmp(sc, "waiting")) T += 4000;
+  if (!strncmp(sc, "update", 6)) fw_scenario(sc);
   OledGfx g;
   ui.render(g, T);
+  fw_watch_draw(g, fw, &con_cl_small, fw_name);
   FILE *o = fopen(argv[3], "wb");
   fprintf(o, "P5\n256 64\n255\n");
   for (int i = 0; i < 256 * 64; i++) fputc(g.pixels()[i] * 17, o);
