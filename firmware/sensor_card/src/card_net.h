@@ -20,7 +20,7 @@ class CardNet {
   typedef bool (*TxFn)(const ElcCanFrame &f);
   typedef uint8_t (*FreeFn)();
   struct Hooks {
-    /** A complete transfer on a channel the card consumes (UI, ALERT, SYSTEM), already checked for this node. */
+    /** A complete transfer on a channel the card consumes (UI, ALERT, SYSTEM, BULK), already checked for this node. */
     void (*transfer)(const ElcChTransfer &t) = nullptr;
     /** QUERY bits 1-3 (sensor, alert and UI descriptions) asked for, or the boot descriptions. */
     void (*describe)(uint8_t what) = nullptr;

@@ -102,6 +102,9 @@ class Writer:
                                      h["image_crc"], self.session, h["fw"]) + variant
         self.rx = {}
         self.tries = 0
+        # a card image (PIC, STM32): the app hears the first WRITE, saves its settings and resets into its bootloader,
+        # which has to start, join the bus and announce before it can answer: keep offering for ~5 s, not 1.8 s
+        self.max_tries = 8 if h.get("flags", 0) & elc_fw.FLAG_CARD_IMAGE else self.TRIES
         self.tokens = 0.0
         self.last = now
         self.high = 0
@@ -197,7 +200,7 @@ class Writer:
                 return
             if any(r.state == "accepted" for r in self.rx.values()):
                 self.state = "sending"
-            elif self.tries < self.TRIES:
+            elif self.tries < self.max_tries:
                 self.send_write(now)
                 return
             else:
@@ -472,6 +475,80 @@ def _test() -> None:
     w, ms = sim([t], data)
     good = not w.succeeded() and not w.rx and t.result()[0] == 0
     print("nobody:    %s (%d ms, no receivers)" % ("ok" if good else "FAILED", ms))
+    ok &= good
+    # the PIC cards' CAN bootloader (firmware/pic_boot): a radio card that loses a data frame in 23, and a GPS card on
+    # the same bus that stays out of it
+    pb = os.path.join(REPO, "firmware", "pic_boot")
+    common = os.path.join(REPO, "firmware", "pic_common")
+    boot_exe = os.path.join(tmp, "boot_pipe")
+    subprocess.run(["cc", "-std=c99", "-Wall", "-Wextra", "-Werror", "-O1", "-DELC_RX_KEEP=52",
+                    "-I", os.path.join(pb, "src"), "-I", common, os.path.join(pb, "test", "host", "boot_pipe.c"),
+                    os.path.join(pb, "src", "boot_core.c"), os.path.join(common, "elc_can.c"), "-o", boot_exe],
+                   check=True)
+    card = bytes(random.getrandbits(8) for _ in range(49152))  # a whole app region (XC8 fills it from the top)
+    card_crc = zlib.crc32(card) & 0xFFFFFFFF
+    card_file = elc_fw.make_header(card, 9, "radio-card", 2, flags=elc_fw.FLAG_CARD_IMAGE) + card
+    radio = PipeTarget(boot_exe, 0x15, 9, "radio-card", drop=23)
+    gps = PipeTarget(boot_exe, 0x14, 5, "gps-card")
+    w, ms = sim([radio, gps], card_file)
+    rr, gr = radio.result(), gps.result()
+    good = w.succeeded() and rr == (3, len(card), card_crc) and gr[0] == 0 and 0x14 not in w.rx
+    print("pic card:  %s in %d ms, %d frames for %d chunks, %d resent" % (
+        "ok" if good else "FAILED", ms, w.frames, w.chunks, w.resends))
+    ok &= good
+    # another build of the same product: refused before anything is erased, the old app kept
+    t = PipeTarget(boot_exe, 0x15, 9, "radio-card-b")
+    w, ms = sim([t], card_file)
+    r = t.result()
+    good = not w.succeeded() and w.rx[0x15].state == "refused" and w.rx[0x15].result == 2 and r[0] == 0 and r[1] == 0
+    print("pic build: %s (refused: another build)" % ("ok" if good else "FAILED"))
+    ok &= good
+    # the STM32 sensor card's bootloader (firmware/stm32_boot): the same core with its flash (0x08004000, 110 KB);
+    # a whole-size app losing a frame in 31, then one byte too many for it
+    stm_exe = os.path.join(tmp, "boot_pipe_stm32")
+    subprocess.run(["cc", "-std=c99", "-Wall", "-Wextra", "-Werror", "-O1", "-DELC_RX_KEEP=52",
+                    "-DBOOT_APP_BASE=0x08004000UL", "-DBOOT_BLOCK=256u", "-DBOOT_CAPACITY=0x1B800UL",
+                    "-I", os.path.join(pb, "src"), "-I", common, os.path.join(pb, "test", "host", "boot_pipe.c"),
+                    os.path.join(pb, "src", "boot_core.c"), os.path.join(common, "elc_can.c"), "-o", stm_exe],
+                   check=True)
+    app = bytes(random.getrandbits(8) for _ in range(0x1B800 - 37))
+    app_crc = zlib.crc32(app) & 0xFFFFFFFF
+    t = PipeTarget(stm_exe, 0x04, 8, "sensor-card-b", drop=31)
+    w, ms = sim([t], elc_fw.make_header(app, 8, "sensor-card-b", 2, flags=elc_fw.FLAG_CARD_IMAGE) + app)
+    good = w.succeeded() and t.result() == (3, len(app), app_crc)
+    print("stm32 card: %s in %d ms, %d frames for %d chunks, %d resent" % (
+        "ok" if good else "FAILED", ms, w.frames, w.chunks, w.resends))
+    ok &= good
+    big = app + bytes(38)
+    t = PipeTarget(stm_exe, 0x04, 8, "sensor-card-b")
+    w, ms = sim([t], elc_fw.make_header(big, 8, "sensor-card-b", 2, flags=elc_fw.FLAG_CARD_IMAGE) + big)
+    r = t.result()
+    good = not w.succeeded() and w.rx[0x04].state == "refused" and w.rx[0x04].result == 3 and r[0] == 0
+    print("stm32 size: %s (refused: too big)" % ("ok" if good else "FAILED"))
+    ok &= good
+    # a corrupt image (the header's CRC is right, the image's is not): END CRC, the marker stays cleared
+    bad = bytearray(card_file)
+    bad[elc_fw.HEADER_SIZE + 1000] ^= 0x40
+    t = PipeTarget(boot_exe, 0x15, 9, "radio-card")
+    h = elc_fw.parse_header(bytes(bad))
+    w = None
+    queue = []
+    wr = Writer(SERVICE_NODE, lambda i, d: queue.append((i, d)) or True)
+    rs = Reassembler()
+    wr.start(bytes(bad), h, 0, 0)
+    now = 0
+    while wr.busy and now < 60000:
+        now += 1
+        batch, queue[:] = queue[:3], queue[3:]
+        for can_id, d in t.tick(now, batch):
+            if can_id & ~0x1F == CH_BULK:
+                p = rs.feed(can_id, d, now / 1000.0)
+                if p:
+                    wr.on_transfer(can_id & 0x1F, p, now)
+        wr.poll(now)
+    r = t.result()
+    good = not wr.succeeded() and wr.rx[0x15].result == 1 and r == (4, 0, 0)
+    print("pic CRC:   %s (END CRC mismatch, no app marked)" % ("ok" if good else "FAILED"))
     ok &= good
     print("all fw_update tests passed" if ok else "FAILED")
     sys.exit(0 if ok else 1)

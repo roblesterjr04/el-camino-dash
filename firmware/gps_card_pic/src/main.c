@@ -9,8 +9,10 @@
 #include "gps_out.h"
 #include "gps_ui.h"
 #include "hw.h"
+#include "pic_boot.h"
 
-#define FW_VERSION 1u
+#define FW_VERSION 2u
+#define FW_VARIANT "gps-card"  // the build, as the CAN bootloader and the .elcfw know it
 
 static uint8_t g_slot;
 static uint32_t g_identify_until;
@@ -30,6 +32,12 @@ static void net_cmd(uint8_t op, uint8_t arg) {
   }
 }
 
+/** Everything the card is sent; a firmware update for it hands over to the CAN bootloader (firmware/pic_boot). */
+static void on_transfer(uint16_t base, uint8_t src, const uint8_t *p, uint8_t n, uint8_t total, uint32_t now) {
+  if (pic_boot_is_update(base, p, n, ELC_PRODUCT_GPS, FW_VARIANT)) pic_boot_enter();
+  gps_ui_transfer(base, src, p, n, total, now);
+}
+
 static void join(uint8_t slot) {
   elc_net_cfg c;
   c.type = ELC_TYPE_SENSOR;
@@ -38,8 +46,8 @@ static void join(uint8_t slot) {
   c.uid = hw_uid();
   c.produces = ELC_CH_BIT(ELC_CH_SENSOR);
   c.consumes = 0;
-  c.listens = ELC_CH_BIT(ELC_CH_UI);  // the menu page: VIEW, SET
-  c.on_transfer = gps_ui_transfer;
+  c.listens = ELC_CH_BIT(ELC_CH_UI) | ELC_CH_BIT(ELC_CH_BULK);  // the menu page: VIEW, SET; an update
+  c.on_transfer = on_transfer;
   c.slot = slot;
   c.name = "GPS card";
   c.tx = tx;

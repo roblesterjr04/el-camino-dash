@@ -59,7 +59,8 @@ void CardNet::setFactoryDefaults(bool on) {
 void CardNet::feed(const ElcCanFrame &f, uint32_t now) {
   const uint16_t base = elc_ch_base(f.id);
   if (!base || elc_ch_src(f.id) == _node) return;
-  if (base != ELC_CH_NET && base != ELC_CH_UI && base != ELC_CH_ALERT && base != ELC_CH_SYSTEM) return;
+  if (base != ELC_CH_NET && base != ELC_CH_UI && base != ELC_CH_ALERT && base != ELC_CH_SYSTEM && base != ELC_CH_BULK)
+    return;  // BULK: a firmware WRITE for this card hands over to its bootloader (rev B; rev A ignores it)
   ElcChTransfer t;
   if (!_rx.feed(f, now, t)) return;
   _in++;

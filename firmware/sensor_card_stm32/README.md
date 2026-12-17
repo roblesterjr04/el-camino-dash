@@ -6,7 +6,7 @@ DigiDash slot card, now an **STM32G0B1KBU6** (Cortex-M0+, 64 MHz from an 8 MHz o
 calibration, and the same senders, speed, tach, ignition, battery and alternator inputs as rev A. It is a port of
 [`firmware/sensor_card`](../sensor_card/README.md) (rev A, ATmega2560), which stays as it is for rev A cards.
 
-**Status:** builds clean for the G0B1 (98 KB of 128 KB flash, 9.5 KB of 144 KB RAM: the core's HAL and the C library are most of the flash); the logic is host-tested; **it has not run on a card: no rev B
+**Status:** builds clean for the G0B1 (98 KB of the app's 110 KB, above the 16 KB CAN bootloader, 9.5 KB of 144 KB RAM: the core's HAL and the C library are most of the flash); the logic is host-tested; **it has not run on a card: no rev B
 board exists yet.** Everything in [Verify on hardware](#verify-on-hardware) is a guess until it does.
 
 ## What is shared and what is new
@@ -77,28 +77,36 @@ the shared code and then this card's own (count scaling, level thresholds, captu
 firmware/sensor_card_stm32/test/host/run_tests.sh
 ```
 
-## Flashing over SWD
+## Flashing
 
-The STM32 arrives blank and has no bootloader in the loop: everything goes in through **J6** (1×5 SWD: see the card's
-README for the pinout: SWDIO = PA13, SWCLK = PA14, NRST, 3.3 V sense, GND), with the card **powered from its slot** (or
-3.3 V on the SWD header's VDD pin, if the probe supplies it and the card is out of the slot). An ST-Link V2 (clones
-work), or any CMSIS-DAP / J-Link probe. There is no BOOT0 strap: on the G0 the factory option bytes boot from flash.
+Once per card, over **J6** SWD, this puts in the CAN bootloader ([../stm32_boot](../stm32_boot/README.md)) and the app
+together. After that, updates go over CAN.
 
-With PlatformIO (OpenOCD, installed on first use):
-
-```bash
-pio run -t upload
-```
-
-Other probes: `upload_protocol = cmsis-dap` or `jlink` on the command line (`pio run -t upload --upload-protocol cmsis-dap`).
-
-With ST's tools instead, the same `.pio/build/sensorcard2/firmware.bin`:
+J6 is a 1×5 SWD header: SWDIO = PA13, SWCLK = PA14, NRST, 3.3 V sense, GND. Power the card **from its slot**, or with
+3.3 V on the SWD header's VDD pin if the probe supplies it and the card is out of the slot.
+Use an ST-Link V2 (clones work). There is no BOOT0 strap: on the G0 the factory option bytes boot from flash.
 
 ```bash
-STM32_Programmer_CLI -c port=SWD -w .pio/build/sensorcard2/firmware.bin 0x08000000 -v -rst
+make flash
 ```
 
-or `st-flash write .pio/build/sensorcard2/firmware.bin 0x8000000` (the open-source stlink tools).
+`make` builds the app (`pio run`), the bootloader and:
+
+- `build/sensor-card-b-full.hex`: bootloader + app + its "app valid" record, for the ST-Link
+- `build/sensor-card-b.elcfw`: the app alone, for updates over CAN
+
+`make flash` writes the full .hex with OpenOCD (from PlatformIO's packages).
+
+To update over CAN after that, through the console's USB port:
+
+```bash
+python3 tools/fw_update.py --usb /dev/cu.usbmodem1101 firmware/sensor_card_stm32/build/sensor-card-b.elcfw
+```
+
+The app is linked at `0x08004000`. `pio run -t upload` still works: it writes only the app, and the bootloader starts it.
+On a blank chip that has no bootloader yet, use `make flash`.
+
+With ST's tools instead: `STM32_Programmer_CLI -c port=SWD -w build/sensor-card-b-full.hex -v -rst`.
 
 A chip that was locked (RDP level 1) by an earlier experiment needs `STM32_Programmer_CLI -c port=SWD -ob RDP=0xAA`
 first, which also erases it. The option byte `nBOOT_SEL` stays at its default (boot from flash, BOOT0 pin ignored) and

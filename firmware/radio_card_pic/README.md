@@ -81,16 +81,29 @@ frame the card sends is decoded with `firmware/elc_can`, the library the dash ru
 
 ## Flash
 
-The same as the GPS card. Use a PICkit 4, PICkit 5 or MPLAB Snap on J3 (6-pin ICSP, pin 1 = MCLR, the arrow).
+Once per card, with a PICkit 4, PICkit 5 or MPLAB Snap on J3 (6-pin ICSP, pin 1 = MCLR, the arrow). This puts in the
+CAN bootloader and the app together; after that, updates go over CAN.
 
 1. Put the card in a main board slot, or power it from 3.3 V. **Do not let the programmer power it.**
 2. Connect the programmer to J3.
-3. Program it with one of these:
-   - Command line, from this folder (add `TOOL=PK5` for a PICkit 5):
-     ```bash
-     make flash
-     ```
-   - MPLAB IPE: Device `PIC18F26Q83`, Tool your programmer, Browse to `build/radio_card.hex`, Program.
+3. From this folder (add `TOOL=PK5` for a PICkit 5):
+   ```bash
+   make flash
+   ```
+   Or MPLAB IPE: Device `PIC18F26Q83`, your tool, browse to `build/radio-card-full.hex`, Program.
+
+LVP stays on, so a Snap can program it.
+
+## Update over CAN
+
+`make` also writes `build/radio-card.elcfw`. Send it through the console's USB port:
+
+```bash
+python3 tools/fw_update.py --usb /dev/cu.usbmodem1101 firmware/radio_card_pic/build/radio-card.elcfw
+```
+
+The app hands over to its bootloader, which takes the image a page at a time and restarts into it (about 13 s).
+How it works and what is still untested: [../pic_boot/README.md](../pic_boot/README.md).
 
 ## First bench run: what to check
 

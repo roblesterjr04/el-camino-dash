@@ -642,8 +642,9 @@ bytes 3–7 = 5 bytes of the object (chunk n = bytes 5n…5n+4). Up to 10 MB per
 
 ### The firmware profile (kind 2)
 
-Updating a board's firmware without its USB port: the screens, the console, the audio card, and any
-other ESP32 card that adds the target.
+Updating a board's firmware without its USB port: every module, whatever its chip. The ESP32 boards (screens,
+console, audio card) take the image into their spare OTA slot. The PIC cards (GPS, radio) and the STM32 sensor card
+hand over to a CAN bootloader, which writes their one app area in place: `firmware/pic_boot`, `firmware/stm32_boot`.
 In `firmware/elc_can`: `elc_fw` (the file header, `ElcFwTarget`), `elc_fw_esp32` (the OTA slot and rollback). Who
 sends it: the console's Wi-Fi update page (`firmware/esp32s3_console/src/fw_portal.cpp`), or a laptop as the service
 tool (`tools/fw_update.py`). The steps for a person are in the [README](../../README.md#firmware-updates-without-usb).
@@ -657,7 +658,7 @@ tool (`tools/fw_update.py`). The steps for a person are in the [README](../../RE
   | 4, 5 | header version u8 (1), header size u8 (64) |
   | 6–7 | product u16 (the registry below) |
   | 8–9 | firmware version u16 |
-  | 10–11 | flags u16 (0) |
+  | 10–11 | flags u16: bit0 card image (the app's flash from the bootloader's app base, not an ESP32 image) |
   | 12–15 | image size u32 |
   | 16–19 | image CRC-32 u32 |
   | 20–23 | build time u32 (UTC s), the one the image itself sends in ANNOUNCE |
@@ -681,6 +682,15 @@ tool (`tools/fw_update.py`). The steps for a person are in the [README](../../RE
 - **Only while parked.** A screen refuses (INFO why 5) while the sensors say the car moves or, on the center, while
   the reversing camera shows, and the audio card during a phone call; the console's page will not start then and closes if the car moves. While an image
   arrives a screen shows its progress over everything instead of the gauges.
+- **The cards' bootloaders** (PIC, STM32). The app does not take the image. On a WRITE of its own product and build
+  it resets into its bootloader. The bootloader joins as the same node with firmware version 0 and takes the
+  writer's next WRITE (1 s later).
+  - It grants the chunks of one 256-byte flash block at a time (WANT with that credit) and writes each block once it
+    is whole. Nothing is in flight while the flash stalls the CPU.
+  - A lost frame is asked for alone (credit 1).
+  - The header is checked before anything is erased. The "app valid" mark is cleared before the first block and set
+    after the image's CRC matched.
+  - A failed transfer leaves the card in its bootloader, ready for another try. The cards do not check "only while parked".
 - **Pace**: one data frame per 0.4 ms (about 12 KB/s, a little over half the bus), since nothing else of any size runs
   while the car is parked. A 4 MB screen image takes about six minutes; the two 4" screens take it in the same six.
 

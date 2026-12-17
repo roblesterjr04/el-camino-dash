@@ -27,17 +27,19 @@ MAGIC = b"ELFW"
 HEADER_SIZE = 64
 HEADER_VERSION = 1
 # The registry in docs/protocols/can_channels.md (Products)
+# Header flags
+FLAG_CARD_IMAGE = 0x0001  # the image is a card's own flash image for its CAN bootloader (PIC, STM32), not an ESP32 app
 PRODUCTS = {1: "round display", 2: "audio bridge", 3: "console", 4: "audio card", 5: "GPS card", 6: "LTE card",
             7: "AI voice card", 8: "sensor card", 9: "AM/FM radio card"}
 
 
-def make_header(image, product, variant, fw=1, build_time=None, commit=0):
+def make_header(image, product, variant, fw=1, build_time=None, commit=0, flags=0):
     v = variant.encode("ascii")
     if len(v) > 32:
         raise ValueError("variant longer than 32 bytes: %s" % variant)
     if build_time is None:
         build_time = int(time.time())
-    head = struct.pack("<4sBBHHHIII32sI", MAGIC, HEADER_VERSION, HEADER_SIZE, product, fw, 0, len(image),
+    head = struct.pack("<4sBBHHHIII32sI", MAGIC, HEADER_VERSION, HEADER_SIZE, product, fw, flags, len(image),
                        zlib.crc32(image) & 0xFFFFFFFF, build_time, v.ljust(32, b"\0"), commit)
     return head + struct.pack("<I", zlib.crc32(head) & 0xFFFFFFFF)
 
@@ -64,15 +66,18 @@ def check_file(data):
         raise ValueError("image is %d bytes, header says %d" % (len(image), h["image_size"]))
     if zlib.crc32(image) & 0xFFFFFFFF != h["image_crc"]:
         raise ValueError("image CRC does not match the header")
-    if not image or image[0] != 0xE9:
+    if not image:
+        raise ValueError("the image is empty")
+    if not h["flags"] & FLAG_CARD_IMAGE and image[0] != 0xE9:
         raise ValueError("the image does not start like an ESP32 app image (0xE9)")
     return h
 
 
 def describe(h):
     when = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(h["build_time"]))
-    return "%s (product %d), build %s, v%d, %d bytes, built %s, commit %08x" % (
-        PRODUCTS.get(h["product"], "?"), h["product"], h["variant"], h["fw"], h["image_size"], when, h["commit"])
+    return "%s (product %d), build %s, v%d, %d bytes%s, built %s, commit %08x" % (
+        PRODUCTS.get(h["product"], "?"), h["product"], h["variant"], h["fw"], h["image_size"],
+        " (card image)" if h["flags"] & FLAG_CARD_IMAGE else "", when, h["commit"])
 
 
 def git_commit(cwd):

@@ -1,0 +1,13 @@
+device PIC18F26Q83
+hwtool SIM
+program "@HEX@"
+reset MCLR
+break sim_pass
+break sim_fail
+break sim_fail_erase
+break sim_fail_write
+break sim_fail_verify
+run
+wait 20000
+halt
+quit

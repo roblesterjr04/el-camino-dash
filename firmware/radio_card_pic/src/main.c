@@ -7,9 +7,11 @@
 // against. The logic is in radio.c / si47xx.c / rds.c / elc_can.c (host-tested); this file is the wiring.
 #include "elc_can.h"
 #include "hw.h"
+#include "pic_boot.h"
 #include "radio.h"
 
-#define FW_VERSION 1u
+#define FW_VERSION 2u
+#define FW_VARIANT "radio-card"  // the build, as the CAN bootloader and the .elcfw know it
 
 static uint8_t g_slot;
 static uint32_t g_identify_until;
@@ -25,6 +27,15 @@ static void net_cmd(uint8_t op, uint8_t arg) {
   }
 }
 
+/** Everything the card is sent; a firmware update for it hands over to the CAN bootloader (firmware/pic_boot). */
+static void on_transfer(uint16_t base, uint8_t src, const uint8_t *p, uint8_t n, uint8_t total, uint32_t now) {
+  if (pic_boot_is_update(base, p, n, ELC_PRODUCT_RADIO, FW_VARIANT)) {
+    radio_save_now();
+    pic_boot_enter();
+  }
+  radio_transfer(base, src, p, n, total, now);
+}
+
 static void join(uint8_t slot) {
   elc_net_cfg c;
   c.type = ELC_TYPE_RADIO;
@@ -34,8 +45,8 @@ static void join(uint8_t slot) {
   c.produces = ELC_CH_BIT(ELC_CH_UI);
   c.consumes = ELC_CH_BIT(ELC_CH_INPUT) | ELC_CH_BIT(ELC_CH_SYSTEM);
   c.listens = ELC_CH_BIT(ELC_CH_UI) | ELC_CH_BIT(ELC_CH_INPUT) | ELC_CH_BIT(ELC_CH_AUDIO_CMD) |
-              ELC_CH_BIT(ELC_CH_SYSTEM);
-  c.on_transfer = radio_transfer;
+              ELC_CH_BIT(ELC_CH_SYSTEM) | ELC_CH_BIT(ELC_CH_BULK);
+  c.on_transfer = on_transfer;
   c.slot = slot;
   c.name = "Radio card";
   c.tx = tx;

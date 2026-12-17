@@ -14,7 +14,10 @@
 #include "odometer.h"
 
 #ifndef CARD_FW_VERSION
-#define CARD_FW_VERSION 1
+#define CARD_FW_VERSION 2
+#endif
+#ifndef CARD_FW_VARIANT
+#define CARD_FW_VARIANT "sensor-card-b"  // the build named in its .elcfw (the bootloader takes only this one)
 #endif
 static const uint8_t kCardNode = 0x04;  // fixed in any slot: the sensor pack
 
@@ -48,3 +51,5 @@ void console_poll(uint32_t now);
 /** Writes the calibration to the FRAM now (key-off, `cal save`). */
 bool card_save_calibration();
 [[noreturn]] void card_restart();
+/** Flushes the FRAM, sets the request and resets into the CAN bootloader (../stm32_boot): a firmware update. */
+[[noreturn]] void card_enter_bootloader();

@@ -44,8 +44,25 @@ bool tx_frame(const ElcCanFrame &f) {
 }
 uint8_t tx_free() { return card.can.running() ? card.can.txFree() : 255; }
 
+/** A firmware WRITE for this card (its product, and its build or none named): the bootloader takes it from here. */
+bool is_update(const ElcChTransfer &t) {
+  // WRITE: op, dest, tag, kind, object u16, size u32, crc u32, session, fw u16, build text (to the end)
+  if (t.base != ELC_CH_BULK || t.len < 15 || t.data[0] != 0x82 || t.data[3] != 2) return false;
+  if ((uint16_t)(t.data[4] | (t.data[5] << 8)) != ELC_PRODUCT_SENSOR_CARD) return false;
+  if (t.len <= 17 || !t.data[17]) return true;
+  const char *v = CARD_FW_VARIANT;
+  size_t i = 0;
+  for (; 17 + i < t.len && t.data[17 + i]; i++)
+    if (!v[i] || v[i] != (char)t.data[17 + i]) return false;
+  return v[i] == 0;
+}
+
 void on_transfer(const ElcChTransfer &t) {
   const uint32_t now = millis();
+  if (is_update(t)) {
+    card_enter_bootloader();
+    return;
+  }
   if (t.base == ELC_CH_UI) {
     card.ui.onTransfer(t, now);
   } else if (t.base == ELC_CH_SYSTEM) {
@@ -230,6 +247,18 @@ bool card_save_calibration() {
   if (ok) card.cal_dirty = false;
   card.cal_saved_ms = millis();
   return ok;
+}
+
+void card_enter_bootloader() {
+  flush_storage();  // calibration and the odometer's fraction, as at key-off
+  Serial.flush();
+  __disable_irq();
+  volatile uint32_t *req = (volatile uint32_t *)0x20000000UL;  // ../stm32_boot/src/stm32_boot.h: the request
+  req[0] = 0xB0075747UL;
+  req[1] = ~0xB0075747UL;
+  NVIC_SystemReset();
+  while (true) {
+  }
 }
 
 void card_restart() {
