@@ -33,6 +33,9 @@ BoardV4::import(path : "b779ac360a00653b1f8efd1f", version : "63ec2a238b424a9326
 // board allows (8 mm: the wall stays full thickness, 1 mm under the board's edge). The bottom split lap was in the way:
 // the halves now meet at X 0 there, and a tongue on the right half reaches over the curve's wall in front of the board,
 // held by two M3 x 8 flat-head screws from inside the curve. Depth 0 gives the old flat bottom and lap.
+// v7.6 (2026-12-17): board corner supports: a solid block in each corner of the board cavity, from the front face to the
+// board's front, 8 mm under the board from each edge (trimmed to the screen pockets), so the corners don't flex when a
+// screen is pulled off.
 // v5 (no front lip, rectangular board moved down, six 60x80 accessory cards in a card cage).
 // v5 (2026-10-23): cards beside their pin row (+3.34 mm), cage notched for the cards' left-edge headers, slot 1's end
 // plate opened for the audio RCA block, slot panels cut for each card's top-edge connectors (per-slot card choice).
@@ -220,6 +223,7 @@ const SCREEN_BACK = 9.5 * millimeter;             // module back face -> deepest
 const SCREEN_BOSS_H = 4 * millimeter;             // the screen's four M4 bosses stand 4 mm off the module back (7.1 mm dia)
 const SCREEN_BOSS_R = 3.56 * millimeter;
 const M4_PITCH = 37.5 * millimeter;               // screen M4 holes at (+-37.5, +-37.5)
+const CORNER_REST = 8 * millimeter;              // v7.6: corner supports reach this far under the board from each edge
 const POST_FLOOR = 2 * millimeter;               // board post pilots run down to this far behind the front face
 const BOSS_RELIEF_CLR = 0.5 * millimeter;         // radial clearance of the centre ledge's boss reliefs (8.1 mm dia)
 
@@ -728,6 +732,35 @@ export const gaugeClusterHousing = defineFeature(function(context is Context, id
             pilots = append(pilots, cylY(context, id + ("postp" ~ i), c[0], c[1], y0 + POST_FLOOR, bFront + 1 * mm, definition.pilotDia / 2));   // v7.2: full depth (was 9 mm), screws bottomed out and split the posts
             i += 1;
         }
+
+        // ---------------- board corner supports (v7.6) ----------------
+        // A solid block in each corner of the board cavity, from the front face up to the board's front, reaching
+        // CORNER_REST under the board from each edge. The board's front has no parts within ~20 mm of its corners, and
+        // the four posts sit in the necks between the screens, so without these the corners flex when a screen is
+        // pulled off its header. Trimmed back to the screen pockets (+0.5 mm) so a screen still drops in.
+        var crn = [];
+        i = 0;
+        for (var sgx in [-1, 1])
+        {
+            for (var sgz in [-1, 1])
+            {
+                const xa = sgx * (bx1 - CORNER_REST);
+                const xb = sgx * (rx + 0.01 * mm);
+                const za = sgz > 0 ? bz1 - CORNER_REST : rz0 - 0.01 * mm;
+                const zb = sgz > 0 ? rz1 + 0.01 * mm : bz0 + CORNER_REST;
+                crn = append(crn, mkBox(context, id + ("crn" ~ i), min(xa, xb), max(xa, xb), y0, bFront, za, zb));
+                i += 1;
+            }
+        }
+        var crnCut = [];
+        i = 0;
+        for (var s in screens)
+        {
+            crnCut = append(crnCut, cylY(context, id + ("crnp" ~ i), s[0], s[1], y0 - 1 * mm, bFront + 1 * mm, s[2] + 0.5 * mm));
+            i += 1;
+        }
+        boolCut(context, id + "crncut", qUnion(crn), crnCut);
+        adds = concatenateArrays([adds, crn]);
 
         // ---------------- rear cover bosses ----------------
         const inset = max(0 * mm, bossR - wall + 0.8 * mm);
