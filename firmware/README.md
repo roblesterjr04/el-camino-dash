@@ -2,17 +2,17 @@
 
 Firmware for the three round MIPI displays: the **sensor_pack** UART (`arduino/sketches/sensor_pack/sensor_pack.ino`) feeds all three ESP32-P4 boards. Wire formats are in [`docs/protocols/`](../docs/protocols/).
 
-## Themes and gestures (60s, 70s, 80s, Modern, Fallout, Hellfire, Hunter, BTTF, KITT)
+## Themes and gestures (60s, 70s, 80s, Modern, Fallout, Hellfire, Hunter, BTTF, KITT, Iron Man)
 
 | Gesture | Scope | Effect |
 |--------|--------|--------|
 | Short touch release | Interface screen | Opens the menu on whichever round screen is the **interface screen** (Menu → Screens; center by default). A tap elsewhere does nothing. |
-| Hold center **≥ 10 s** | Global | Next theme (**60s → 70s → 80s → Modern → Fallout → Hellfire → Hunter → BTTF → KITT**) on all gauges; center **I2C-broadcasts** theme to speedo, TSPS, and optional ESP32-D; stored in **NVS** on each board. Release does not open the menu. |
+| Hold center **≥ 10 s** | Global | Next theme (**60s → 70s → 80s → Modern → Fallout → Hellfire → Hunter → BTTF → KITT → Iron Man**) on all gauges; center **I2C-broadcasts** theme to speedo, TSPS, and optional ESP32-D; stored in **NVS** on each board. Release does not open the menu. |
 | Hold center **≥ 3 s** | Center | Next view: **Tach → Clock → Media → Efficiency** (Media only while the center is the media screen); NVS + CAN sync. |
 | Hold speedo / TSPS **≥ 3 s** on the **media screen** | That screen | Toggles its media view (the gauge stays the default). |
 | Hold TSPS **≥ 3 s** (60s theme only, not the media screen) | TSPS | Toggles **classic_1 / classic_2**. The center owns this setting (CAN setting 11, NVS `rlayout` + `settings.json`, `0x210` flag bit2 = fuel + lamps), so the hold (and the GPIO bench toggle, and `variant`) asks the center and the right screen follows its answer; with no center heard it switches locally. The right screen keeps the last layout in its own NVS for boot. |
 
-Every face exists in all nine themes. **Speedo** follows the global theme only (no sub-views).
+Every face exists in all ten themes. **Speedo** follows the global theme only (no sub-views).
 
 ## Gauge faces (vector, LVGL)
 
@@ -47,6 +47,8 @@ the panel (720×720, 800×800, or the centred 600×600 of a 1024×600 panel).
   blows (once, and again only after the volume has been down to 5).
 - `faces_kitt.cpp`: Knight Rider's dash: red, amber and green lamp tiers, the scanner, lit pads and the voice box. The
   voice box follows the sound (three levels from the audio card, CAN `0x407`), and CITY / CRUISE / PURSUIT only follow the speed (45, 75 mph).
+- `faces_ironman.cpp`: Iron Man (the first film): red and gold armour round the rim, the helmet display inside it, the arc
+  reactor as the tachometer, a systems check on the right screen. `armour.h` holds the parts the menu and call card share.
 - `leds.h`: what those two share: 14-segment letters, the flux capacitor, the scanner, the voice box, lit pads.
 
 No theme shows a gear: the car has no gear sensor. Each shows the GPS heading instead (CAN `0x223`, `heading_can.cpp`): taken
@@ -77,7 +79,7 @@ covers the reversing camera.
 
 | Register | Meaning |
 |----------|---------|
-| `0x01` | Theme: `0` = Classic (shown as "60s"), `1` = Fallout, `2` = Modern, `3` = Hellfire, `4` = Eighties ("80s"), `5` = Hunter, `6` = Seventies ("70s"), `7` = BackToFuture ("BTTF"), `8` = Kitt ("KITT") (unknown values fall back to Classic) |
+| `0x01` | Theme: `0` = Classic (shown as "60s"), `1` = Fallout, `2` = Modern, `3` = Hellfire, `4` = Eighties ("80s"), `5` = Hunter, `6` = Seventies ("70s"), `7` = BackToFuture ("BTTF"), `8` = Kitt ("KITT"), `9` = IronMan ("Iron Man") (unknown values fall back to Classic) |
 | `0x02` | Center sub-view: `0` Tach, `1` Clock, `2` Media, `3` Efficiency (ignored on speedo/TSPS) |
 | `0x03` | TSPS classic variant: `0` classic_1, `1` classic_2 (TSPS local; not broadcast from center) |
 
@@ -150,6 +152,8 @@ How to do it is in the [top README](../README.md#firmware-updates-without-usb); 
 - The screens (`side_main.cpp`, `center_can.cpp`) take updates only while the sensors say the car stands still (and,
   on the center, the camera is off), and cover the face with the progress (`esp32_p4_ui/src/fw_overlay.cpp`). A new
   image is kept after 20 s with CAN up; a reset before that brings the old one back.
+- A center with the `-doom` build needs a small in-between image first:
+  [Updating it over CAN takes two files](esp32_p4_display/README.md#doom-on-the-center-screen-opt-in).
 - The console (`esp32s3_console/src/fw_portal.cpp`) runs the Wi-Fi page and sends the screens' files over CAN; it also
   takes its own updates over CAN from `tools/fw_update.py`.
 

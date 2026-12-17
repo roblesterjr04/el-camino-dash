@@ -21,7 +21,7 @@ using gauge::LvSurface;
 using gauge::mix;
 using gauge::Rgb;
 
-enum ThemeId : uint8_t { k60s = 0, kFallout = 1, kModern = 2, kHellfire = 3, k80s = 4, kHunter = 5, k70s = 6, kBttf = 7, kKitt = 8 };
+enum ThemeId : uint8_t { k60s = 0, kFallout = 1, kModern = 2, kHellfire = 3, k80s = 4, kHunter = 5, k70s = 6, kBttf = 7, kKitt = 8, kIronMan = 9 };
 
 /** Draw for this look (theme | kLookRed | kLookNight) from now on, `scale` pixels to a unit. Images of another look are
  *  freed a moment later, when nothing can be showing them any more. */
@@ -42,7 +42,7 @@ const UiTheme &colours();
 /** A colour of the theme's own art (0xRRGGBB, as by day), in the light of the look in use (rigged for red). */
 Rgb art(uint32_t rgb);
 Rgb rgb(lv_color_t c);
-/** 80s, Fallout, Hellfire, Hunter, BTTF and KITT letter their buttons and titles in capitals. */
+/** 80s, Fallout, Hellfire, Hunter, BTTF, KITT and Iron Man letter their buttons and titles in capitals. */
 bool capitals();
 /** `s` as this theme letters it (ASCII letters; the rest of UTF-8 passes through). Returns `out`. */
 const char *lettered(char *out, size_t n, const char *s);

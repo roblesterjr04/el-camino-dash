@@ -46,6 +46,7 @@ config), GFX Library for Arduino (`^1.6.0`; the app pins 1.6.5), [`elc_can`](../
 | `src/gauges/faces_seventies.cpp` | 70s: the same six faces as a 1970s German sports car's instruments |
 | `src/gauges/faces_bttf.cpp` | BTTF: the same six faces as the time machine's panel: stainless steel, LED windows, flux capacitor. The media face is a guitar amp: the cone moves with the music, and the speaker blows once when the volume is turned up to 8 of 15, the end of the amp's own knob (armed again at 5 or less) |
 | `src/gauges/faces_kitt.cpp` | KITT: the same six faces as a red LED dash with scanner and voice box |
+| `src/gauges/faces_ironman.cpp`, `src/gauges/armour.h` | Iron Man: the six faces as the helmet display inside red and gold armour (arc reactor tachometer); armour.h is shared with the menu and the call card |
 | `src/gauges/leds.h` | LED parts those two share, used by the faces, the menu and the call card: 14-segment letters, flux capacitor, scanner, voice box, lit pads |
 | `include/heading_can.h`, `src/heading_can.cpp` | The direction of travel from the GPS card's `0x223` |
 | `src/gauges/pixel.h`, `pixel.cpp` | Hellfire's 160 × 160 cell canvas, pixel fonts, and the layer that repaints only changed cells |
@@ -62,7 +63,7 @@ config), GFX Library for Arduino (`^1.6.0`; the app pins 1.6.5), [`elc_can`](../
 | `include/gauge_console.h`, `src/gauge_console.cpp` | The side screens' serial console (`shot`, `perf`, `demo`, `theme`, `variant`, `can`, `help`, plus the app's `on_line` hook) |
 | `include/cluster_peer.h`, `src/cluster_peer.cpp` | A side screen's view of the center: follows `0x210` / `0x213`, asks for changes with `0x212`, opens the menu on a tap when it is the interface screen, the 3 s hold (media view, or the right screen's Classic layout), brightness, album-art fetch while it shows media |
 | `include/media_can.h`, `src/media_can.cpp` | Now playing and album art from the audio bridge (its range, `0x211` requests); the small copy first, then the original; decoded by the P4's hardware JPEG decoder when the IDF has it; the radio's NOW PLAYING for the media face |
-| `include/phone_can.h`, `src/phone_can.cpp` | Phone state from the bridge, the call card overlay on the media screen (Hunter's sonar sweep, Hellfire's red flash while it rings and the melt after a missed or declined call, BTTF's flux light, KITT's scanner and voice box), phone commands `0x215`, and `phone demo …` (synthetic bridge frames for the bench) |
+| `include/phone_can.h`, `src/phone_can.cpp` | Phone state from the bridge, the call card overlay on the media screen (Hunter's sonar sweep, Hellfire's red flash while it rings and the melt after a missed or declined call, BTTF's flux light, KITT's scanner and voice box, Iron Man's target lock and voice ring), phone commands `0x215`, and `phone demo …` (synthetic bridge frames for the bench) |
 | `include/menu_can.h`, `src/menu_can.cpp` | `0x216` menu input applied on the interface screen; `0x217`–`0x219` state and texts sent from it; a pairing request opens the Phone page; `menu …` console commands |
 | `include/chan_screen.h`, `src/chan_screen.cpp` | A screen's node on the channel protocol: ANNOUNCE (display, product `0x0001`), the accessory pages (`accessory_can`), SYSTEM state, the audio card's source and the radio's NOW PLAYING, LOG lines printed on the center; `chan` / `chan query` |
 
@@ -83,7 +84,7 @@ Layers, bottom to top: the legacy GFX canvas (`p4_screen_begin(panel, true)`, ce
 ## The faces
 
 - Six faces (`GaugeFace`): `Speedo` (left), `Tach`, `Clock`, `Media`, `Econ` (center views), `Right` (fuel, oil,
-  temperature, charge). Every face exists in every theme (`GaugeTheme`: 0 Classic (named "60s" on the screens), 1 Fallout, 2 Modern, 3 Hellfire, 4 Eighties ("80s"), 5 Hunter, 6 Seventies ("70s"), 7 BackToFuture ("BTTF"), 8 Kitt ("KITT"), the same
+  temperature, charge). Every face exists in every theme (`GaugeTheme`: 0 Classic (named "60s" on the screens), 1 Fallout, 2 Modern, 3 Hellfire, 4 Eighties ("80s"), 5 Hunter, 6 Seventies ("70s"), 7 BackToFuture ("BTTF"), 8 Kitt ("KITT"), 9 IronMan ("Iron Man"), the same
   numbers as the cluster I2C register and CAN `0x210`).
 - A face is designed on an 800-unit square (`Geo`) and scales to the panel: 720×720, 800×800, or the centred 600×600 of
   a 1024×600 panel (`gauges_begin(parent, x, y, size)`).
@@ -130,7 +131,7 @@ Console commands the modules answer (wired in by the app): `phone`, `phone demo 
    `build(lv_obj_t *, const Geo &)` to `add<Needle>()`, `add<ArcFill>()`, labels and so on (at most 32 shapes),
    `update(const GaugeData &, float dt)` to move them. Override `uses_sensors()` to return false for a face that
    needs no sensor data (the clock, media).
-2. Return it from that theme's factory (`make_classic`, `make_modern`, `make_fallout`, `make_hellfire`, `make_eighties`, `make_hunter`, `make_seventies`, `make_bttf`, `make_kitt`). A face must exist in all nine
+2. Return it from that theme's factory (`make_classic`, `make_modern`, `make_fallout`, `make_hellfire`, `make_eighties`, `make_hunter`, `make_seventies`, `make_bttf`, `make_kitt`, `make_ironman`). A face must exist in all ten
    themes.
 3. A new face kind also needs a `GaugeFace` value (append it; the preview tool numbers faces by position) and whatever
    the app does to select it.

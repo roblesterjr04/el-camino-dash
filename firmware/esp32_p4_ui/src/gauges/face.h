@@ -51,6 +51,7 @@ Face *make_hunter(GaugeFace f, bool red);
 Face *make_seventies(GaugeFace f, bool night);
 Face *make_bttf(GaugeFace f);
 Face *make_kitt(GaugeFace f);
+Face *make_ironman(GaugeFace f);
 
 // ---------------------------------------------------------------- small formatting helpers
 

@@ -726,7 +726,7 @@ class BttfRight : public Face {
   static float foot(int i) { return mid_y(i) + kH * 0.5f - 34; }  // where the needle turns
   static float psi(float u) { return -52.0f + 104.0f * clampf(u, 0, 1); }
   void paint(Canvas888 &c, const Geo &g) override {
-    static const char *const kNames[4] = {"FUEL", "TEMP", "OIL", "AMP"};
+    static const char *const kNames[4] = {"MR. FUSION", "TEMP", "OIL", "AMP"};  // the fuel goes in the Mr. Fusion
     static const char *const kEnds[4][2] = {{"E", "F"}, {"100", "260"}, {"0", "60"}, {"-", "+"}};
     static constexpr float kRed[4][2] = {{0, 0.12f}, {0.8125f, 1}, {0, 0.133f}, {0, 0.35f}};
     const Rgb ink = hex(0x1a1c1e);

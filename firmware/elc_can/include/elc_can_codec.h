@@ -92,7 +92,7 @@ inline bool elc_can_rigged_for_red(uint8_t theme, uint8_t flags) {
 
 /** Settings a display or the console can ask the center to change (0x212). */
 enum ElcCanSetting : uint8_t {
-  ELC_CAN_SET_THEME = 1,             // 0 Classic ("60s"), 1 Fallout, 2 Modern, 3 Hellfire, 4 Eighties ("80s"), 5 Hunter, 6 Seventies ("70s"), 7 BackToFuture ("BTTF"), 8 Kitt ("KITT")
+  ELC_CAN_SET_THEME = 1,             // 0 Classic ("60s"), 1 Fallout, 2 Modern, 3 Hellfire, 4 Eighties ("80s"), 5 Hunter, 6 Seventies ("70s"), 7 BackToFuture ("BTTF"), 8 Kitt ("KITT"), 9 IronMan ("Iron Man")
   ELC_CAN_SET_CENTER_VIEW = 2,       // CenterViewMode
   ELC_CAN_SET_INTERFACE_SCREEN = 3,  // ELC_CAN_SCREEN_*
   ELC_CAN_SET_MEDIA_SCREEN = 4,      // ELC_CAN_SCREEN_*

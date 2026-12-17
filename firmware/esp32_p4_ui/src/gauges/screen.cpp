@@ -178,6 +178,14 @@ void build_nodata(lv_obj_t *root) {
     lv_label_set_text(l, "NO DATA");
     return;
   }
+  if (s_theme == GaugeTheme::IronMan) {  // the helmet's red alert
+    lv_obj_t *b = rect(s_nodata, cx - g.L(150), cy - g.L(34), g.L(300), g.L(68), hex(0x7a0c12), g.L(4));
+    lv_obj_set_style_border_color(b, to_lv(hex(0xff4a3a)), 0);
+    lv_obj_set_style_border_width(b, (lv_coord_t)fmaxf(2, g.L(3)), 0);
+    lv_obj_t *l = label(s_nodata, &elc_sa_46, hex(0xffd0c8), cx, cy, g.L(290), Align::Center);
+    lv_label_set_text(l, "NO DATA");
+    return;
+  }
   const bool hell = s_theme == GaugeTheme::Hellfire;
   const bool fo = s_theme == GaugeTheme::Fallout || hell;  // both use the terminal font here
   const Rgb col = hell ? hex(0xffc83a) : (fo ? hex(0xffb347) : hex(0xff4a3d));
@@ -236,6 +244,8 @@ void gauges_show(GaugeTheme theme, GaugeFace face, uint8_t variant) {
     s_face = make_bttf(face);
   } else if (theme == GaugeTheme::Kitt) {
     s_face = make_kitt(face);
+  } else if (theme == GaugeTheme::IronMan) {
+    s_face = make_ironman(face);
   } else {
     s_face = make_classic(face, variant);
   }

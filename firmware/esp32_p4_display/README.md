@@ -139,6 +139,22 @@ all compiled out of the other envs.
 ./flash.sh -e display-waveshare3c4-doom --upload-port /dev/cu.usbmodem…
 ```
 
+**Updating it over CAN takes two files.** The second app slot starts at 0xC90000 and only its first 3,604,480 bytes lie
+in the 16 MB the chip can map, so the Doom build starts from the first slot only, and an update always goes to the slot
+that is not running. The in-between image ([`prebuilt/display-waveshare3c4-step.elcfw`](prebuilt/), 0.8 MB, env
+`display-waveshare3c4-step`, code `src/step_main.cpp`) goes into the second slot and frees the first. It is only the
+updater and a plain screen, so new themes do not make it bigger, and the build fails if it ever passes the limit. It
+answers as the `-doom` build, so both files go out as built:
+
+```bash
+python3 tools/fw_update.py --usb PORT --dest 0x01 firmware/esp32_p4_display/prebuilt/display-waveshare3c4-step.elcfw
+# the center restarts and shows "Ready for the update"; wait 30 s, or the old image comes back on the next reset
+python3 tools/fw_update.py --usb PORT --dest 0x01 firmware/esp32_p4_display/.pio/build/display-waveshare3c4-doom/display-waveshare3c4-doom.elcfw
+```
+
+If the screen says "Send the in-between image once more", it landed in the first slot: send it again, then the Doom build.
+Until the second file is in, the center shows no gauges and sends no time or sensor data to the other boards.
+
 Put an IWAD in the TF card's root (`doom1.wad` shareware, `freedoom1.wad`, `doom.wad`, `doom2.wad`, ...; the list is
 in [`../esp32_p4_doom/README.md`](../esp32_p4_doom/README.md#the-iwad)). The 3.4C is the board for it: 800×800 takes
 Doom at exactly 2× (640×400) and it has the TF slot. The 4" has neither, so it gets no `-doom` env.

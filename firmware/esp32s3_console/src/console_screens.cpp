@@ -58,11 +58,11 @@ void civil(int32_t z, int *y, int *m, int *d) {
 }  // namespace
 
 const lv_font_t *ConsoleUi::font(char role) const {
-  const uint8_t th = _cl.theme;  // 0 Classic, 1 Fallout, 2 Modern, 3 Hellfire, 4 Eighties, 5 Hunter, 6 Seventies, 7 BTTF, 8 KITT
+  const uint8_t th = _cl.theme;  // 0 Classic, 1 Fallout, 2 Modern, 3 Hellfire, 4 Eighties, 5 Hunter, 6 Seventies, 7 BTTF, 8 KITT, 9 Iron Man
   if (th == 1 || th == 3) {  // Hellfire has no OLED fonts of its own: the terminal ones are the pixel look
     switch (role) { case 'h': return &con_fo_huge; case 'b': return &con_fo_big; case 'm': return &con_fo_mid; case 'o': return &con_fo_body; default: return &con_fo_small; }
   }
-  if (th == 2 || th == 4 || th == 8) {
+  if (th == 2 || th == 4 || th == 8 || th == 9) {
     switch (role) { case 'h': return &con_mo_huge; case 'b': return &con_mo_big; case 'm': return &con_mo_mid; case 'o': return &con_mo_body; default: return &con_mo_small; }
   }
   switch (role) { case 'h': return &con_cl_huge; case 'b': return &con_cl_big; case 'm': return &con_cl_mid; case 'o': return &con_cl_body; default: return &con_cl_small; }

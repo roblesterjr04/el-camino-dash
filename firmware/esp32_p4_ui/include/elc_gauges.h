@@ -16,10 +16,10 @@
 #include <stdint.h>
 
 /** Same numbering as the cluster bus theme register. The names on the screens are in ui_theme.h (Classic is "60s",
- *  Eighties is "80s", Seventies is "70s", BackToFuture is "BTTF"). */
-enum class GaugeTheme : uint8_t { Classic = 0, Fallout = 1, Modern = 2, Hellfire = 3, Eighties = 4, Hunter = 5, Seventies = 6, BackToFuture = 7, Kitt = 8 };
+ *  Eighties is "80s", Seventies is "70s", BackToFuture is "BTTF", IronMan is "Iron Man"). */
+enum class GaugeTheme : uint8_t { Classic = 0, Fallout = 1, Modern = 2, Hellfire = 3, Eighties = 4, Hunter = 5, Seventies = 6, BackToFuture = 7, Kitt = 8, IronMan = 9 };
 /** How many there are. A number from the bus that is not below this is shown as Classic. */
-constexpr uint8_t kGaugeThemes = 9;
+constexpr uint8_t kGaugeThemes = 10;
 
 enum class GaugeFace : uint8_t {
   Speedo,  // left display

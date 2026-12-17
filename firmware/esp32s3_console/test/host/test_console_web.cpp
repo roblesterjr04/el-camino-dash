@@ -306,12 +306,13 @@ static void test_settings() {
   CHECK(c.web.set("layout", "1", T) != nullptr);  // Classic only
   CHECK(c.web.set("theme", "7", T) == nullptr && c.answer() == ((ELC_CAN_SET_THEME << 8) | 7));  // BTTF
   CHECK(c.web.set("theme", "8", T) == nullptr && c.answer() == ((ELC_CAN_SET_THEME << 8) | 8));  // KITT
-  CHECK(has(c.settings(), "\"KITT\"") && c.web.set("theme", "9", T) != nullptr);
+  CHECK(c.web.set("theme", "9", T) == nullptr && c.answer() == ((ELC_CAN_SET_THEME << 8) | 9));  // Iron Man (last in the menu too)
+  CHECK(has(c.settings(), "\"Iron Man\"") && c.web.set("theme", "10", T) != nullptr);
   CHECK(c.web.set("bright", "45", T) == nullptr && c.answer() == ((ELC_CAN_SET_BRIGHTNESS << 8) | 45));
   CHECK(has(c.settings(), "\"value\":45"));
   CHECK(c.web.set("follow", "0", T) == nullptr && c.web.set("bright", "45", T) == nullptr);  // no change: nothing sent
   for (const char *bad : {"", "x", "5", "101", "1e2", "-10", "99999999999"}) CHECK(c.web.set("bright", bad, T) != nullptr);
-  CHECK(c.web.set("theme", "9", T) != nullptr && c.web.set("theme", "-1", T) != nullptr);
+  CHECK(c.web.set("theme", "10", T) != nullptr && c.web.set("theme", "-1", T) != nullptr);
   CHECK(c.web.set("nope", "1", T) != nullptr);
 
   CHECK(has(c.settings(), "\"eq\":{\"preset\":4,\"presets\":[\"Flat\",\"Bass\""));

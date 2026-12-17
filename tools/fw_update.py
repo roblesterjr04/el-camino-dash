@@ -313,6 +313,12 @@ def announces(p: bytes) -> dict | None:
 
 
 def list_nodes(bus) -> None:
+    # Over USB the board passes frames on only after a keepalive (sent by recv): let one go out first, or the query
+    # is dropped and nobody answers.
+    t0 = time.monotonic()
+    while time.monotonic() - t0 < 0.4:
+        bus.recv()
+        time.sleep(0.01)
     for f in transfer_frames(bytes([0x81, 0x00, 0x01]), 0):  # NET QUERY to everyone: ANNOUNCE
         bus.send(CH_NET + SERVICE_NODE, f)
     rs = Reassembler()

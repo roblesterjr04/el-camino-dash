@@ -12,6 +12,7 @@
 #include <ui_menu.h>
 #include <ui_theme.h>
 
+#include "gauges/armour.h"
 #include "gauges/leds.h"
 #include "gauges/skin.h"
 
@@ -252,6 +253,7 @@ const lv_font_t *code_font() {
     case skin::kHellfire: return &elc_vt_120d;
     case skin::kModern:
     case skin::kKitt:
+    case skin::kIronMan:
     case skin::k80s: return &elc_sa_136d;
     case skin::kHunter: return &elc_np_128d;
     case skin::k70s: return &elc_bs_76d;
@@ -394,6 +396,76 @@ void draw_talk(LivePen &p) {
   v.bars(p.s, s_voice_bar);
 }
 
+/** Iron Man, ringing: the helmet locks on. Four gold brackets turn round the caller while four marks close in on them. */
+float s_lock_rot = 0, s_lock_r = 330;
+constexpr float kLockR = 300, kLockFar = 334, kLockNear = 258;
+Box lock_arc_box(float a0, float r, float t) { return gauge::box_grow(gauge::box_arc_band(400, 400, r - t, r + t, a0, a0 + 30), 3); }
+float lock_a0(int i) { return fmodf(s_lock_rot + 90.0f * (float)i, 360.0f) - 195.0f; }
+void draw_lock(LivePen &p) {
+  for (int i = 0; i < 4; i++) {
+    const float a0 = lock_a0(i);
+    gauge::arc_band(p.s, p.X(400), p.Y(400), (kLockR - 4) * p.k, (kLockR + 4) * p.k, a0, a0 + 30, gauge::kHudGold, false);
+    const float m = 45 + 90 * (float)i;
+    gauge::arc_band(p.s, p.X(400), p.Y(400), (s_lock_r - 2) * p.k, (s_lock_r + 2) * p.k, m - 9, m + 9, gauge::kHudCyan, false);
+    gauge::tick(p.s, p.X(400), p.Y(400), m, (s_lock_r - 12) * p.k, s_lock_r * p.k, 3 * p.k, gauge::kHudCyan);
+  }
+}
+void lock_motion(float t) {
+  const float rot = fmodf(t * 72.0f, 360.0f), q = fmodf(t / 1.6f, 1.0f);
+  const float r = kLockFar - (kLockFar - kLockNear) * (1 - (1 - q) * (1 - q));
+  for (int i = 0; i < 4; i++) {
+    skin::touch(C.sweep, lock_arc_box(lock_a0(i), kLockR, 4));
+    const float m = 45 + 90 * (float)i;
+    skin::touch(C.sweep, gauge::box_grow(gauge::box_arc_band(400, 400, s_lock_r - 14, s_lock_r + 2, m - 9, m + 9), 3));
+  }
+  s_lock_rot = rot;
+  s_lock_r = r;
+  for (int i = 0; i < 4; i++) {
+    skin::touch(C.sweep, lock_arc_box(lock_a0(i), kLockR, 4));
+    const float m = 45 + 90 * (float)i;
+    skin::touch(C.sweep, gauge::box_grow(gauge::box_arc_band(400, 400, r - 14, r + 2, m - 9, m + 9), 3));
+  }
+}
+
+/** Iron Man, talking: the caller's voice as bars round the edge of the display. */
+constexpr int kWaveN = 72;
+constexpr float kWaveR = 304;
+uint8_t s_wave[kWaveN] = {};  // length, units
+void draw_wave(LivePen &p) {
+  for (int j = 0; j < kWaveN; j++) {
+    if (!s_wave[j]) continue;
+    const float a = 5.0f * (float)j;
+    gauge::tick(p.s, p.X(400), p.Y(400), a, kWaveR * p.k, (kWaveR + (float)s_wave[j]) * p.k, 3.5f * p.k, gauge::kHudCyan);
+  }
+}
+bool wave_motion(uint32_t now, float dt) {
+  uint8_t to[3];
+  if (s_demo != Demo::Off) gauge::demo_levels(s_anim_t, to);
+  else media_can_levels(to, now);
+  s_voice.step(to, dt);
+  Box b{1e9f, 1e9f, -1e9f, -1e9f};
+  bool any = false;
+  for (int j = 0; j < kWaveN; j++) {
+    // low notes at the sides, high at the top and the foot; a ripple runs round
+    const int band = (int)(fabsf(gauge::wrap180(5.0f * (float)j)) / 60.0f) % 3;
+    const float v = fminf(s_voice.v[band], 10) / 10;
+    const float ripple = 0.6f + 0.4f * sinf(s_anim_t * 5.3f + (float)j * 0.61f);
+    const uint8_t h = (uint8_t)(v > 0.02f ? 3 + (int)lroundf(v * ripple * 13) * 2 : 0);
+    if (h != s_wave[j]) {
+      const float a = 5.0f * (float)j, top = kWaveR + (float)(h > s_wave[j] ? h : s_wave[j]);
+      s_wave[j] = h;
+      b = gauge::box_union(b, gauge::box_grow(gauge::box_seg(gauge::polar_x(400, kWaveR, a), gauge::polar_y(400, kWaveR, a), gauge::polar_x(400, top, a),
+                                                             gauge::polar_y(400, top, a), 0), 4));
+      any = true;
+    }
+    if (b.x1 > 0 && j % 6 == 5) {
+      skin::touch(C.talk, b);
+      b = Box{1e9f, 1e9f, -1e9f, -1e9f};
+    }
+  }
+  return any;
+}
+
 /** Seconds of the call at the rim: the 70s pointer, or the 80s' and KITT's blocks. */
 void draw_rim(LivePen &p) {
   if (skin::theme() == skin::k70s) {
@@ -430,6 +502,7 @@ void card_motion(uint32_t now) {
     if (skin::theme() != skin::kHunter) {
       s_anim_t = (float)since / 1000.0f;
       if (skin::theme() == skin::kKitt) scan_motion();
+      else if (skin::theme() == skin::kIronMan) lock_motion(s_anim_t);
       else for (int i = 0; i < 3; i++) skin::touch(C.sweep, arm_box(i));
       return;
     }
@@ -444,6 +517,7 @@ void card_motion(uint32_t now) {
     s_sweep_ms = now;
     s_anim_t = (float)(now % 7200000u) / 1000.0f;
     if (skin::theme() == skin::kBttf) skin::touch(C.talk, Box{345, 410, 455, 535});
+    else if (skin::theme() == skin::kIronMan) wave_motion(now, dt);
     else if (voice_motion(now, dt)) skin::touch(C.talk, Box{320, 414, 480, 526});
   }
   if (C.hurt) {
@@ -639,6 +713,11 @@ void card_build() {
   if (th == skin::kHunter) C.sweep = skin::live(C.page, 0, 0, 800, 800, draw_sweep);
   if (th == skin::kBttf) C.sweep = skin::live(C.page, 0, 0, 800, 800, draw_arms);
   if (th == skin::kKitt) C.sweep = skin::live(C.page, 0, 0, 800, 800, draw_scan);
+  if (th == skin::kIronMan) {
+    C.sweep = skin::live(C.page, 0, 0, 800, 800, draw_lock);
+    C.talk = skin::live(C.page, 0, 0, 800, 800, draw_wave);
+    lv_obj_add_flag(C.talk, LV_OBJ_FLAG_HIDDEN);
+  }
   if (th == skin::kBttf || th == skin::kKitt) {
     C.talk = skin::live(C.page, kTalk.x0, kTalk.y0, kTalk.x1 - kTalk.x0, kTalk.y1 - kTalk.y0, draw_talk);
     lv_obj_add_flag(C.talk, LV_OBJ_FLAG_HIDDEN);
@@ -652,9 +731,12 @@ void card_build() {
   if (th == skin::k70s || th == skin::k80s || th == skin::kKitt) C.rim = skin::live(C.page, 0, 0, 800, 800, draw_rim);
 
   C.title = skin::words(C.page, "", T.body, 400, 258, Align::Center, Role::Dim, 520);
-  if (th == skin::k80s || th == skin::kHunter || th == skin::kBttf || th == skin::kKitt) lv_obj_set_style_text_letter_space(C.title, 2, 0);
+  if (th == skin::k80s || th == skin::kHunter || th == skin::kBttf || th == skin::kKitt || th == skin::kIronMan) {
+    lv_obj_set_style_text_letter_space(C.title, 2, 0);
+  }
   C.timer = own_figures() ? skin::live(C.page, 200, 222, 400, 72, draw_timer)
                           : skin::words(C.page, "", T.title, 400, 258, Align::Center, Role::Accent, 400);
+  if (th == skin::kIronMan) lv_obj_set_style_text_color(C.timer, lv_color_hex(0xf2b33d), 0);  // the armour's gold
   C.caller = skin::words(C.page, "", T.label, 400, 344, Align::Center, Role::Main, 600);
   C.code = skin::words(C.page, "", code_font(), 400, 376, Align::Center, Role::Accent, 620);
   C.sub = skin::words(C.page, "", T.sub, 400, 428, Align::Center, Role::Dim, 540);

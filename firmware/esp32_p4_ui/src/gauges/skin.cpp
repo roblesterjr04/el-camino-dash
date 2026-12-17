@@ -12,6 +12,7 @@
 
 #include <new>
 
+#include "armour.h"
 #include "leds.h"
 #include "pixel.h"
 
@@ -313,7 +314,7 @@ void arrow(Art &a, float x, float y, bool left, Rgb c, float w = 4) {
     return;
   }
   const float s = left ? 1 : -1;
-  if (s_theme == kBttf || s_theme == kKitt) {  // a solid head
+  if (s_theme == kBttf || s_theme == kKitt || s_theme == kIronMan) {  // a solid head
     const float q = w < 4 ? 0.8f : 1, l[3][2] = {{x - 9 * q, y}, {x + 7 * q, y - 11 * q}, {x + 7 * q, y + 11 * q}},
                 r[3][2] = {{x + 9 * q, y}, {x - 7 * q, y + 11 * q}, {x - 7 * q, y - 11 * q}};
     a.poly(left ? l : r, 3, c);
@@ -447,6 +448,23 @@ void paint_plate(Art &a, const Plate &p) {
         a.rect(x + 6, y + 5, w - 12, h * 0.3f, kWhite, 3, 0.05f);
       }
       break;
+    case kIronMan: {  // the helmet display's boxes, corners cut
+      const float e = fminf(14, h * 0.3f);
+      auto box = [&](float bx, float by, float bw, float bh, float be, Rgb f, Rgb line, float t, float opa = 1) {
+        gauge::hud_box(a.s, a.X(bx), a.Y(by), bw * a.k, bh * a.k, be * a.k, f, line, t * a.k, opa);
+      };
+      if (p.focus) {
+        box(x - 4, y - 4, w + 8, h + 8, e + 2, acc, acc, 0, 0.28f);
+        box(x, y, w, h, e, tone ? tc : acc, p.chosen ? gauge::kHudGold : kWhite, tone || p.chosen ? 3 : 0);
+      } else if (p.chosen) {
+        box(x, y, w, h, e, gauge::kHudGold, gauge::kHudGold, 0);
+      } else if (tone) {
+        box(x, y, w, h, e, p.tone == Tone::Bad ? hex(0xb3141c) : hex(0x13894a), tc, 2);
+      } else {
+        box(x, y, w, h, e, rgb(P.surface), gauge::kHudDim, 2);
+      }
+      break;
+    }
     default: {
       if (red_key(p)) {
         const bool lit = p.tone == Tone::Ok || p.chosen;
@@ -484,12 +502,12 @@ void paint_plate(Art &a, const Plate &p) {
         a.slant(ex + (float)(i - 1) * (left ? 11 : -11) - 3, cy - 17, 7, 34, 4, mix(tone ? tc : rgb(P.dim), rgb(P.surface), fade[i]));
       }
     } else {
-      const bool two = s_theme == kBttf || s_theme == kKitt;
+      const bool two = s_theme == kBttf || s_theme == kKitt || s_theme == kIronMan;
       const bool own = s_theme == kModern || pixels() || red_key(p) || !tone || two;
       arrow(a, ex, cy, left, two && !tone && !p.focus ? rgb(P.dim) : (own ? ink : tc));
     }
   }
-  const bool filled = (pixels() && p.focus) || (s_theme == kKitt && kitt_lit(p));
+  const bool filled = (pixels() && p.focus) || (s_theme == kKitt && kitt_lit(p)) || (s_theme == kIronMan && (p.focus || p.chosen));
   if (p.icon) icon(a, p.icon, x + 36, cy, 30, filled ? ink : rgb(p.icon_on ? P.accent : P.dim));
   if (p.more) arrow(a, x + w - 34, cy, false, pixels() || filled ? ink : rgb(p.focus ? P.accent : P.dim), 3.5f);
   if (p.lamp && p.focus && s_theme == k60s) jewel(a, x + w - 32, cy, 10, acc);
@@ -539,7 +557,7 @@ void phone_mark(Art &a, Rgb c) {
     }
     return;
   }
-  if (s_theme == kModern) {
+  if (s_theme == kModern || s_theme == kIronMan) {
     icon(a, "\xEE\x8C\xAC", 400, cy, 56, c);
     return;
   }
@@ -697,6 +715,19 @@ void paint_back(Art &a, Back b, Rgb ring) {
       for (int i = 0; i < 60; i++) a.tick(400, 400, (float)i * 6 + 3, 366, 382, 26, gauge::kScanOff);
       a.ring(400, 400, 354, 2.5f, menu ? hex(0x2b1a18) : ring);
       break;
+    case kIronMan:
+      gauge::armour(c, a.k);
+      gauge::hud_glass(c, a.k);
+      if (b == Back::Ring) {  // a target: rings and four gold marks closing on the middle
+        a.ring(400, 400, 236, 2, gauge::kHudFaint);
+        a.ring(400, 400, 118, 2, gauge::kHudFaint);
+        for (int i = 0; i < 4; i++) {
+          const float at = 45 + 90 * (float)i;
+          gauge::hud_arrow(c, a.X(polar_x(400, 312, at)), a.Y(polar_y(400, 312, at)), at + 180, 18 * a.k, 18 * a.k, gauge::kHudGold);
+        }
+      }
+      if (!menu) a.ring(400, 400, 343, 3, ring);
+      break;
     default: {
       const Rgb panel = hex(0x8ea598), lo = hex(0x5f7569), hi = hex(0xb4c6ba);
       a.rect(0, 0, 800, 800, panel);
@@ -795,7 +826,9 @@ Rgb rgb(lv_color_t c) {
   const uint32_t v = lv_color_to32(c);
   return Rgb{(float)((v >> 16) & 0xFF), (float)((v >> 8) & 0xFF), (float)(v & 0xFF)};
 }
-bool capitals() { return s_theme == k80s || s_theme == kFallout || s_theme == kHellfire || s_theme == kHunter || s_theme == kBttf || s_theme == kKitt; }
+bool capitals() {
+  return s_theme == k80s || s_theme == kFallout || s_theme == kHellfire || s_theme == kHunter || s_theme == kBttf || s_theme == kKitt || s_theme == kIronMan;
+}
 
 const char *lettered(char *out, size_t n, const char *s) {
   size_t k = 0;
@@ -868,6 +901,9 @@ lv_color_t plate_ink(const Plate &p) {
     case kHellfire: return lv_color_hex(0xfff3d6);
     case kBttf: return p.focus ? T.accent : (p.tone == Tone::None || p.row ? T.text : (p.tone == Tone::Ok ? T.ok : T.bad));
     case kKitt: return kitt_lit(p) ? T.ink : T.text;
+    case kIronMan:
+      if (p.focus && p.tone == Tone::None) return T.ink;
+      return p.tone != Tone::None ? lv_color_white() : T.text;
     case kHunter:
       if (red_key(p)) return p.tone == Tone::Ok ? lv_color_hex(0x120101) : (p.tone == Tone::Bad ? T.bad : T.text);
       return T.text;
@@ -914,6 +950,12 @@ const lv_img_dsc_t *knob(int d, const char *ic, Ink ink, bool focus, bool soft) 
         a.disc(cx, cy, r - 5, mix(acc, hex(0x070606), 0.84f));
         a.ring(cx, cy, r - 9, 3, acc);
       }
+    } else if (s_theme == kIronMan) {
+      if (focus) a.disc(cx, cy, r + 4, acc, 0.28f);
+      a.disc(cx, cy, r, focus ? acc : rgb(P.surface));
+      if (!focus) a.ring(cx, cy, r - 1, 2, gauge::kHudDim);
+      for (float t : {45.0f, 225.0f}) a.tick(cx, cy, t, r - 8, r - 1, 3, gauge::kHudGold);
+      if (focus) c = rgb(T.ink);
     } else if (s_theme == kModern) {
       a.disc(cx, cy, r, hex(0x22282c));
       if (focus) a.ring(cx, cy, r - 1, 3, acc);
@@ -1005,6 +1047,19 @@ const lv_img_dsc_t *lamp(int level) {
         a.disc(x, y, 7.5f, c);
         a.disc(x - 2.5f, y - 2.5f, 2.2f, kWhite, 0.7f);
         break;
+      case kIronMan: {  // a hexagon
+        float o[6][2], i6[6][2];
+        for (int j = 0; j < 6; j++) {
+          const float at = 60 * (float)j + 30;
+          o[j][0] = a.X(polar_x(x, 11, at));
+          o[j][1] = a.Y(polar_y(y, 11, at));
+          i6[j][0] = a.X(polar_x(x, 8, at));
+          i6[j][1] = a.Y(polar_y(y, 8, at));
+        }
+        gauge::poly(a.s, o, 6, gauge::kHudDim);
+        gauge::poly(a.s, i6, 6, c);
+        break;
+      }
       case kKitt:
         a.rect(x - 11, y - 7, 22, 14, kBlack, 4);
         a.rect(x - 9, y - 5, 18, 10, c, 3);
@@ -1064,6 +1119,14 @@ const lv_img_dsc_t *toggle(bool on) {
         a.rect(x + 1, y - 13, 29, 26, on ? rgb(P.ok) : hex(0x1a1d20), 2);
         a.rect(x - 30, y - 13, 29, 26, on ? hex(0x1a1d20) : rgb(P.bad), 2);
         break;
+      case kIronMan: {
+        auto box = [&](float bx, float by, float bw, float bh, float be, Rgb f, Rgb line, float t) {
+          gauge::hud_box(a.s, a.X(bx), a.Y(by), bw * a.k, bh * a.k, be * a.k, f, line, t * a.k);
+        };
+        box(x - 36, y - 18, 72, 36, 10, rgb(P.surface), on ? c : gauge::kHudDim, 2);
+        box(on ? x + 1 : x - 31, y - 13, 30, 26, 6, on ? c : hex(0x1f4a5c), c, 0);
+        break;
+      }
       case kKitt:
         gauge::kitt_pad(a.s, a.X(x - 36), a.Y(y - 18), 35 * a.k, 36 * a.k, a.k, rgb(P.bad), !on);
         gauge::kitt_pad(a.s, a.X(x + 1), a.Y(y - 18), 35 * a.k, 36 * a.k, a.k, rgb(P.ok), on);
@@ -1094,6 +1157,9 @@ const lv_img_dsc_t *dot(bool on) {
     else if (s_theme == kBttf) {
       a.disc(m, m, on ? 8 : 5, hex(0x333b41));
       a.disc(m, m, on ? 6 : 3.5f, on ? c : gauge::kLedAmber.off);
+    } else if (s_theme == kIronMan) {
+      const float d = on ? 9 : 5, q[4][2] = {{a.X(m), a.Y(m - d)}, {a.X(m + d), a.Y(m)}, {a.X(m), a.Y(m + d)}, {a.X(m - d), a.Y(m)}};
+      gauge::poly(a.s, q, 4, on ? gauge::kHudGold : rgb(P.line));
     } else if (pixels()) a.rect(m - (on ? 7 : 4), m - (on ? 7 : 4), on ? 14 : 8, on ? 14 : 8, c);
     else a.disc(m, m, on ? 7 : 4, s_theme == kHunter && !on ? hex(0x5f7569) : c);
   });
@@ -1156,6 +1222,11 @@ const lv_img_dsc_t *bright_dial() {
         a.arc(m, m, 155, 28, -137, 137, hex(0x070606));
         for (int i = 0; i < 30; i++) a.tick(m, m, at(((float)i + 0.5f) / 30), 145, 165, 15, gauge::kLedAmber.off);
         break;
+      case kIronMan:
+        a.arc(m, m, 172, 2, -138, 138, gauge::kHudDim);
+        for (int i = 0; i < 24; i++) a.tick(m, m, at(((float)i + 0.5f) / 24), 138, 160, 8, gauge::kHudFaint);
+        for (int i = 0; i <= 4; i++) a.tick(m, m, at((float)i / 4), 120, 130, 3, gauge::kHudDim);
+        break;
       case kKitt:
         for (int i = 0; i < 30; i++) {
           const gauge::Led &c = i < 15 ? gauge::kKittGreen : (i < 24 ? gauge::kKittAmber : gauge::kKittRed);
@@ -1199,11 +1270,13 @@ const lv_img_dsc_t *paint_mini(uint8_t t, bool chosen) {
   k.kind = kMini;
   k.a = t;
   k.b = chosen;
-  return image(k, kMiniSize, kMiniSize, false, true, [&](Art &a) {
-    constexpr float m = kMiniSize * 0.5f, r = 57;
+  return image(k, kMiniSize, kMiniSize, false, true, [&](Art &full) {
+    // ten themes take three rows: each dial is drawn at a little over 4/5 of its old size
+    Art a{full.s, full.k * (kMiniSize / 178.0f), 0, 0};
+    constexpr float m = 89, r = 57;
     const UiTheme q = ui_theme(t);
     const Rgb bg = rgb(q.bg), text = rgb(q.text), acc = rgb(q.accent);
-    if (chosen) a.ring(m, m, 66, 6, rgb(P.accent));
+    if (chosen) a.ring(m, m, 70, 7, rgb(P.accent));
     const lv_font_t *f = &elc_bc_34;
     switch (t) {
       case k60s:
@@ -1263,6 +1336,17 @@ const lv_img_dsc_t *paint_mini(uint8_t t, bool chosen) {
         gauge::text(a.s, &elc_sa_38, "Aa", a.X(m), a.Y(m - 4), Align::Center, text);
         for (int i = 0; i < 5; i++) a.rect(m - 20 + 8.4f * (float)i, m + 18, 6.4f, 6, mix(rgb(q.bad), bg, 0.38f * (float)abs(i - 2)), 1);
         return;
+      case kIronMan:
+        gauge::fill_annulus(a.s, Box{0, 0, (float)a.s.w, (float)a.s.h}, a.X(m), a.Y(m), 0, r * a.k, [&](float x, float y, Rgb &o) {
+          const float u = x / a.k - m, v = y / a.k - m, d = gauge::vlen(u, v), at = fabsf(gauge::angle_of(u, v, 0, 0));
+          o = at < 25 || at > 155 ? mix(hex(0xfff0b0), hex(0xb07818), clampf((u + v) / (2 * r) + 0.5f, 0, 1))
+                                  : mix(hex(0xff5a52), hex(0x7a0810), clampf((u + v) / (2 * r) + 0.5f, 0, 1));
+          return cover((d - r) * a.k);
+        });
+        a.disc(m, m, r - 9, hex(0x04131b));
+        a.ring(m, m, r - 13, 1.5f, gauge::kHudDim);
+        f = &elc_sa_38;
+        break;
       default:
         a.disc(m, m, r, hex(0x8ea598));
         a.disc(m, m, r - 9, hex(0xd3a24a));
@@ -1390,7 +1474,9 @@ int px(float u) { return (int)lroundf(u * s_k); }
 
 lv_color_t role_ink(const Plate *p, Role r) {
   if (p) {
-    if (r == Role::Main || p->chosen || (s_theme == kFallout && p->focus) || (s_theme == kKitt && kitt_lit(*p))) return plate_ink(*p);
+    if (r == Role::Main || p->chosen || (s_theme == kFallout && p->focus) || (s_theme == kKitt && kitt_lit(*p)) ||
+        (s_theme == kIronMan && (p->focus || p->tone != Tone::None)))
+      return plate_ink(*p);
     if (s_theme == kHellfire) {  // on steel
       static constexpr uint32_t kOn[5] = {0, 0xd8ccb2, 0xffd84a, 0xa6e85a, 0xffb09a};
       return lv_color_hex(kOn[(uint8_t)r]);

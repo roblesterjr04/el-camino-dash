@@ -6,7 +6,9 @@ As a PlatformIO script (extra_scripts = pre:../scripts/elc_fw.py):
     ANNOUNCE: that is the version the console's web page shows. No code changed = no new link = the same version, and
   - after firmware.bin is linked, writes <env>.elcfw next to it: a 64-byte header (product, build, size, CRC-32, build
     time, git commit) followed by firmware.bin. That file is what the console's update page and tools/fw_update.py take.
-  The product number comes from `custom_elc_product` in the environment (platformio.ini).
+  The product number comes from `custom_elc_product` in the environment (platformio.ini). Two optional settings:
+  `custom_elc_variant` (the build to pass for, instead of the environment's name) and `custom_elc_max_image` (bytes; a
+  bigger image fails the build).
 
 From the command line (the same file, by hand):
   python3 elc_fw.py pack firmware.bin --product 1 --variant display-waveshare4c -o display-waveshare4c.elcfw
@@ -120,13 +122,15 @@ if env is not None:
     import os
 
     _pioenv = env.subst("$PIOENV")
-    env.Append(CPPDEFINES=[("ELC_FW_VARIANT", env.StringifyMacro(_pioenv))])
 
     def _option(name, default):
         try:
             return env.GetProjectOption(name)
         except Exception:  # noqa: BLE001 - option not set
             return default
+
+    _variant = str(_option("custom_elc_variant", _pioenv))
+    env.Append(CPPDEFINES=[("ELC_FW_VARIANT", env.StringifyMacro(_variant))])
 
     _stamp = os.path.join(env.subst("$BUILD_DIR"), "elc_build_time")
 
@@ -161,7 +165,11 @@ if env is not None:
         if not bin_path.endswith(".bin"):
             bin_path = env.subst("$BUILD_DIR/${PROGNAME}.bin")
         image = open(bin_path, "rb").read()
-        data = make_header(image, product, _pioenv, _fw_version(), _build_time(), commit=git_commit(env.subst("$PROJECT_DIR"))) + image
+        limit = int(str(_option("custom_elc_max_image", "0")), 0)
+        if limit and len(image) > limit:
+            print("elc_fw: %s is %d bytes, over its limit of %d; no .elcfw written" % (_pioenv, len(image), limit))
+            return 1
+        data = make_header(image, product, _variant, _fw_version(), _build_time(), commit=git_commit(env.subst("$PROJECT_DIR"))) + image
         out = os.path.join(env.subst("$BUILD_DIR"), _pioenv + ".elcfw")
         open(out, "wb").write(data)
         print("elc_fw: %s\n        %s" % (out, describe(parse_header(data))))

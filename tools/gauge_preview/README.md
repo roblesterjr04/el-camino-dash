@@ -46,7 +46,7 @@ Each `SPEC` is comma-separated: `theme,face,variant[,nodata[,phone[,menu]]]`.
 
 | Field | Values |
 | --- | --- |
-| `theme` | `0` 60s (Classic), `1` Fallout, `2` Modern, `3` Hellfire, `4` 80s, `5` Hunter (variant 1: rigged for red), `6` 70s, `7` BTTF, `8` KITT (60s and 70s: variant + 2 is lit for night) |
+| `theme` | `0` 60s (Classic), `1` Fallout, `2` Modern, `3` Hellfire, `4` 80s, `5` Hunter (variant 1: rigged for red), `6` 70s, `7` BTTF, `8` KITT, `9` Iron Man (60s and 70s: variant + 2 is lit for night) |
 | `face` | `0` Speedo (left), `1` Tach, `2` Clock, `3` Media, `4` Econ (center views), `5` Right (fuel / oil / temp / charge) |
 | `variant` | Right display, Classic only: `0` classic_1, `1` classic_2. Default `0` |
 | `nodata` | `1` renders the face as if sensor data stopped (needles at rest, **NO DATA**). Default `0` |

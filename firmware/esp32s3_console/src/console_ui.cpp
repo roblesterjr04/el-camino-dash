@@ -24,10 +24,10 @@ constexpr uint8_t kArtMaxTries = 20;
 
 const char *const kViewName[4] = {"Tachometer", "Clock", "Media", "Efficiency"};
 const char *const kScreenName[3] = {"Left", "Center", "Right"};
-// Display menu order; on the wire 0 Classic (shown as 60s), 1 Fallout, 2 Modern, 3 Hellfire, 4 Eighties (80s), 5 Hunter, 6 Seventies (70s), 7 BackToFuture (BTTF), 8 Kitt (KITT).
-constexpr int kThemes = 9;
-const uint8_t kThemeWire[kThemes] = {0, 6, 4, 2, 1, 3, 5, 7, 8};
-const char *const kThemeName[kThemes] = {"60s", "70s", "80s", "Modern", "Fallout", "Hellfire", "Hunter", "BTTF", "KITT"};
+// Display menu order; on the wire 0 Classic (shown as 60s), 1 Fallout, 2 Modern, 3 Hellfire, 4 Eighties (80s), 5 Hunter, 6 Seventies (70s), 7 BackToFuture (BTTF), 8 Kitt (KITT), 9 IronMan (Iron Man).
+constexpr int kThemes = 10;
+const uint8_t kThemeWire[kThemes] = {0, 6, 4, 2, 1, 3, 5, 7, 8, 9};
+const char *const kThemeName[kThemes] = {"60s", "70s", "80s", "Modern", "Fallout", "Hellfire", "Hunter", "BTTF", "KITT", "Iron Man"};
 
 int theme_index(uint8_t wire) {
   for (int i = 0; i < kThemes; i++) {
