@@ -292,7 +292,7 @@ static void test_boot() {
   CHECK(last_item(17, it));
   STR(it.label, "Preset 3");
   EQ(it.parent, 14);
-  EQ(it.max, 108000);
+  EQ(it.max, 162550);  // up to the weather band's top channel
   int32_t v = 0;
   CHECK(last_value(0, v));
   EQ(v, 1);
@@ -590,6 +590,93 @@ static void test_power_and_restart() {
   EQ(h_overflows(), 0);
 }
 
+// The NOAA weather band: Band "Weather" finds the strongest of the 7 channels, Channel 1-7 picks one, Seek goes to
+// the next one with a usable signal, a stored weather preset plays as stored, and it all survives a restart.
+static void test_weather() {
+  ElcUiItem it;
+  char o[40];
+  CHECK(last_item(1, it));
+  EQ(it.option_count(), 3);
+  CHECK(it.option(2, o, sizeof(o)));
+  STR(o, "Weather");
+  const int starts = h_si_starts();
+  h_clear();
+  ui_set(1, 2);
+  run(2000);
+  EQ(h_si_starts(), starts + 1);  // the tuner starts again in WB
+  EQ(h_si_band(), 2);
+  EQ(h_khz(), 162400);  // WX2, the strongest
+  EQ(h_si_khz(), 162400);
+  CHECK(last_item(2, it));
+  STR(it.label, "Channel");
+  EQ(it.min, 1);
+  EQ(it.max, 7);
+  EQ(it.step, 1);
+  int32_t v = 0;
+  CHECK(last_value(2, v));
+  EQ(v, 2);
+  ElcAudioNow n;
+  CHECK(last_now(n));
+  STR(n.line1, "WX2 162.400");
+  CHECK(!(n.flags & ELC_NOW_F_STEREO));
+  STR(h_ps(), "");
+  // Seek up: WX3 is usable; up again passes WX4-WX7 (silent) and WX1 (too weak) round to WX2
+  media(ELC_MEDIA_SEEK_UP);
+  run(1000);
+  EQ(h_khz(), 162475);
+  media(ELC_MEDIA_SEEK_UP);
+  run(1500);
+  EQ(h_khz(), 162400);
+  EQ(h_si_khz(), 162400);
+  media(ELC_MEDIA_SEEK_DOWN);  // down from WX2, round the other way: WX3
+  run(1500);
+  EQ(h_khz(), 162475);
+  // with a stricter signal limit nothing else is usable: it stays where it was
+  ui_set(12, 40);
+  run(100);
+  media(ELC_MEDIA_SEEK_UP);
+  run(1500);
+  EQ(h_khz(), 162475);
+  EQ(h_si_khz(), 162475);
+  ui_set(12, 20);
+  run(100);
+  // a channel from the menu, then the tune knob round the 7
+  ui_set(2, 7);
+  run(300);
+  EQ(h_khz(), 162525);
+  ui_set(2, 8);
+  run(300);
+  ElcUiResult res;
+  CHECK(last_result(2, res));
+  EQ(res.result, 1);
+  media(ELC_MEDIA_TUNE_UP);
+  run(300);
+  EQ(h_khz(), 162550);  // WX7 -> WX1
+  EQ(h_si_khz(), 162550);
+  // a weather preset, recalled from FM, plays as stored (no search for the strongest)
+  media(ELC_MEDIA_PRESET_STORE, 3);
+  run(300);
+  CHECK(last_value(17, v));
+  EQ(v, 162550);
+  ui_set(1, 0);
+  run(1000);
+  EQ(h_si_band(), 0);
+  EQ(h_khz(), 101100);
+  media(ELC_MEDIA_PRESET_RECALL, 3);
+  run(2000);
+  EQ(h_si_band(), 2);
+  EQ(h_khz(), 162550);
+  EQ(h_si_khz(), 162550);
+  // a restart keeps the band and channel, and the tuner starting in WX looks for the strongest again
+  run(4000);  // past the settings' save delay
+  h_boot(2);
+  sink_announce();
+  run(2000);
+  EQ(h_si_band(), 2);
+  EQ(h_khz(), 162400);
+  EQ(h_overflows(), 0);
+}
+
 int main() {
   test_boot();
   test_play();
@@ -598,6 +685,7 @@ int main() {
   test_band_region();
   test_rail();
   test_power_and_restart();
+  test_weather();
   printf("%s: %d checks, %d failed\n", g_fail ? "FAILED" : "ok", g_checks, g_fail);
   return g_fail ? 1 : 0;
 }

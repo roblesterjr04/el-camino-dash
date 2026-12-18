@@ -7,7 +7,7 @@ It behaves like `tools/radio_sim.py`, the simulated radio the console and center
 
 ## What it does
 
-- **Plays FM and AM** through the audio card when the console picks the radio as the source:
+- **Plays FM, AM and the NOAA weather band** through the audio card when the console picks the radio as the source:
   - The tuner runs only while the audio card's heartbeat is heard, because its reference clock and its I2S clocks
     come from the audio card on the rail.
   - Once the audio card's STATUS names this card as the source, it asks for the rail (NET RAIL). On the grant, it
@@ -25,7 +25,7 @@ It behaves like `tools/radio_sim.py`, the simulated radio the console and center
 
   | Group | Items |
   |---|---|
-  | Main | Radio on, Band (FM/AM), Frequency, Seek up, Seek down, Station (RDS name), Radio text, Stereo, Signal |
+  | Main | Radio on, Band (FM/AM/Weather), Frequency (Channel in Weather), Seek up, Seek down, Station (RDS name), Radio text, Stereo, Signal |
   | Presets | Preset (recall), Store as preset |
   | Settings | Region (US/Europe) |
   | Advanced | Seek signal min, Seek SNR min, Preset memory (12 frequencies) |
@@ -34,10 +34,19 @@ It behaves like `tools/radio_sim.py`, the simulated radio the console and center
     - US: FM 87.9–107.9 MHz in 0.2 steps, AM 520–1710 kHz in 10 kHz steps.
     - Europe: FM 87.5–108.0 MHz in 0.1 steps, AM 522–1710 kHz in 9 kHz steps.
   - A frequency off the grid gets result 1.
+- **Weather band** (Band → Weather): NOAA channels WX1–WX7 (162.550, 162.400, 162.475, 162.425, 162.450, 162.500,
+  162.525 MHz), mono, no RDS:
+  - Choosing Weather, or the tuner starting in it (ignition on, the audio card back), tunes all 7 channels and keeps
+    the strongest. NOW PLAYING says "Finding weather" meanwhile, and the tuner stays muted.
+  - The chip has no seek in this band, so Seek up / down tunes channel by channel to the next one whose signal passes
+    the seek limits, wrapping round; with none, it stays where it was. Tune up / down steps one channel, round the 7.
+  - The Channel item (1–7) picks one. A weather channel can be stored as a preset; recalling it plays that channel
+    as stored, without the search for the strongest.
+  - NOW PLAYING's first line is "WX2 162.400". Not done: the 1050 Hz alert tone (an alert on the cluster).
 - **RDS:** the station name (PS) and radio text, shown on the page and sent as NOW PLAYING. NOW PLAYING also carries
   the stereo, RDS, muted and seeking flags, the preset number and 0–5 signal bars. It goes out whenever its text
   changes, and every 2 s while the radio is the source.
-- **Remembers** the station per band, the presets, the region and the seek limits in EEPROM. It saves 3 s after a
+- **Remembers** the station per band (the weather channel too), the presets, the region and the seek limits in EEPROM. It saves 3 s after a
   change, and at once at ignition off (SYSTEM POWER) and before a RESTART.
 - **Ignition off:** mutes and stops the tuner while the audio card's clocks are still running. Ignition on starts it
   again.

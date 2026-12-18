@@ -8,6 +8,9 @@
 
 #define FM 0u
 #define AM 1u
+#define WX 2u  // NOAA weather band: channel 1-7 (the usual WX1-WX7 numbering), mono, no RDS, no seek
+#define BANDS 3u
+#define WX_CHANNELS 7u
 #define US 0u
 #define EU 1u
 
@@ -21,9 +24,18 @@
 
 #define ALL_VALUES ((1UL << R_ITEMS) - 1UL)
 
+// WX1..WX7, kHz (not in frequency order: the weather radio channel numbers)
+static const uint32_t k_wx[WX_CHANNELS] = {162550u, 162400u, 162475u, 162425u, 162450u, 162500u, 162525u};
+
+// the weather band's channel scan (the chip has no WB seek)
+#define SCAN_NONE 0u
+#define SCAN_BEST 1u  // every channel, then the strongest (entering WX, the tuner starting in WX)
+#define SCAN_UP 2u    // the next channel up with a usable signal (Seek)
+#define SCAN_DOWN 3u
+
 typedef struct {
   uint8_t on, band, region;
-  uint32_t khz[2];
+  uint32_t khz[BANDS];
   uint32_t presets[R_PRESETS];
   uint8_t order[R_PRESETS];  // stored-into order, oldest first (where a store with no free slot goes)
   uint8_t rssi_min, snr_min;
@@ -55,6 +67,10 @@ static struct {
   uint8_t rssi, snr;
   bool stereo;
   rds_state rds;
+  // the weather band's scan
+  uint8_t scan, scan_n, scan_ch, scan_home, best_ch, best_rssi;
+  bool scan_due;  // the tuner started in WX: find the strongest once it is tuned
+  bool wx_keep;   // ...unless a stored weather preset is what took it there
   // the page
   uint8_t items_next;  // next ITEM to send; R_ITEMS = none
   uint32_t dirty;      // values to send
@@ -84,9 +100,27 @@ static uint8_t put_u32(char *out, uint32_t v) {
   return n;
 }
 
+/** The weather channel (0-6) of a frequency, or -1. */
+static int8_t wx_index(uint32_t khz) {
+  uint8_t i;
+  for (i = 0; i < WX_CHANNELS; i++)
+    if (k_wx[i] == khz) return (int8_t)i;
+  return -1;
+}
+
+static uint8_t band_of(uint32_t khz) { return khz >= 162000u ? WX : khz >= 10000u ? FM : AM; }
+
 void radio_fmt_khz(uint32_t khz, char *out) {
   uint8_t n;
-  if (khz >= 10000u) {
+  const int8_t ch = wx_index(khz);
+  if (ch >= 0) {  // "WX2 162.400" (11 characters)
+    memcpy(out, "WX", 2);
+    out[2] = (char)('1' + (uint8_t)ch);
+    out[3] = ' ';
+    n = (uint8_t)(4u + put_u32(out + 4, khz / 1000u));
+    out[n++] = '.';
+    put_u32(out + n, khz % 1000u);
+  } else if (khz >= 10000u) {
     n = put_u32(out, khz / 1000u);
     out[n++] = '.';
     out[n++] = (char)('0' + (khz % 1000u) / 100u);
@@ -111,6 +145,7 @@ static uint32_t band_hi(uint8_t band) {
 }
 /** The nearest frequency on the band's grid for the region. */
 static uint32_t snap(uint8_t band, uint32_t khz) {
+  if (band == WX) return wx_index(khz) >= 0 ? khz : k_wx[0];
   const uint32_t lo = band_lo(band), hi = band_hi(band), g = grid(band);
   if (khz <= lo) return lo;
   khz = lo + (khz - lo + g / 2u) / g * g;
@@ -118,7 +153,7 @@ static uint32_t snap(uint8_t band, uint32_t khz) {
 }
 
 static bool tuner_live(void) { return si_state() == SI_READY; }
-static bool seeking(void) { return r.seek_dir != 0; }
+static bool seeking(void) { return r.seek_dir != 0 || r.scan != SCAN_NONE; }
 
 // ---- settings (EEPROM)
 
@@ -128,6 +163,7 @@ static void defaults(void) {
   r.set.on = 1;
   r.set.khz[FM] = 101100u;
   r.set.khz[AM] = 1070u;
+  r.set.khz[WX] = k_wx[0];
   for (i = 0; i < R_PRESETS; i++) r.set.order[i] = i;
   r.set.rssi_min = 20;
   r.set.snr_min = 3;
@@ -138,7 +174,7 @@ static void encode(uint8_t *b) {
   uint8_t i, n = 0;
   memset(b, 0, R_SETTINGS_SIZE);
   b[n++] = 0xA5;  // magic
-  b[n++] = 1;     // layout
+  b[n++] = 2;     // layout: 1 had no weather band
   b[n++] = r.set.on;
   b[n++] = r.set.band;
   b[n++] = r.set.region;
@@ -151,15 +187,17 @@ static void encode(uint8_t *b) {
   b[n++] = r.set.rssi_min;
   b[n++] = r.set.snr_min;
   b[n++] = r.set.factory;
+  b[n++] = (uint8_t)wx_index(r.set.khz[WX]);
   elc_put16(b + n, elc_ch_crc16(b, n));
 }
 
 static bool decode(const uint8_t *b) {
   uint8_t i, n = 5;
   uint16_t seen = 0;
-  const uint8_t len = 5 + 8 + 4 * R_PRESETS + R_PRESETS + 3;
-  if (b[0] != 0xA5 || b[1] != 1 || elc_get16(b + len) != elc_ch_crc16(b, len)) return false;
-  if (b[2] > 1 || b[3] > 1 || b[4] > 1) return false;
+  const uint8_t layout = b[1];
+  const uint8_t len = (uint8_t)(5 + 8 + 4 * R_PRESETS + R_PRESETS + 3 + (layout >= 2 ? 1 : 0));
+  if (b[0] != 0xA5 || (layout != 1 && layout != 2) || elc_get16(b + len) != elc_ch_crc16(b, len)) return false;
+  if (b[2] > 1 || b[3] >= BANDS || b[4] > 1) return false;
   r.set.on = b[2];
   r.set.band = b[3];
   r.set.region = b[4];
@@ -176,6 +214,7 @@ static bool decode(const uint8_t *b) {
   r.set.rssi_min = b[n++];
   r.set.snr_min = b[n++];
   r.set.factory = b[n++];
+  r.set.khz[WX] = layout >= 2 && b[n] < WX_CHANNELS ? k_wx[b[n]] : k_wx[0];
   return r.set.rssi_min <= 127 && r.set.snr_min <= 127;
 }
 
@@ -204,7 +243,7 @@ static void bump(void) {
 }
 
 static void opt_text(elc_writer *w, const char *s) { elc_w_text(w, s, 160); }
-static void opt_bands(elc_writer *w) { opt_text(w, "FM\nAM"); }
+static void opt_bands(elc_writer *w) { opt_text(w, "FM\nAM\nWeather"); }
 static void opt_regions(elc_writer *w) { opt_text(w, "US\nEurope"); }
 static void opt_presets(elc_writer *w) {
   char t[12];
@@ -238,7 +277,12 @@ static bool send_item(uint8_t n) {
       it.kind = ELC_K_NUMBER;
       it.flags = ELC_F_SETTING;
       it.label = "Frequency";
-      if (r.set.band == FM) {
+      if (r.set.band == WX) {
+        it.label = "Channel";  // WX1-WX7
+        it.lo = 1;
+        it.hi = WX_CHANNELS;
+        it.step = 1;
+      } else if (r.set.band == FM) {
         it.unit = "MHz";
         it.exp = -1;
         it.lo = (int32_t)(band_lo(FM) / 100u);
@@ -288,7 +332,7 @@ static bool send_item(uint8_t n) {
       it.flags = ELC_F_ADV | ELC_F_SETTING;
       it.label = label;
       it.unit = "kHz";
-      it.hi = 108000;
+      it.hi = 162550;
       it.step = 1;
       break;
   }
@@ -319,7 +363,8 @@ static bool value_of(uint8_t n, int32_t *v) {
     case R_I_ON: *v = r.set.on; return true;
     case R_I_BAND: *v = r.set.band; return true;
     case R_I_FREQ:
-      *v = (int32_t)(r.set.band == FM ? r.set.khz[FM] / 100u : r.set.khz[AM]);
+      if (r.set.band == WX) *v = wx_index(r.set.khz[WX]) + 1;
+      else *v = (int32_t)(r.set.band == FM ? r.set.khz[FM] / 100u : r.set.khz[AM]);
       return true;
     case R_I_STEREO: *v = stereo_now() ? 1 : 0; return true;
     case R_I_SIGNAL: *v = signal_now(); return true;
@@ -397,12 +442,65 @@ static void tune_to(uint32_t khz, uint32_t now) {
   mark(R_I_FREQ);
   mark(R_I_STEREO);
   mark(R_I_SIGNAL);
-  if (si_state() != SI_OFF && si_state() != SI_FAILED) si_tune(khz, now);
+  if (si_state() != SI_OFF && si_state() != SI_FAILED && r.tuner_band == r.set.band) si_tune(khz, now);
+  save_later(now);  // another band: the tuner restarts in it (tuner()) and tunes there
+}
+
+/** The weather band: tune channel ch (0-6) as one step of a scan, with the frequency shown and saved only at the end. */
+static void scan_tune(uint8_t ch, uint32_t now) {
+  r.scan_ch = ch;
+  si_tune(k_wx[ch], now);
+}
+
+static void scan_start(uint8_t how, uint32_t now) {
+  const int8_t cur = wx_index(r.set.khz[WX]);
+  r.scan_due = false;
+  r.scan = how;
+  r.scan_n = 0;
+  r.scan_home = cur < 0 ? 0 : (uint8_t)cur;
+  r.best_ch = r.scan_home;
+  r.best_rssi = 0;
+  r.stereo = false;
+  rds_clear();
+  mark(R_I_SIGNAL);
+  if (how == SCAN_BEST) scan_tune(0, now);
+  else scan_tune((uint8_t)((r.scan_home + (how == SCAN_UP ? 1u : WX_CHANNELS - 1u)) % WX_CHANNELS), now);
+}
+
+/** A scan's channel tuned: the next one, or the end (the strongest, the first usable one, or back home). */
+static void scan_step(const si_event *ev, uint32_t now) {
+  const bool usable = ev->rssi >= r.set.rssi_min && ev->snr >= r.set.snr_min;
+  uint8_t end = 0xFF;
+  r.scan_n++;
+  if (r.scan == SCAN_BEST) {
+    if (r.scan_n == 1 || ev->rssi > r.best_rssi) {
+      r.best_rssi = ev->rssi;
+      r.best_ch = r.scan_ch;
+    }
+    if (r.scan_n < WX_CHANNELS) scan_tune(r.scan_n, now);
+    else end = r.best_ch;
+  } else if (usable) {
+    end = r.scan_ch;
+  } else if (r.scan_n >= WX_CHANNELS - 1u) {
+    end = r.scan_home;  // nothing else is on the air here: stay where it was
+  } else {
+    scan_tune((uint8_t)((r.scan_ch + (r.scan == SCAN_UP ? 1u : WX_CHANNELS - 1u)) % WX_CHANNELS), now);
+  }
+  if (end == 0xFF) return;
+  r.scan = SCAN_NONE;
+  r.set.khz[WX] = k_wx[end];
+  mark(R_I_FREQ);
+  mark(R_I_SIGNAL);
   save_later(now);
+  if (end != r.scan_ch) si_tune(k_wx[end], now);  // its TUNED event then sets the signal
 }
 
 static void seek(int8_t dir, uint32_t now) {
   if (!r.set.on || !tuner_live()) return;
+  if (r.set.band == WX) {
+    if (r.scan == SCAN_NONE) scan_start(dir > 0 ? SCAN_UP : SCAN_DOWN, now);
+    return;
+  }
   si_seek(dir > 0, now);
   r.seek_dir = dir;
   r.stereo = false;
@@ -411,18 +509,22 @@ static void seek(int8_t dir, uint32_t now) {
 
 static void set_band(uint8_t band, uint32_t now) {
   r.set.band = band;
+  r.scan = SCAN_NONE;
   bump();
-  tune_to(r.set.khz[band], now);  // the tuner restarts in the new band (poll)
+  tune_to(r.set.khz[band], now);  // the tuner restarts in the new band (poll), and in WX scans for the strongest
 }
 
 static void recall(uint8_t i, uint32_t now) {
   const uint32_t k = r.set.presets[i];
-  const uint8_t band = k >= 10000u ? FM : AM;
+  const uint8_t band = band_of(k);
+  r.scan = SCAN_NONE;
   if (band != r.set.band) {
     r.set.band = band;
     bump();
   }
   tune_to(k, now);
+  r.scan_due = false;  // a stored weather channel is wanted as it is, not the strongest
+  r.wx_keep = band == WX && r.tuner_band != WX;
 }
 
 static void set_on(uint8_t on, uint32_t now) {
@@ -458,10 +560,16 @@ static uint8_t set_item(uint8_t n, int32_t v, uint32_t now) {
     if (v != 0 && v != 1) return 1;
     if ((uint8_t)v != r.set.on) set_on((uint8_t)v, now);
   } else if (n == R_I_BAND) {
-    if (v != 0 && v != 1) return 1;
+    if (v < 0 || v >= (int32_t)BANDS) return 1;
     if ((uint8_t)v != r.set.band) set_band((uint8_t)v, now);
   } else if (n == R_I_FREQ) {
     if (v < 0) return 1;
+    if (r.set.band == WX) {
+      if (v < 1 || v > (int32_t)WX_CHANNELS) return 1;
+      r.scan = SCAN_NONE;
+      tune_to(k_wx[v - 1], now);
+      goto done;
+    }
     khz = r.set.band == FM ? (uint32_t)v * 100u : (uint32_t)v;
     if (khz < band_lo(r.set.band) || khz > band_hi(r.set.band) || (khz - band_lo(r.set.band)) % grid(r.set.band))
       return 1;
@@ -481,11 +589,11 @@ static uint8_t set_item(uint8_t n, int32_t v, uint32_t now) {
   } else if (n == R_I_REGION) {
     if (v != 0 && v != 1) return 1;
     if ((uint8_t)v != r.set.region) {
-      const uint8_t other = (uint8_t)(1u - r.set.band);
       r.set.region = (uint8_t)v;
       bump();
-      r.set.khz[other] = snap(other, r.set.khz[other]);  // both bands onto the new grid (US FM: the odd tenths)
-      tune_to(r.set.khz[r.set.band], now);
+      r.set.khz[FM] = snap(FM, r.set.khz[FM]);  // FM and AM onto the new grid (US FM: the odd tenths)
+      r.set.khz[AM] = snap(AM, r.set.khz[AM]);
+      if (r.set.band != WX) tune_to(r.set.khz[r.set.band], now);
     }
   } else if (n == R_I_RSSI_MIN || n == R_I_SNR_MIN) {
     if (v < 0 || v > 127) return 1;
@@ -494,13 +602,14 @@ static uint8_t set_item(uint8_t n, int32_t v, uint32_t now) {
     si_thresholds(r.set.rssi_min, r.set.snr_min);
     save_later(now);
   } else if (n >= R_I_PRESET0 && n < R_ITEMS) {
-    if (v && !((v >= 87500 && v <= 108000) || (v >= 520 && v <= 1710))) return 1;
+    if (v && !((v >= 87500 && v <= 108000) || (v >= 520 && v <= 1710) || wx_index((uint32_t)v) >= 0)) return 1;
     r.set.presets[n - R_I_PRESET0] = (uint32_t)v;
     bump();
     save_later(now);
   } else {
     return 4;
   }
+done:
   if (r.set.factory) {
     r.set.factory = 0;
     elc_net_set_desc(r.generation, false);
@@ -521,6 +630,13 @@ static void media(uint8_t action, uint8_t value, uint32_t now) {
     case R_MEDIA_SEEK_DOWN: seek(-1, now); break;
     case R_MEDIA_TUNE_UP:
     case R_MEDIA_TUNE_DOWN:
+      if (r.set.band == WX) {  // channel by channel, round the 7
+        i = (uint8_t)wx_index(r.set.khz[WX]);
+        i = (uint8_t)((i + (action == R_MEDIA_TUNE_UP ? 1u : WX_CHANNELS - 1u)) % WX_CHANNELS);
+        r.scan = SCAN_NONE;
+        tune_to(k_wx[i], now);
+        break;
+      }
       g = grid(r.set.band);
       lo = band_lo(r.set.band);
       hi = band_hi(r.set.band);
@@ -575,8 +691,11 @@ static bool send_now(uint32_t now) {
   uint16_t crc;
   const char *ps = radio_ps(), *rt = radio_rt();
   const int8_t pi = preset_index();
-  if (seeking()) {
-    strcpy(l1, r.seek_dir > 0 ? "Seeking up" : "Seeking down");
+  if (r.scan == SCAN_BEST) {
+    strcpy(l1, "Finding weather");
+    n1 = (uint8_t)strlen(l1);
+  } else if (seeking()) {
+    strcpy(l1, r.seek_dir < 0 || r.scan == SCAN_DOWN ? "Seeking down" : "Seeking up");
     n1 = (uint8_t)strlen(l1);
   } else {
     radio_fmt_khz(r.set.khz[r.set.band], l1);
@@ -702,6 +821,9 @@ static void tuner(uint32_t now) {
       r.tuner_band = r.set.band;
       r.tuner_region = r.set.region;
       r.seek_dir = 0;
+      r.scan = SCAN_NONE;
+      r.scan_due = r.set.band == WX && !r.wx_keep;
+      r.wx_keep = false;
       si_start(r.set.band, r.set.region, r.set.khz[r.set.band], r.set.rssi_min, r.set.snr_min, true, now);
     } else if (st == SI_FAILED) {
       if (now - r.tuner_fail_at >= RETRY_TUNER_MS) si_stop(false);
@@ -715,10 +837,14 @@ static void tuner(uint32_t now) {
     r.stereo = false;
     rds_clear();
   }
-  si_mute(r.muted || r.sink_muted || r.ign_off || r.rail != 2);
+  si_mute(r.muted || r.sink_muted || r.ign_off || r.rail != 2 || r.scan != SCAN_NONE);
 
   for (k = 0; k < 4 && si_poll(now, &ev); k++) {
-    if (ev.what == SI_EV_TUNED) {
+    if (ev.what == SI_EV_TUNED && r.scan != SCAN_NONE) {
+      r.rssi = ev.rssi;
+      r.snr = ev.snr;
+      scan_step(&ev, now);
+    } else if (ev.what == SI_EV_TUNED) {
       if (r.seek_dir) save_later(now);
       r.seek_dir = 0;
       if (r.tuner_band == r.set.band) r.set.khz[r.set.band] = ev.khz;
@@ -745,11 +871,17 @@ static void tuner(uint32_t now) {
     } else if (ev.what == SI_EV_FAILED) {
       r.tuner_fail_at = now;
       r.seek_dir = 0;
+      r.scan = SCAN_NONE;
       r.rssi = 0;
       r.stereo = false;
       rds_clear();
     }
   }
+}
+
+static void scan_if_due(uint32_t now) {
+  if (r.scan_due && r.set.band == WX && r.tuner_band == WX && tuner_live() && r.scan == SCAN_NONE)
+    scan_start(SCAN_BEST, now);
 }
 
 static void send_pending(uint32_t now) {
@@ -799,6 +931,7 @@ void radio_poll(uint32_t now) {
     if (r.cfg.ret_enable) r.cfg.ret_enable(on);
   }
   tuner(now);
+  scan_if_due(now);
   // live readouts while the page is open
   if (r.view_group != ELC_UI_TOP && now - r.view_at < VIEW_MS && now - r.live_at >= 1000u) {
     r.live_at = now;

@@ -51,7 +51,7 @@ bool si_hw_write(const uint8_t *b, uint8_t n) {
     C.wn[C.nw++] = n;
   }
   memcpy(C.last, b, n > 8 ? 8 : n);
-  if (b[0] == 0x20 || b[0] == 0x40) {  // tune
+  if (b[0] == 0x20 || b[0] == 0x40 || b[0] == 0x50) {  // tune (FM, AM, WB)
     C.freq = (uint16_t)(b[2] << 8 | b[3]);
     C.stc = false;
   } else if (b[0] == 0x21 || b[0] == 0x41) {  // seek: lands on 98.3 / 680
@@ -69,7 +69,8 @@ bool si_hw_read(uint8_t *b, uint8_t n) {
       if (C.stc) b[0] |= 0x01;
       break;
     case 0x22:
-    case 0x42:  // like the chip: INTACK clears STCINT before the status byte, so it never shows STC here
+    case 0x42:
+    case 0x52:  // like the chip: INTACK clears STCINT before the status byte, so it never shows STC here
       if (!C.stc) break;
       if (C.last[1] & 0x01) C.stc = false;
       else b[0] |= 0x01;
@@ -80,6 +81,11 @@ bool si_hw_read(uint8_t *b, uint8_t n) {
         b[4] = 49;
         b[5] = 27;
       }
+      break;
+    case 0x53:  // WB_RSQ_STATUS: status + 5
+      if (n > 6) b[0] |= 0x40;  // status + 5 is all WB answers: more is an ERR here, so a test sees it
+      b[4] = 31;
+      b[5] = 9;
       break;
     case 0x23:
       if (n > 5) {
@@ -327,11 +333,53 @@ static void test_rds(void) {
   CHECK(!r.ps[0] && !r.rt[0]);
 }
 
+// The weather band: POWER_UP in WB (FUNC 3), no seek properties, WB_TUNE_FREQ in 2.5 kHz steps, WB status and RSQ.
+static void test_wb(void) {
+  si_event ev;
+  uint16_t v;
+  int i;
+  static const uint8_t power_up[3] = {0x01, 0x43, 0xB5}, tune[4] = {0x50, 0x00, 0xFD, 0xC0};  // 64960 = 162.400
+  si_stop(false);
+  clear();
+  si_start(SI_WB, 0, 162400, 20, 3, false, 30000);
+  CHECK(wrote(0, power_up, 3));
+  CHECK(!si_poll(30120, &ev));
+  EQ(si_state(), SI_TUNING);
+  CHECK(find_prop(0x0202, &v) >= 0 && v == 0x1060);  // the reference from DCLK as in FM / AM
+  CHECK(find_prop(0x0001, &v) >= 0 && v == 1);       // STC only
+  CHECK(find_prop(0x1403, &v) < 0 && find_prop(0x3403, &v) < 0);
+  for (i = 0; i < C.nw && !wrote(i, tune, 4); i++) {
+  }
+  CHECK(i < C.nw);
+  i = C.nw;
+  C.stc = true;
+  C.intr = true;
+  CHECK(si_poll(30140, &ev));
+  C.intr = false;
+  EQ(ev.what, SI_EV_TUNED);
+  EQ(ev.khz, 162400);
+  EQ(ev.rssi, 49);
+  CHECK(C.w[i + 1][0] == 0x52 && C.w[i + 1][1] == 0x01);  // WB_TUNE_STATUS with INTACK
+  EQ(si_state(), SI_READY);
+  si_seek(true, 30200);  // no seek in WB
+  EQ(si_state(), SI_READY);
+  clear();
+  CHECK(si_poll(31200, &ev));
+  EQ(ev.what, SI_EV_RSQ);
+  EQ(ev.rssi, 31);
+  EQ(ev.snr, 9);
+  CHECK(!ev.stereo);
+  CHECK(C.w[0][0] == 0x53);
+  si_tune(162550, 31300);  // WX1: 65020
+  CHECK(C.last[0] == 0x50 && C.last[2] == 0xFD && C.last[3] == 0xFC);
+}
+
 int main(void) {
   test_start_fm();
   test_ready();
   test_am_and_failure();
   test_rds();
+  test_wb();
   printf("%s: %d checks of the Si4737 driver and RDS, %d failed\n", g_fail ? "FAILED" : "ok", g_checks, g_fail);
   return g_fail ? 1 : 0;
 }

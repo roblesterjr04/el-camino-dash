@@ -18,6 +18,9 @@
 #define CMD_AM_SEEK_START 0x41u
 #define CMD_AM_TUNE_STATUS 0x42u
 #define CMD_AM_RSQ_STATUS 0x43u
+#define CMD_WB_TUNE_FREQ 0x50u
+#define CMD_WB_TUNE_STATUS 0x52u
+#define CMD_WB_RSQ_STATUS 0x53u
 // properties
 #define P_GPO_IEN 0x0001u
 #define P_DIGITAL_OUTPUT_FORMAT 0x0102u
@@ -99,6 +102,7 @@ static uint16_t fm_lo(void) { return s.region == SI_EU ? 8750u : 8790u; }  // 10
 static uint16_t fm_hi(void) { return s.region == SI_EU ? 10800u : 10790u; }
 
 static bool thresholds(void) {
+  if (s.band == SI_WB) return true;  // nothing to seek: radio.c compares RSSI / SNR itself
   if (s.band == SI_FM) return prop(P_FM_SEEK_SNR, s.snr_min) && prop(P_FM_SEEK_RSSI, s.rssi_min);
   return prop(P_AM_SEEK_SNR, s.snr_min) && prop(P_AM_SEEK_RSSI, s.rssi_min);
 }
@@ -117,6 +121,8 @@ static bool configure(void) {
          prop(P_RDS_INT_FIFO_COUNT, 1u) &&
          prop(P_RDS_CONFIG, 0xAA01u) &&        // accept up to 2 corrected bits per block, RDS on
          prop(P_GPO_IEN, 0x0005u);             // STC and RDS interrupts on GPO2
+  } else if (s.band == SI_WB) {
+    ok = prop(P_GPO_IEN, 0x0001u);  // STC on GPO2
   } else {
     ok = prop(P_AM_SEEK_BAND_BOTTOM, s.region == SI_EU ? 522u : 520u) && prop(P_AM_SEEK_BAND_TOP, 1710u) &&
          prop(P_AM_SEEK_FREQ_SPACING, s.region == SI_EU ? 9u : 10u) && prop(P_GPO_IEN, 0x0001u);
@@ -135,6 +141,14 @@ static bool send_tune(void) {
     b[3] = (uint8_t)f;
     b[4] = 0;  // antenna capacitor: automatic
     return cmd(b, 5, NULL, 0);
+  }
+  if (s.band == SI_WB) {
+    f = (uint16_t)(s.khz * 2u / 5u);  // 2.5 kHz units: 162.400 MHz = 64960
+    b[0] = CMD_WB_TUNE_FREQ;
+    b[1] = 0;
+    b[2] = (uint8_t)(f >> 8);
+    b[3] = (uint8_t)f;
+    return cmd(b, 4, NULL, 0);
   }
   f = (uint16_t)s.khz;
   b[0] = CMD_AM_TUNE_FREQ;
@@ -162,7 +176,8 @@ void si_start(uint8_t band, uint8_t region, uint32_t khz, uint8_t rssi_min, uint
   si_hw_reset(false);
   si_hw_delay_us(250);
   b[0] = CMD_POWER_UP;
-  b[1] = (uint8_t)(0x40u | (band == SI_AM ? 1u : 0u));  // GPO2 as the interrupt output; XOSCEN 0: no crystal
+  b[1] = (uint8_t)(0x40u | (band == SI_AM ? 1u : band == SI_WB ? 3u : 0u));  // FUNC: FM 0, AM 1, WB 3; GPO2 as the
+                                                                             // interrupt output; XOSCEN 0: no crystal
   b[2] = 0xB5;  // analog (LOUT / ROUT) + digital on DCLK / DFS / DOUT; 0xB0 puts digital on LOUT / ROUT
   if (!si_hw_write(b, 3)) {
     fail();
@@ -198,7 +213,7 @@ void si_tune(uint32_t khz, uint32_t now) {
 void si_seek(bool up, uint32_t now) {
   uint8_t b[6];
   uint8_t n = 2;
-  if (s.state != SI_READY) return;
+  if (s.state != SI_READY || s.band == SI_WB) return;
   b[0] = s.band == SI_FM ? CMD_FM_SEEK_START : CMD_AM_SEEK_START;
   b[1] = (uint8_t)((up ? 0x08u : 0) | 0x04u);  // SEEKUP, WRAP
   if (s.band == SI_AM) {
@@ -241,14 +256,15 @@ static bool tune_done(uint32_t now, si_event *ev) {
     return true;
   }
   if (!(r[0] & ST_STC)) return false;
-  b[0] = s.band == SI_FM ? CMD_FM_TUNE_STATUS : CMD_AM_TUNE_STATUS;
+  b[0] = s.band == SI_FM ? CMD_FM_TUNE_STATUS : s.band == SI_WB ? CMD_WB_TUNE_STATUS : CMD_AM_TUNE_STATUS;
   b[1] = 0x01;  // INTACK
-  if (!cmd(b, 2, r, 7)) {
+  if (!cmd(b, 2, r, s.band == SI_WB ? 5u : 7u)) {  // WB: status + 5 (valid, frequency, RSSI, SNR)
     fail();
     ev->what = SI_EV_FAILED;
     return true;
   }
-  s.khz = ((uint32_t)r[2] << 8 | r[3]) * (s.band == SI_FM ? 10u : 1u);
+  s.khz = (uint32_t)r[2] << 8 | r[3];
+  s.khz = s.band == SI_FM ? s.khz * 10u : s.band == SI_WB ? s.khz * 5u / 2u : s.khz;
   ev->what = SI_EV_TUNED;
   ev->khz = s.khz;
   ev->valid = (r[1] & 0x01) != 0;
@@ -335,9 +351,9 @@ bool si_poll(uint32_t now, si_event *ev) {
       }
       if (now - s.rsq_at >= RSQ_MS) {
         s.rsq_at = now;
-        b[0] = s.band == SI_FM ? CMD_FM_RSQ_STATUS : CMD_AM_RSQ_STATUS;
+        b[0] = s.band == SI_FM ? CMD_FM_RSQ_STATUS : s.band == SI_WB ? CMD_WB_RSQ_STATUS : CMD_AM_RSQ_STATUS;
         b[1] = 0x01;
-        if (!cmd(b, 2, r, 7)) break;
+        if (!cmd(b, 2, r, s.band == SI_WB ? 5u : 7u)) break;
         ev->what = SI_EV_RSQ;
         ev->khz = s.khz;
         ev->stereo = s.band == SI_FM && (r[3] & 0x80) != 0;  // PILOT

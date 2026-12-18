@@ -94,7 +94,8 @@ The 11-bit ID space, lowest (highest priority) first. Channel number = ID >> 5; 
 | `0x320`–`0x33F` | 25 | **BULK** (control) | transfer |
 | `0x340`–`0x35F` | 26 | **BULK_DATA** | raw |
 | `0x360`–`0x37F` | 27 | **ONLINE** (internet results from a gateway) | transfer |
-| `0x380`–`0x3BF` | 28–29 | reserved | |
+| `0x380`–`0x39F` | 28 | **CLOUD** (ConnectedClassic link: pairing state, owner's notes, directions) | transfer |
+| `0x3A0`–`0x3BF` | 29 | reserved | |
 | `0x3C0`–`0x3DF` | 30 | **NET** | transfer |
 | `0x3E0`–`0x3FF` | 31 | **LOG** | transfer |
 | `0x400`–`0x6FF` | 32–55 | node-private ranges (`0x400 + 0x40·(node − 0x10)`): messages only that accessory's partners understand | private |
@@ -734,6 +735,23 @@ the only Wi-Fi anywhere, and only while someone has it open).
   menu, as for any accessory (see [UI](#ui-0x260--node)).
 - A gateway with no data connection keeps sending ONLINE STATUS and its cached PLACE (flags bit1), so the screens can
   say why nothing updates.
+
+## CLOUD (`0x380 + node`)
+
+The link to ConnectedClassic, the online service for owners. Its messages and the MQTT protocol that carries them
+off the car are specified in the ConnectedClassic repository, `docs/protocol/mqtt.md`; most of them travel only
+between the gateway and the service. On the bus there are four:
+
+| Op | Name | Sender | Payload after the opcode |
+| --- | --- | --- | --- |
+| `0x23` | ROUTE | gateway | a page of directions, ≤ 256 bytes (layout in `mqtt.md`) |
+| `0x30` | LINK | gateway, 1 Hz and on change | state u8, connection u8, flags u8, queued u16, pairing code (8 bytes), masked account |
+| `0x80` | PAIR | a screen or the console | dest u8 (the gateway), action u8: 1 start, 2 confirm, 3 cancel, 4 unpair |
+| `0x81` | SHARING | the sharing switch or the menu | dest u8 (the gateway), on u8 |
+
+- The gateway passes the service's PLACE, WEATHER and owner's notes (as MESSAGE, source 2) to the bus on
+  [ONLINE](#online-0x360--node), unchanged, and stops doing its own lookups while it is paired.
+- The credential never appears on the bus.
 
 ## LOG (`0x3E0 + node`)
 

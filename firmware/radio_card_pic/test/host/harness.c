@@ -25,6 +25,10 @@ static const station k_st[] = {
     {107500, "", "", false, 12, 2},  // too weak for the default seek limits
     {680, "", "", false, 44, 20},
     {1070, "", "", false, 36, 14},
+    // the weather band: WX2 the strongest, WX3 usable, WX1 too weak for the default limits, the rest silent
+    {162400, "", "", false, 38, 12},
+    {162475, "", "", false, 22, 6},
+    {162550, "", "", false, 9, 1},
 };
 #define NST (sizeof(k_st) / sizeof(k_st[0]))
 
@@ -90,7 +94,7 @@ static uint32_t seek_target(void) {
   unsigned i;
   for (i = 0; i < NST; i++) {
     k = k_st[i].khz;
-    if ((k >= 10000u) != (F.band == SI_FM) || k_st[i].rssi < F.rmin || k_st[i].snr < F.smin) continue;
+    if ((k >= 162000u ? SI_WB : k >= 10000u ? SI_FM : SI_AM) != F.band || k_st[i].rssi < F.rmin || k_st[i].snr < F.smin) continue;
     if (F.seek > 0) {
       if (k > F.khz && (!best || k < best)) best = k;
       if (!first || k < first) first = k;

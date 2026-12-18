@@ -10,7 +10,7 @@
 #include "pic_boot.h"
 #include "radio.h"
 
-#define FW_VERSION 2u
+#define FW_VERSION 3u
 #define FW_VARIANT "radio-card"  // the build, as the CAN bootloader and the .elcfw know it
 
 static uint8_t g_slot;

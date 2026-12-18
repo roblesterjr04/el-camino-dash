@@ -14,6 +14,7 @@ extern "C" {
 
 #define SI_FM 0u
 #define SI_AM 1u
+#define SI_WB 2u  // NOAA weather band, 162.400-162.550 MHz (khz in kHz; the chip counts 2.5 kHz steps). No seek
 #define SI_US 0u
 #define SI_EU 1u
 
@@ -46,6 +47,7 @@ void si_start(uint8_t band, uint8_t region, uint32_t khz, uint8_t rssi_min, uint
 /** Sample rate 0 (only while `clocks` still run), POWER_DOWN, reset held. */
 void si_stop(bool clocks);
 void si_tune(uint32_t khz, uint32_t now_ms);
+/** FM and AM only: the weather band has no seek (radio.c scans its 7 channels itself). */
 void si_seek(bool up, uint32_t now_ms);
 void si_mute(bool muted);
 void si_thresholds(uint8_t rssi_min, uint8_t snr_min);
